@@ -410,20 +410,20 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                     <span class="merge-skill-name">沙沙点名</span>
                     <span class="merge-skill-desc">指定下一个</span>
                   </button>
-                  <button type="button" class="merge-skill-btn" data-skill="remove" data-cost="2" title="2费：点选移出场上一只豆沙">
-                    <span class="merge-skill-cost">2费</span>
+                  <button type="button" class="merge-skill-btn" data-skill="remove" data-cost="4" title="4费：点选移出场上一只豆沙">
+                    <span class="merge-skill-cost">4费</span>
                     <span class="merge-skill-icon">🧺</span>
                     <span class="merge-skill-name">豆沙没收</span>
                     <span class="merge-skill-desc">移出任意一只</span>
                   </button>
-                  <button type="button" class="merge-skill-btn" data-skill="shake" data-cost="3" title="3费：摇一摇，让所有豆沙重新滚动">
+                  <button type="button" class="merge-skill-btn" data-skill="shake" data-cost="3" title="3费：摇一摇，让场上的豆沙随机换到新位置">
                     <span class="merge-skill-cost">3费</span>
                     <span class="merge-skill-icon">🫨</span>
                     <span class="merge-skill-name">摇一摇</span>
-                    <span class="merge-skill-desc">全场晃一晃</span>
+                    <span class="merge-skill-desc">随机换位置</span>
                   </button>
-                  <button type="button" class="merge-skill-btn" data-skill="swap" data-cost="4" title="4费：点选两只豆沙互换位置">
-                    <span class="merge-skill-cost">4费</span>
+                  <button type="button" class="merge-skill-btn" data-skill="swap" data-cost="2" title="2费：点选两只豆沙互换位置">
+                    <span class="merge-skill-cost">2费</span>
                     <span class="merge-skill-icon">🔁</span>
                     <span class="merge-skill-name">沙沙换位</span>
                     <span class="merge-skill-desc">两只互换</span>
@@ -442,7 +442,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 </div>
                 <div class="merge-danger-badge" id="merge-danger-badge" hidden>
                   <span>要溢出了！</span>
-                  <strong id="merge-danger-timer">1.5s</strong>
+                  <strong id="merge-danger-timer">5.0s</strong>
                 </div>
                 <div class="merge-skill-banner" id="merge-skill-banner" hidden>
                   <span id="merge-skill-banner-text"></span>
@@ -600,7 +600,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=3" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=14" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=15" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=20" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=21" defer></script>
 <script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=15" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=18" defer></script>

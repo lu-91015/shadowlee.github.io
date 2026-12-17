@@ -231,11 +231,11 @@
       this.skillMode = null;     // 'remove' | 'swap' | null
       this.swapFirst = null;
       this.pointer = null;
-      this.skillCosts = { choose: 1, remove: 2, shake: 3, swap: 4 };
+      this.skillCosts = { choose: 1, remove: 4, shake: 3, swap: 2 };
 
       this.lastDropTime = 0;
       this.DROP_COOLDOWN = 450;   // 两次掉落之间的最短间隔（毫秒）
-      this.OVER_FRAMES = 90;      // 球在危险线上方停留约 1.5 秒才判负
+      this.OVER_FRAMES = 300;     // 球在危险线上方停留约 5 秒才判负
       this.gameOver = false;
       this.resultShown = false;
       this.newRecord = false;
@@ -617,9 +617,9 @@
       }
       this.skillBanner.hidden = false;
       let text = '';
-      if (this.skillMode === 'remove') text = '点击一只豆沙没收它（消耗 2 费）';
+      if (this.skillMode === 'remove') text = '点击一只豆沙没收它（消耗 4 费）';
       else if (this.skillMode === 'swap') {
-        text = this.swapFirst ? '再点击另一只豆沙互换位置（消耗 4 费）' : '点击第一只豆沙（消耗 4 费）';
+        text = this.swapFirst ? '再点击另一只豆沙互换位置（消耗 2 费）' : '点击第一只豆沙（消耗 2 费）';
       }
       if (this.skillBannerText) this.skillBannerText.textContent = text;
     }
@@ -777,13 +777,10 @@
         if (this.energy < cost) { this.showToast('能量不够啦，再投几只豆沙吧'); this.playSound('cancel'); return; }
         if (this.fruits.length === 0) { this.showToast('场上还没有豆沙可以摇'); return; }
         this.energy -= cost;
-        for (const f of this.fruits) {
-          f.vx = clamp(f.vx + (Math.random() - 0.5) * 5, -this.maxSpeedX, this.maxSpeedX);
-          f.vy = clamp(f.vy - Math.random() * 3 - 1, -this.maxSpeedY, this.maxSpeedY);
-        }
+        this.randomizeFruitPositions();
         this.shake = 10;
         this.playSound('skill');
-        this.showToast('摇一摇！豆沙们动起来了');
+        this.showToast('摇一摇！豆沙们换位置啦');
         this.updateEnergy();
       }
     }
@@ -1130,6 +1127,83 @@
       fruit.y = clamp(y, minY, this.containerBottom - r);
     }
 
+    randomPlaceBounds(fruit) {
+      const r = fruit.radius;
+      const minX = this.containerLeft + r;
+      const maxX = Math.max(minX, this.containerRight - r);
+      let minY = this.dropZoneHeight + r;
+      const maxY = Math.max(r, this.containerBottom - r);
+      if (minY > maxY) minY = maxY;
+      return { minX, maxX, minY, maxY };
+    }
+
+    keepFruitInPlayBounds(fruit) {
+      const b = this.randomPlaceBounds(fruit);
+      fruit.x = clamp(fruit.x, b.minX, b.maxX);
+      fruit.y = clamp(fruit.y, b.minY, b.maxY);
+    }
+
+    randomizeFruitPositions() {
+      // 摇一摇：场上的球随机换到安全位置（不出边界、尽量不重叠、不继承速度）
+      const fruits = this.fruits.filter(f => !f.toRemove);
+      if (!fruits.length) return;
+      const placed = [];
+      const order = [...fruits].sort((a, b) => b.radius - a.radius);
+      for (const fruit of order) {
+        const b = this.randomPlaceBounds(fruit);
+        let bestX = (b.minX + b.maxX) / 2;
+        let bestY = (b.minY + b.maxY) / 2;
+        let bestGap = -Infinity;
+        for (let attempt = 0; attempt < 120; attempt++) {
+          const x = b.minX + Math.random() * (b.maxX - b.minX);
+          const y = b.minY + Math.random() * (b.maxY - b.minY);
+          let gap = Infinity;
+          for (const other of placed) {
+            const d = Math.hypot(x - other.x, y - other.y) - (fruit.radius + other.radius);
+            if (d < gap) gap = d;
+          }
+          if (gap > bestGap) { bestGap = gap; bestX = x; bestY = y; }
+          if (gap >= 4) break;
+        }
+        fruit.x = bestX;
+        fruit.y = bestY;
+        placed.push(fruit);
+      }
+      // 兜底：如果位置还是挤在一起，只做位置分离并夹在安全范围内，不给速度
+      for (let iter = 0; iter < 24; iter++) {
+        let moved = false;
+        for (let i = 0; i < placed.length; i++) {
+          for (let j = i + 1; j < placed.length; j++) {
+            const a = placed[i], b = placed[j];
+            let dx = b.x - a.x, dy = b.y - a.y;
+            const minDistance = a.radius + b.radius;
+            let distance = Math.hypot(dx, dy);
+            if (distance >= minDistance) continue;
+            if (distance < 0.001) { dx = 0; dy = -1; distance = 1; }
+            const nx = dx / distance, ny = dy / distance;
+            const overlap = minDistance - distance;
+            const aMass = a.radius * a.radius;
+            const bMass = b.radius * b.radius;
+            const aShare = bMass / (aMass + bMass);
+            a.x -= nx * overlap * aShare;
+            a.y -= ny * overlap * aShare;
+            b.x += nx * overlap * (1 - aShare);
+            b.y += ny * overlap * (1 - aShare);
+            moved = true;
+          }
+        }
+        for (const fruit of placed) this.keepFruitInPlayBounds(fruit);
+        if (!moved) break;
+      }
+      for (const fruit of placed) {
+        this.keepFruitInPlayBounds(fruit);
+        fruit.vx = 0;
+        fruit.vy = 0;
+        fruit.overFrames = 0;
+        fruit.pop = Math.max(fruit.pop || 0, 0.45);
+      }
+    }
+
     settleSwapOverlaps(a, b) {
       // 换位后只做温和的位置分离（最多 12 次迭代），不产生反弹速度
       const swapped = [a, b];
@@ -1208,6 +1282,12 @@
         } else if (fruit.x + fruit.radius > this.containerRight) {
           fruit.x = this.containerRight - fruit.radius;
           fruit.vx *= -this.friction;
+        }
+
+        // 封顶：顶部也作为边界，避免球被挤到画布外
+        if (fruit.y - fruit.radius < 0) {
+          fruit.y = fruit.radius;
+          if (fruit.vy < 0) fruit.vy *= -this.friction;
         }
 
         if (fruit.y + fruit.radius > this.containerBottom) {
@@ -1301,6 +1381,13 @@
       }
 
       this.fruits = this.fruits.filter(fruit => !fruit.toRemove);
+
+      // 碰撞分离后再夹一次边界，保证所有球始终留在画布内
+      for (const fruit of this.fruits) {
+        const r = fruit.radius;
+        fruit.x = clamp(fruit.x, this.containerLeft + r, this.containerRight - r);
+        fruit.y = clamp(fruit.y, r, this.containerBottom - r);
+      }
 
       // 球顶超过危险线并持续一段时间才判负；新掉落的球给一点缓冲时间，避免刚出手就弹提示
       const gameOverThreshold = this.dropZoneHeight;
@@ -1470,7 +1557,7 @@
         const show = !this.gameOver && this.danger > 0 && !this.isPaused;
         this.dangerBadge.hidden = !show;
         if (show && this.dangerTimer) {
-          this.dangerTimer.textContent = Math.max(0, (1 - this.danger) * 1.5).toFixed(1) + 's';
+          this.dangerTimer.textContent = Math.max(0, (1 - this.danger) * 5).toFixed(1) + 's';
         }
       }
 
