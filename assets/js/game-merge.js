@@ -247,8 +247,11 @@
       this.lbToken = 0;
       this.lbScope = 'all';
 
-      this.gravity = 0.2;
-      this.friction = 0.5;
+      // 物理参数调柔：重力略轻、弹性更低、限制最大速度，避免球被弹飞
+      this.gravity = 0.15;
+      this.friction = 0.22;
+      this.maxSpeedX = 7;
+      this.maxSpeedY = 13;
       this.dropZoneHeight = 100;
 
       this.bgCanvas = this.makeBackgroundCanvas();
@@ -775,8 +778,8 @@
         if (this.fruits.length === 0) { this.showToast('场上还没有豆沙可以摇'); return; }
         this.energy -= cost;
         for (const f of this.fruits) {
-          f.vx += (Math.random() - 0.5) * 11;
-          f.vy -= Math.random() * 7 + 2;
+          f.vx = clamp(f.vx + (Math.random() - 0.5) * 5, -this.maxSpeedX, this.maxSpeedX);
+          f.vy = clamp(f.vy - Math.random() * 3 - 1, -this.maxSpeedY, this.maxSpeedY);
         }
         this.shake = 10;
         this.playSound('skill');
@@ -881,11 +884,14 @@
         }
         if (this.swapFirst === f) { this.showToast('要选两只不同的豆沙哦'); return; }
         const a = this.swapFirst, b = f;
-        const tx = a.x, ty = a.y, tvx = a.vx, tvy = a.vy;
-        a.x = b.x; a.y = b.y; a.vx = b.vx; a.vy = b.vy;
-        b.x = tx; b.y = ty; b.vx = tvx; b.vy = tvy;
-        a.pop = Math.max(a.pop || 0, 0.5);
-        b.pop = Math.max(b.pop || 0, 0.5);
+        const ax = a.x, ay = a.y, bx = b.x, by = b.y;
+        // 换位只交换位置，不继承对方速度；按各自半径收进容器内，避免大球被塞进角落时挤出墙外
+        this.placeFruitInBounds(a, bx, by, true);
+        this.placeFruitInBounds(b, ax, ay, true);
+        a.vx = a.vy = b.vx = b.vy = 0;
+        a.pop = Math.max(a.pop || 0, 0.45);
+        b.pop = Math.max(b.pop || 0, 0.45);
+        this.settleSwapOverlaps(a, b);
         this.energy -= this.skillCosts.swap;
         this.skillMode = null;
         this.swapFirst = null;
@@ -1117,6 +1123,56 @@
     }
 
     // ---------- 物理 ----------
+    placeFruitInBounds(fruit, x, y, fitTop) {
+      const r = fruit.radius;
+      fruit.x = clamp(x, this.containerLeft + r, this.containerRight - r);
+      const minY = fitTop ? r : -Infinity;
+      fruit.y = clamp(y, minY, this.containerBottom - r);
+    }
+
+    settleSwapOverlaps(a, b) {
+      // 换位后只做温和的位置分离（最多 12 次迭代），不产生反弹速度
+      const swapped = [a, b];
+      for (let iter = 0; iter < 12; iter++) {
+        let moved = false;
+        for (const fruit of swapped) {
+          if (fruit.toRemove) continue;
+          for (const other of this.fruits) {
+            if (other === fruit || other.toRemove) continue;
+            let dx = other.x - fruit.x;
+            let dy = other.y - fruit.y;
+            const minDistance = fruit.radius + other.radius;
+            let distance = Math.hypot(dx, dy);
+            if (distance >= minDistance) continue;
+            if (distance < 0.001) {
+              dx = 0;
+              dy = -1;
+              distance = 1;
+            }
+            const nx = dx / distance;
+            const ny = dy / distance;
+            const overlap = minDistance - distance;
+            const fruitMass = fruit.radius * fruit.radius;
+            const otherMass = other.radius * other.radius;
+            const otherShare = fruitMass / (fruitMass + otherMass);
+            // 大球少动、小球多动
+            fruit.x -= nx * overlap * (1 - otherShare);
+            fruit.y -= ny * overlap * (1 - otherShare);
+            other.x += nx * overlap * otherShare;
+            other.y += ny * overlap * otherShare;
+            other.vx *= 0.5;
+            other.vy *= 0.5;
+            moved = true;
+          }
+          this.placeFruitInBounds(fruit, fruit.x, fruit.y, true);
+        }
+        for (const fruit of this.fruits) {
+          if (!fruit.toRemove) this.placeFruitInBounds(fruit, fruit.x, fruit.y, false);
+        }
+        if (!moved) break;
+      }
+    }
+
     update() {
       const now = performance.now();
       if (this.shake > 0.2) this.shake *= 0.86;
@@ -1141,7 +1197,8 @@
           fruit.pop *= 0.82;
           if (fruit.pop < 0.01) fruit.pop = 0;
         }
-        fruit.vy += this.gravity;
+        fruit.vx = clamp(fruit.vx * 0.992, -this.maxSpeedX, this.maxSpeedX);
+        fruit.vy = clamp(fruit.vy + this.gravity, -this.maxSpeedY, this.maxSpeedY);
         fruit.x += fruit.vx;
         fruit.y += fruit.vy;
 
@@ -1183,11 +1240,11 @@
             fruitB.y += moveY;
 
             const totalMass = fruitA.radius + fruitB.radius;
-            const force = 1;
-            fruitA.vx -= (moveX * force * fruitB.radius) / totalMass;
-            fruitA.vy -= (moveY * force * fruitB.radius) / totalMass;
-            fruitB.vx += (moveX * force * fruitA.radius) / totalMass;
-            fruitB.vy += (moveY * force * fruitA.radius) / totalMass;
+            const force = 0.16;
+            fruitA.vx = clamp(fruitA.vx - (moveX * force * fruitB.radius) / totalMass, -this.maxSpeedX, this.maxSpeedX);
+            fruitA.vy = clamp(fruitA.vy - (moveY * force * fruitB.radius) / totalMass, -this.maxSpeedY, this.maxSpeedY);
+            fruitB.vx = clamp(fruitB.vx + (moveX * force * fruitA.radius) / totalMass, -this.maxSpeedX, this.maxSpeedX);
+            fruitB.vy = clamp(fruitB.vy + (moveY * force * fruitB.radius) / totalMass, -this.maxSpeedY, this.maxSpeedY);
 
             if (fruitA.type === fruitB.type) {
               const newX = (fruitA.x + fruitB.x) / 2;
@@ -1202,8 +1259,8 @@
                   type: newType,
                   x: newX,
                   y: newY,
-                  vx: (fruitA.vx + fruitB.vx) / 2 * 0.7,
-                  vy: (fruitA.vy + fruitB.vy) / 2 * 0.7,
+                  vx: (fruitA.vx + fruitB.vx) / 2 * 0.35,
+                  vy: (fruitA.vy + fruitB.vy) / 2 * 0.35,
                   radius: target.radius,
                   color: target.color,
                   pop: 1,
