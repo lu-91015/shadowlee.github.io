@@ -388,7 +388,8 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 <div class="merge-paper-divider"></div>
                 <div class="merge-stat"><span>最高分</span><b id="merge-best">0</b></div>
                 <div class="merge-stat"><span>合成次数</span><b id="merge-merges">0</b></div>
-                <div class="merge-stat"><span>最高解锁</span><b id="merge-highest">豆沙粒</b></div>
+                <div class="merge-stat"><span>最高解锁</span><b id="merge-highest">—</b></div>
+                <div class="merge-stat" title="场上最高阶豆沙越高，每次合成得分越多"><span>高阶加成</span><b id="merge-multiplier">×1.00</b></div>
               </div>
               <div class="merge-card merge-skill-card">
                 <div class="merge-card-head">
@@ -586,7 +587,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
-<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=3">
+<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=4">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
@@ -600,7 +601,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=3" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=14" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=15" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=21" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=24" defer></script>
 <script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=15" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=18" defer></script>

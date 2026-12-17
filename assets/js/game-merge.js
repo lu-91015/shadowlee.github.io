@@ -7,11 +7,7 @@
   'use strict';
   const base = (window.SITE_BASE || '/').replace(/\/$/, '');
 
-  // 12 阶豆沙成长路线（前 11 阶图片每局随机挑选，第 12 阶固定为「嚼大果」）
-  const LEVEL_NAMES = [
-    '豆沙粒', '小豆', '奶熊', '熊猫崽', '魔法熊猫',
-    '偶像李', '帅李', '广西小李', '百合熊', '顶天立地', '李豆沙本沙', '嚼大果'
-  ];
+  // 12 阶：前 11 阶每局随机挑表情，阶段名直接用对应表情包名称；第 12 阶固定为「嚼大果」
   const FIXED_TOP_EMOTES = [{ file: 'other_嚼大果.gif', name: '嚼大果' }];
 
   /**
@@ -151,6 +147,7 @@
       this.bestEl = document.getElementById('merge-best');
       this.mergesEl = document.getElementById('merge-merges');
       this.highestEl = document.getElementById('merge-highest');
+      this.multiplierEl = document.getElementById('merge-multiplier');
       this.nextEl = document.getElementById('merge-next');
       this.nextNameEl = document.getElementById('merge-next-name');
       this.atlasEl = document.getElementById('merge-atlas');
@@ -195,9 +192,10 @@
       // 12 个等级的外观（大小 / 描边色 / 分数）固定；前 11 阶随机挑表情，第 12 阶固定嚼大果
       const radii = [20, 25, 32, 40, 50, 62, 76, 92, 110, 132, 158, 180];
       const colors = ['#ffb3c7', '#ff8fb3', '#f59ad0', '#d6a4f0', '#b3a8ff', '#8fb0ff', '#6f9bff', '#4f86f7', '#2f6fed', '#2353c9', '#13204a', '#f4a11d'];
-      const points = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66, 78];
-      this.emoteTypes = LEVEL_NAMES.map((name, idx) => ({
-        name,
+      // 高阶合成的基础分提升更明显，鼓励往高阶合成而不是只靠大量低阶合成 / 删除
+      const points = [2, 5, 12, 24, 45, 80, 135, 220, 360, 580, 920, 1450];
+      this.emoteTypes = Array.from({ length: radii.length }, (_, idx) => ({
+        name: '',
         radius: radii[idx],
         color: colors[idx],
         points: points[idx],
@@ -426,9 +424,14 @@
       this.updateEnergy();
       LevelPicker.pick(this.emoteTypes.length, FIXED_TOP_EMOTES).then(picked => {
         if (token !== this.pickToken) return;   // 期间又开了新局，丢弃
-        picked.forEach((p, i) => { this.emoteTypes[i].img = p.img; this.emoteTypes[i].file = p.file; });
+        picked.forEach((p, i) => {
+          this.emoteTypes[i].img = p.img;
+          this.emoteTypes[i].file = p.file;
+          this.emoteTypes[i].name = p.name || (p.file ? p.file.replace(/\.[^.]+$/, '') : `Lv.${i + 1}`);
+        });
         this.levelsReady = true;
         if (this.loadingEl) this.loadingEl.hidden = true;
+        this.updateHud();
         this.updateNextHud();
         this.renderAtlas();
         this.updateEnergy();
@@ -578,11 +581,29 @@
       this.init(true);
     }
 
+    getBoardTopType() {
+      let top = -1;
+      for (const fruit of this.fruits) {
+        if (fruit.toRemove) continue;
+        if (fruit.type > top) top = fruit.type;
+      }
+      return top;
+    }
+
+    getScoreMultiplier(extraType) {
+      let top = this.getBoardTopType();
+      if (typeof extraType === 'number' && extraType > top) top = extraType;
+      // 第 1~3 阶（下标 0~2）作为起步不提供加成，之后每高 1 阶 +20%
+      const high = Math.max(0, top - 2);
+      return 1 + high * 0.2;
+    }
+
     updateHud() {
       this.setNum(this.scoreEl, this.score);
       this.setNum(this.bestEl, Math.max(this.highScore, this.score));
       if (this.mergesEl) this.setNum(this.mergesEl, this.merges);
-      if (this.highestEl) this.highestEl.textContent = LEVEL_NAMES[this.maxType] || '—';
+      if (this.highestEl) this.highestEl.textContent = (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '—';
+      if (this.multiplierEl) this.multiplierEl.textContent = `×${this.getScoreMultiplier().toFixed(2)}`;
     }
 
     updateEnergy() {
@@ -665,13 +686,13 @@
         node.className = 'merge-atlas-node';
         if (i <= this.maxType) node.classList.add('unlocked');
         if (i === this.maxType) node.classList.add('current');
-        node.title = `${i + 1} 阶 · ${t.name}`;
+        node.title = `${i + 1} 阶 · ${t.name || '—'}`;
         const thumb = document.createElement('span');
         thumb.className = 'merge-atlas-thumb';
         if (t.img && t.img.src) {
           const im = document.createElement('img');
           im.src = t.img.src;
-          im.alt = t.name;
+          im.alt = t.name || '';
           im.draggable = false;
           thumb.appendChild(im);
         } else {
@@ -679,7 +700,7 @@
         }
         const name = document.createElement('span');
         name.className = 'merge-atlas-name';
-        name.textContent = t.name;
+        name.textContent = t.name || '—';
         node.append(thumb, name);
         this.atlasEl.appendChild(node);
       });
@@ -734,6 +755,7 @@
       }
       this.playSound('drop');
       this.updateEnergy();
+      this.updateHud();
     }
 
     togglePause() {
@@ -865,9 +887,10 @@
         this.skillMode = null;
         this.swapFirst = null;
         this.playSound('skill');
-        this.showToast(`没收了一只「${LEVEL_NAMES[f.type] || f.name || '豆沙'}」`);
+        this.showToast(`没收了一只「${(this.emoteTypes[f.type] && this.emoteTypes[f.type].name) || f.name || '豆沙'}」`);
         this.updateSkillBanner();
         this.updateEnergy();
+        this.updateHud();
         return;
       }
 
@@ -951,7 +974,7 @@
       if (this.resultScoreEl) this.resultScoreEl.textContent = String(this.score);
       if (this.resultMergesEl) this.resultMergesEl.textContent = String(this.merges);
       if (this.resultBestEl) this.resultBestEl.textContent = String(this.highScore);
-      if (this.resultTierEl) this.resultTierEl.textContent = LEVEL_NAMES[this.maxType];
+      if (this.resultTierEl) this.resultTierEl.textContent = (tier && tier.name) || '—';
       if (this.resultImgEl) {
         if (tier && tier.img && tier.img.src) {
           this.resultImgEl.src = tier.img.src;
@@ -1013,7 +1036,7 @@
         res = await LB.submit('merge', {
           name: clean,
           score: this.score,
-          extra: { tier: LEVEL_NAMES[this.maxType], merges: this.merges },
+          extra: { tier: (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '', merges: this.merges },
         });
       } catch (e) {
         res = { ok: false, error: String(e && e.message ? e.message : e) };
@@ -1329,6 +1352,7 @@
             if (fruitA.type === fruitB.type) {
               const newX = (fruitA.x + fruitB.x) / 2;
               const newY = (fruitA.y + fruitB.y) / 2;
+              const topBefore = this.getBoardTopType();
 
               if (fruitA.type < this.emoteTypes.length - 1) {
                 const newType = fruitA.type + 1;
@@ -1347,8 +1371,10 @@
                   bornAt: now - 300,
                 });
 
-                this.addMergeEffect(newX, newY, target);
-                this.score += target.points;
+                const multiplier = this.getScoreMultiplier(newType);
+                const gained = Math.round(target.points * multiplier);
+                this.addMergeEffect(newX, newY, target, `+${gained}`);
+                this.score += gained;
                 this.merges++;
                 if (newType > this.maxType) {
                   this.maxType = newType;
@@ -1359,7 +1385,7 @@
                 if (newType === this.emoteTypes.length - 1) {
                   this.shake = 12;
                   this.playSound('victory');
-                  this.showToast(`合成了「${LEVEL_NAMES[newType]}」！`);
+                  this.showToast(`合成了「${target.name || '豆沙'}」！`);
                 }
                 this.updateHud();
               } else {
@@ -1367,12 +1393,14 @@
                 const target = this.emoteTypes[fruitA.type];
                 fruitA.toRemove = true;
                 fruitB.toRemove = true;
-                this.addMergeEffect(newX, newY, target, '双沙合璧 +500', '#ff5c93');
-                this.score += 500;
+                const multiplier = 1 + Math.max(0, topBefore - 2) * 0.2;
+                const gained = Math.round(500 * multiplier);
+                this.addMergeEffect(newX, newY, target, `双沙合璧 +${gained}`, '#ff5c93');
+                this.score += gained;
                 this.merges++;
                 this.shake = 14;
                 this.playSound('victory');
-                this.showToast('双沙合璧！额外 +500');
+                this.showToast(`双沙合璧！额外 +${gained}`);
                 this.updateHud();
               }
             }
