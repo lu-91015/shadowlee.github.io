@@ -59,7 +59,7 @@
     const GOAL = 22966160;        // 胜利数字
 
     let player, npcs, phase, best, eaten, effects, toasts, view, decos = [], keys = {}, pointer = null;
-    let winT = 0, confetti = [], spawnGrace = 0;
+    let winT = 0, confetti = [], spawnGrace = 0, round = 0;
     try { best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0; } catch (e) { best = 0; }
 
     const radiusOf = (n) => 13 + Math.log2(n + 1) * 5.5;
@@ -94,6 +94,7 @@
     }
 
     function reset() {
+      round++;
       hw = hwTarget = hwAnnounced = HW_START;
       spawnGrace = 60;
       player = { x: 0, y: 0, n: 3, r: radiusOf(3), vx: 0, vy: 0, face: 1 };
@@ -138,6 +139,27 @@
         try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {}
       }
       updateHud();
+    }
+
+    function showResultModal(won) {
+      const LB = window.LidoushaLeaderboard;
+      if (!LB || typeof LB.showResult !== 'function') return;
+      const shownN = player.n >= GOAL ? GOAL : player.n;
+      const shownBest = best >= GOAL ? GOAL : best;
+      LB.showResult({
+        game: 'number',
+        heading: won ? '大胃王！' : '被吃掉了',
+        badge: won ? '达成 22966160' : `长到 ${fmt(shownN)}`,
+        icon: '🍙',
+        score: shownN,
+        stats: [
+          { label: '最终数字', value: shownN >= GOAL ? String(GOAL) : fmt(shownN) },
+          { label: '吃掉数量', value: `${eaten} 只` },
+          { label: '最高纪录', value: shownBest >= GOAL ? String(GOAL) : fmt(shownBest) },
+        ],
+        extra: { label: `吃掉 ${eaten} 只${won ? ' · 通关' : ''}`, eaten, cleared: !!won },
+        onRestart: () => { keys = {}; pointer = null; reset(); },
+      });
     }
 
     // ---- 输入：鼠标 / 手指指向哪里就往哪里走；也可以用方向键 / WASD ----
@@ -209,6 +231,12 @@
         c: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
       }));
       saveBest();
+      const myRound = round;
+      setTimeout(() => {
+        if (myRound !== round || phase !== 'won') return;
+        if (window.__gameModal && window.__gameModal.current() !== 'number') return;
+        showResultModal(true);
+      }, 1400);
     }
 
     function updateWin() {
@@ -342,6 +370,7 @@
           phase = 'over';
           effects.push({ x: player.x, y: player.y, r: player.r, t: 0, text: '' });
           saveBest();
+          showResultModal(false);
           return;
         }
       }

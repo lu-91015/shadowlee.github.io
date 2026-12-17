@@ -128,12 +128,33 @@
       if (bird.y - BIRD_R <= 0) { bird.y = BIRD_R; bird.vy = 0; }
     }
 
-    function die() {
+    function die(silent) {
       if (gameOver) return;
       gameOver = true;
       running = false;
       if (score > best) { best = score; try { localStorage.setItem('flappy_best', String(best)); } catch (e) {} }
       setNum(bestEl, best);
+      if (!silent) showGameOverResult();
+    }
+
+    function showGameOverResult() {
+      const LB = window.LidoushaLeaderboard;
+      if (!LB || typeof LB.showResult !== 'function') return;
+      const rating = score >= 20 ? '豆沙飞行员' : score >= 10 ? '熟练豆沙' : score >= 3 ? '新手豆沙' : '刚起飞';
+      LB.showResult({
+        game: 'flappy',
+        heading: '游戏结束',
+        badge: score > 0 ? `飞过 ${score} 根竹子` : '再来一次吧',
+        icon: '🕊️',
+        score,
+        stats: [
+          { label: '本局得分', value: score },
+          { label: '最高纪录', value: best },
+          { label: '称号', value: rating },
+        ],
+        extra: { label: rating },
+        onRestart: () => { reset(); running = false; },
+      });
     }
 
     // ---- 场景：月夜竹林（小鸟是骑扫帚的魔法熊猫） ----
@@ -318,7 +339,7 @@
 
     if (window.__gameHooks) {
       window.__gameHooks.flappy = (action) => {
-        if (action === 'close' && running && !gameOver) die(); // 中途关闭也记录最高分
+        if (action === 'close' && running && !gameOver) die(true); // 中途关闭只记录最高分，不弹结算
         if (action === 'open' || action === 'close') { reset(); running = false; }
       };
     }

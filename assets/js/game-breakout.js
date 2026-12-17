@@ -35,6 +35,7 @@
     let ball = null;
     let bricks = [];
     let rafId;
+    let resultShown = false;
     let particles = [];   // 星星特效
     let popups = [];      // “+30” 飘字
 
@@ -47,6 +48,27 @@
 
     function saveBest() {
       if (score > best) { best = score; try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {} }
+    }
+
+    function showGameOverResult() {
+      if (resultShown) return;
+      resultShown = true;
+      const LB = window.LidoushaLeaderboard;
+      if (!LB || typeof LB.showResult !== 'function') return;
+      LB.showResult({
+        game: 'breakout',
+        heading: '游戏结束',
+        badge: `第 ${level} 关`,
+        icon: '🧱',
+        score,
+        stats: [
+          { label: '本局得分', value: score },
+          { label: '到达关卡', value: level },
+          { label: '最高纪录', value: Math.max(best, score) },
+        ],
+        extra: { label: `第 ${level} 关`, level },
+        onRestart: () => { resetGame(); },
+      });
     }
 
     function brickRows() { return clamp(3 + level, 4, 9); }
@@ -76,6 +98,7 @@
       level = 1;
       score = 0;
       lives = 3;
+      resultShown = false;
       particles = [];
       popups = [];
       state = 'ready';
@@ -223,7 +246,7 @@
         if (lives <= 0) {
           state = 'over';
           saveBest();
-          // game over
+          showGameOverResult();
         } else {
           resetBall();
           state = 'ready';
@@ -272,7 +295,7 @@
       }
     }
 
-    // 熊猫砖：白底圆角 + 🐼（和“合成熊猫”卡片上的图标一样）+ 粉色描边
+    // 熊猫砖：白底圆角 + 🐼（和“合成天下”卡片上的图标一样）+ 粉色描边
     function drawPandaBrick(b) {
       ctx.beginPath();
       ctx.roundRect(b.x, b.y, b.w, b.h, 7);

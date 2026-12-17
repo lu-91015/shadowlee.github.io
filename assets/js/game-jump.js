@@ -376,6 +376,24 @@ function createGame(THREE, chars) {
     updateHud();
   }
 
+  function showGameOverResult() {
+    const LB = window.LidoushaLeaderboard;
+    if (!LB || typeof LB.showResult !== 'function') return;
+    LB.showResult({
+      game: 'jump',
+      heading: '掉下去了',
+      badge: `得分 ${score}`,
+      icon: '🐾',
+      score,
+      stats: [
+        { label: '本局得分', value: score },
+        { label: '最高纪录', value: Math.max(best, score) },
+      ],
+      extra: score >= 20 ? { label: `跳跳高手 · ${score} 分` } : undefined,
+      onRestart: () => { reset(); },
+    });
+  }
+
   function showCharge(v, on) {
     if (!chargeEl) return;
     chargeEl.hidden = !on;
@@ -559,6 +577,7 @@ function createGame(THREE, chars) {
         phase = 'over';
         saveBest();
         overlay('掉下去了', `得分 ${score}　最高 ${best}`, '点击画面再来一局');
+        showGameOverResult();
       }
     } else {
       char.y = PH * (1 - cur.squash);

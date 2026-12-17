@@ -48,6 +48,7 @@
       inst.style.display = on ? 'flex' : 'none';
       if (on && titleEl) titleEl.textContent = inst.getAttribute('data-title') || '';
     });
+    modal.dataset.game = name;
     openGame = name;
     // 通知对应游戏开始（如果定义了）
     if (typeof window.__gameHooks[name] === 'function') {
@@ -60,8 +61,15 @@
     if (typeof window.__gameHooks[openGame] === 'function') {
       window.__gameHooks[openGame]('close');
     }
+    if (window.LidoushaLeaderboard && window.LidoushaLeaderboard.closeAll) {
+      window.LidoushaLeaderboard.closeAll();
+    }
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
     modal.style.display = 'none';
     modal.setAttribute('aria-hidden', 'true');
+    delete modal.dataset.game;
     document.body.classList.remove('modal-open');
     openGame = null;
     refreshBest();
@@ -75,6 +83,9 @@
     const a = document.activeElement;
     lastFocus = (a && a.matches && a.matches(':focus-visible')) ? a : null;
     if (!lastFocus && a && a.blur && a !== document.body) a.blur();
+    if (window.LidoushaLeaderboard && window.LidoushaLeaderboard.closeAll) {
+      window.LidoushaLeaderboard.closeAll();
+    }
     modal.style.display = 'flex';
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
@@ -102,6 +113,7 @@
   // 键盘事件是否应交给游戏：弹窗里打开的是 name，焦点不在输入框 / 按钮上
   function wantsKeys(name, e) {
     if (openGame !== name) return false;
+    if (window.LidoushaLeaderboard && window.LidoushaLeaderboard.hasOverlay && window.LidoushaLeaderboard.hasOverlay()) return false;
     if (e && e.defaultPrevented) return false;
     const t = e && e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return false;
@@ -121,6 +133,133 @@
 
   // 画布里统一用的字体
   const FONT = "'Fredoka', 'Microsoft YaHei', 'Segoe UI', sans-serif";
+
+  // ---- 轻量音效（WebAudio 合成，不依赖外部音频文件） ----
+  const sound = (() => {
+    let ctx = null;
+    let enabled = true;
+    try { enabled = localStorage.getItem('lidousha_sound') !== 'off'; } catch (e) {}
+    const btn = document.getElementById('game-sound-toggle');
+
+    function updateBtn() {
+      if (!btn) return;
+      btn.textContent = enabled ? '🔊' : '🔇';
+      btn.setAttribute('aria-pressed', String(enabled));
+      btn.title = enabled ? '关闭音效' : '打开音效';
+    }
+
+    function ensure() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try { ctx = new AC(); } catch (e) { return null; }
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+
+    function tone(freq, dur, type, vol, delay, slideTo) {
+      const c = ensure();
+      if (!c) return;
+      const t = c.currentTime + (delay || 0);
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type || 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t + dur);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(vol || 0.08, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    }
+
+    function play(name, level) {
+      if (!enabled) return;
+      const lv = Number(level) || 0;
+      switch (name) {
+        case 'drop':
+          tone(440, 0.07, 'sine', 0.05, 0, 330);
+          break;
+        case 'merge': {
+          const base = 320 + Math.min(lv, 10) * 42;
+          tone(base, 0.1, 'triangle', 0.09);
+          tone(base * 1.5, 0.14, 'sine', 0.055, 0.045);
+          break;
+        }
+        case 'max':
+          [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.09, i * 0.08));
+          break;
+        case 'victory':
+          [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, 'sine', 0.09, i * 0.09));
+          break;
+        case 'energy':
+          tone(660, 0.09, 'sine', 0.06);
+          tone(990, 0.12, 'sine', 0.05, 0.06);
+          break;
+        case 'skill':
+          tone(520, 0.1, 'triangle', 0.08, 0, 880);
+          tone(880, 0.1, 'sine', 0.05, 0.08);
+          break;
+        case 'cancel':
+          tone(380, 0.09, 'sine', 0.05, 0, 260);
+          break;
+        case 'gameover':
+          [440, 370, 311, 262].forEach((f, i) => tone(f, 0.22, 'triangle', 0.08, i * 0.12));
+          break;
+        case 'click':
+          tone(620, 0.04, 'sine', 0.035);
+          break;
+        default:
+          break;
+      }
+    }
+
+    if (btn) {
+      updateBtn();
+      btn.addEventListener('click', () => {
+        enabled = !enabled;
+        try { localStorage.setItem('lidousha_sound', enabled ? 'on' : 'off'); } catch (e) {}
+        updateBtn();
+        if (enabled) play('click');
+      });
+    }
+
+    return {
+      play,
+      isEnabled: () => enabled,
+      setEnabled(v) {
+        enabled = !!v;
+        try { localStorage.setItem('lidousha_sound', enabled ? 'on' : 'off'); } catch (e) {}
+        updateBtn();
+      },
+    };
+  })();
+  window.__gameSound = sound;
+
+  // ---- 浏览器全屏 ----
+  const fsBtn = document.getElementById('game-fullscreen-btn');
+  if (fsBtn) {
+    if (!content.requestFullscreen) {
+      fsBtn.style.display = 'none';
+    } else {
+      fsBtn.addEventListener('click', () => {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else {
+          content.requestFullscreen().catch(() => {});
+        }
+      });
+      document.addEventListener('fullscreenchange', () => {
+        const on = !!document.fullscreenElement;
+        fsBtn.innerHTML = on ? '⤢<span class="game-head-btn-text">退出</span>' : '⛶<span class="game-head-btn-text">全屏</span>';
+        fsBtn.title = on ? '退出全屏' : '浏览器全屏';
+        fsBtn.setAttribute('aria-label', on ? '退出全屏' : '浏览器全屏');
+      });
+    }
+  }
 
   refreshBest();
 

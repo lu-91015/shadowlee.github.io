@@ -59,6 +59,7 @@
       },
     };
 
+    const MODE_LABELS = { easy: '简单', normal: '普通', hard: '困难' };
     const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
     const symbolSrc = (s) => `${base}/assets/images/emotes/${s.file}`;
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -161,6 +162,26 @@
       } catch (e) {}
     }
 
+    function showRoundResult(cleared) {
+      const LB = window.LidoushaLeaderboard;
+      if (!LB || typeof LB.showResult !== 'function') return;
+      const modeName = MODE_LABELS[mode] || mode;
+      LB.showResult({
+        game: 'slot',
+        heading: cleared ? '通关啦！' : '分数用完了',
+        badge: `${modeName} · ${cleared ? '通关' : '结束'}`,
+        icon: '🎰',
+        score,
+        stats: [
+          { label: '最终得分', value: score },
+          { label: '难度', value: modeName },
+          { label: cleared ? '达成目标' : '还差', value: cleared ? TARGET : Math.max(0, TARGET - score) },
+        ],
+        extra: { label: `${modeName} · ${cleared ? '通关' : '未通关'}`, mode: modeName, cleared },
+        onRestart: resetGame,
+      });
+    }
+
     async function spin() {
       if (isSpinning || finished) return;
       const cfg = MODES[mode];
@@ -200,10 +221,12 @@
         markClear();
         setResult(`到 ${TARGET} 分了，<b>通关！</b>`, 'win');
         spinBtn.textContent = '已通关';
+        showRoundResult(true);
       } else if (score < cfg.bet) {
         finished = true;
         setResult('分数用完了，点“重开”再来一局', 'lose');
         spinBtn.textContent = '结束';
+        showRoundResult(false);
       } else {
         spinBtn.disabled = false;
       }

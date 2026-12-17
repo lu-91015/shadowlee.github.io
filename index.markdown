@@ -1,7 +1,7 @@
 ---
 layout: default
 title: 沙按钮
-description: 点击按钮播放语音 / 浏览表情
+description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 ---
 
 <!-- 全屏背景图层（space 背景图，由脚本随机切换） -->
@@ -12,7 +12,7 @@ description: 点击按钮播放语音 / 浏览表情
   <div class="nav-container">
     <div class="nav-left">
       <a href="/" class="site-title">
-        <span>沙按钮</span>
+        <span class="site-title-text">沙按钮<small class="site-title-sub">李豆沙非官方粉丝站</small></span>
       </a>
     </div>
     <div class="nav-right">
@@ -39,9 +39,9 @@ description: 点击按钮播放语音 / 浏览表情
 
 <!-- Tab 切换 -->
 <div class="tab-bar">
-  <button class="tab-btn active" data-tab="emotes">表情</button>
-  <button class="tab-btn" data-tab="voices">语音</button>
-  <button class="tab-btn" data-tab="games">游戏</button>
+  <button class="tab-btn active" data-tab="emotes"><span class="tab-ico" aria-hidden="true">🐼</span>表情</button>
+  <button class="tab-btn" data-tab="voices"><span class="tab-ico" aria-hidden="true">🔊</span>语音</button>
+  <button class="tab-btn" data-tab="games"><span class="tab-ico" aria-hidden="true">🎮</span>游戏</button>
 </div>
 
 <!-- 主内容区域 -->
@@ -144,7 +144,22 @@ description: 点击按钮播放语音 / 浏览表情
 
   <!-- 游戏面板 -->
   <section id="games-panel" class="tab-panel">
+    <div class="panel-heading">
+      <h2>豆沙游乐场</h2>
+      <p>八个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
+    </div>
     <div class="games-grid">
+      <button type="button" class="game-card game-card-featured" data-game="merge" aria-label="打开合成天下">
+        <span class="game-card-icon" aria-hidden="true">🐼</span>
+        <span class="game-card-text">
+          <span class="game-card-top">
+            <span class="game-card-name">合成天下</span>
+            <span class="game-card-tag">推荐</span>
+          </span>
+          <span class="game-card-desc">把相同的豆沙表情碰在一起合成更大的，攒能量还能用技能，支持全屏与排行榜</span>
+        </span>
+        <span class="game-card-best" data-best-for="merge"></span>
+      </button>
       <button type="button" class="game-card" data-game="idle" aria-label="打开李豆沙的直播间">
         <span class="game-card-icon" aria-hidden="true">📺</span>
         <span class="game-card-text">
@@ -168,14 +183,6 @@ description: 点击按钮播放语音 / 浏览表情
           <span class="game-card-desc">清空砖块进入下一关，越往后球越快</span>
         </span>
         <span class="game-card-best" data-best-for="breakout"></span>
-      </button>
-      <button type="button" class="game-card" data-game="merge" aria-label="打开合成熊猫">
-        <span class="game-card-icon" aria-hidden="true">🐼</span>
-        <span class="game-card-text">
-          <span class="game-card-name">合成熊猫</span>
-          <span class="game-card-desc">两个相同的表情球碰在一起，合成更大的一个</span>
-        </span>
-        <span class="game-card-best" data-best-for="merge"></span>
       </button>
       <button type="button" class="game-card" data-game="flappy" aria-label="打开李豆沙 Flappy">
         <span class="game-card-icon" aria-hidden="true">🧹</span>
@@ -279,15 +286,23 @@ description: 点击按钮播放语音 / 浏览表情
     <p class="disclaimer-line">本站为爱好者作品，和PSPLIVE官方没有关联</p>
   </footer>
 </div>
-  <!-- 游戏弹窗 -->
+  <!-- 游戏弹窗（全屏舞台） -->
   <div id="game-modal" class="game-modal" style="display:none;" aria-hidden="true">
-    <div class="game-modal-backdrop" data-close-modal></div>
     <div class="game-modal-content" role="dialog" aria-modal="true" aria-labelledby="game-modal-title">
       <header class="game-head">
-        <h2 class="game-head-title" id="game-modal-title"></h2>
-        <button type="button" class="game-modal-close" data-close-modal aria-label="关闭游戏">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <button type="button" class="game-head-btn game-back-btn" data-close-modal aria-label="返回">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>返回</span>
         </button>
+        <h2 class="game-head-title" id="game-modal-title"></h2>
+        <div class="game-head-actions">
+          <button type="button" class="game-head-btn" id="game-lb-btn" title="排行榜" aria-label="排行榜">🏆<span class="game-head-btn-text">榜单</span></button>
+          <button type="button" class="game-head-btn" id="game-sound-toggle" title="音效开关" aria-label="音效开关" aria-pressed="true">🔊</button>
+          <button type="button" class="game-head-btn" id="game-fullscreen-btn" title="浏览器全屏" aria-label="浏览器全屏">⛶<span class="game-head-btn-text">全屏</span></button>
+          <button type="button" class="game-modal-close" data-close-modal aria-label="关闭游戏">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          </button>
+        </div>
       </header>
       <div class="game-modal-body" id="game-modal-body">
 
@@ -364,16 +379,152 @@ description: 点击按钮播放语音 / 浏览表情
           <p class="game-tip">移动鼠标或手指控制竹子挡板，也可以用 ← →；🐼 熊猫砖 30 分</p>
         </div>
 
-        <div class="game-instance" id="game-merge" data-game="merge" data-title="合成熊猫" style="display:none;">
-          <div class="game-hud">
-            <span class="hud-chip"><span class="hud-label">得分</span><span class="hud-num" id="merge-score">0</span></span>
-            <span class="hud-chip best"><span class="hud-label">最高</span><span class="hud-num" id="merge-best">0</span></span>
-            <span class="hud-chip next"><span class="hud-label">下一个</span><img id="merge-next" alt="" width="26" height="26"></span>
+        <div class="game-instance" id="game-merge" data-game="merge" data-title="合成天下" style="display:none;">
+          <div class="merge-shell">
+            <aside class="merge-side merge-left">
+              <div class="merge-card merge-score-card">
+                <div class="merge-card-kicker">SCORE · 本局得分</div>
+                <div class="merge-score-big" id="merge-score">0</div>
+                <div class="merge-paper-divider"></div>
+                <div class="merge-stat"><span>最高分</span><b id="merge-best">0</b></div>
+                <div class="merge-stat"><span>合成次数</span><b id="merge-merges">0</b></div>
+                <div class="merge-stat"><span>最高解锁</span><b id="merge-highest">豆沙粒</b></div>
+              </div>
+              <div class="merge-card merge-skill-card">
+                <div class="merge-card-head">
+                  <span class="merge-card-title">豆沙技能</span>
+                  <span class="merge-energy-text" id="merge-energy-text">0 / 5 费</span>
+                </div>
+                <div class="merge-energy-bar" id="merge-energy-bar" aria-hidden="true">
+                  <span class="merge-energy-seg"><i></i></span>
+                  <span class="merge-energy-seg"><i></i></span>
+                  <span class="merge-energy-seg"><i></i></span>
+                  <span class="merge-energy-seg"><i></i></span>
+                  <span class="merge-energy-seg"><i></i></span>
+                </div>
+                <div class="merge-energy-sub" id="merge-energy-sub">再投 20 只 +1 费</div>
+                <div class="merge-skill-grid">
+                  <button type="button" class="merge-skill-btn" data-skill="choose" data-cost="1" title="1费：指定下一个掉落的表情">
+                    <span class="merge-skill-cost">1费</span>
+                    <span class="merge-skill-icon">🎯</span>
+                    <span class="merge-skill-name">沙沙点名</span>
+                    <span class="merge-skill-desc">指定下一个</span>
+                  </button>
+                  <button type="button" class="merge-skill-btn" data-skill="remove" data-cost="2" title="2费：点选移出场上一只豆沙">
+                    <span class="merge-skill-cost">2费</span>
+                    <span class="merge-skill-icon">🧺</span>
+                    <span class="merge-skill-name">豆沙没收</span>
+                    <span class="merge-skill-desc">移出任意一只</span>
+                  </button>
+                  <button type="button" class="merge-skill-btn" data-skill="shake" data-cost="3" title="3费：摇一摇，让所有豆沙重新滚动">
+                    <span class="merge-skill-cost">3费</span>
+                    <span class="merge-skill-icon">🫨</span>
+                    <span class="merge-skill-name">摇一摇</span>
+                    <span class="merge-skill-desc">全场晃一晃</span>
+                  </button>
+                  <button type="button" class="merge-skill-btn" data-skill="swap" data-cost="4" title="4费：点选两只豆沙互换位置">
+                    <span class="merge-skill-cost">4费</span>
+                    <span class="merge-skill-icon">🔁</span>
+                    <span class="merge-skill-name">沙沙换位</span>
+                    <span class="merge-skill-desc">两只互换</span>
+                  </button>
+                </div>
+              </div>
+              <button type="button" class="merge-lb-btn" id="merge-lb-open">🏆 查看排行榜</button>
+            </aside>
+
+            <div class="merge-stage">
+              <div class="merge-stage-frame" id="merge-stage-frame">
+                <canvas id="merge-canvas" width="400" height="600"></canvas>
+                <div class="merge-loading" id="merge-loading">
+                  <span class="merge-spinner" aria-hidden="true"></span>
+                  <span>正在挑选本局表情…</span>
+                </div>
+                <div class="merge-danger-badge" id="merge-danger-badge" hidden>
+                  <span>要溢出了！</span>
+                  <strong id="merge-danger-timer">1.5s</strong>
+                </div>
+                <div class="merge-skill-banner" id="merge-skill-banner" hidden>
+                  <span id="merge-skill-banner-text"></span>
+                  <button type="button" id="merge-skill-cancel">取消</button>
+                </div>
+                <div class="merge-toast" id="merge-toast" hidden></div>
+              </div>
+              <p class="game-tip">左右移动选位置，点击 / 空格掉落 · ← → 瞄准 · P 暂停 · R 重开</p>
+            </div>
+
+            <aside class="merge-side merge-right">
+              <div class="merge-card merge-next-card">
+                <div class="merge-card-title">下一个</div>
+                <div class="merge-next-pedestal"><img id="merge-next" alt="下一个" draggable="false"></div>
+                <div class="merge-next-name" id="merge-next-name">—</div>
+              </div>
+              <div class="merge-card merge-atlas-card">
+                <div class="merge-card-head">
+                  <span class="merge-card-title">豆沙图鉴</span>
+                  <span class="merge-atlas-count" id="merge-atlas-count">12 阶</span>
+                </div>
+                <div class="merge-atlas" id="merge-atlas"></div>
+              </div>
+            </aside>
           </div>
-          <div class="game-screen" style="--ratio: 400 / 600;">
-            <canvas id="merge-canvas" width="400" height="600"></canvas>
+
+          <!-- 指定下一个 -->
+          <div class="merge-modal" id="merge-choose-modal" hidden>
+            <div class="merge-modal-card merge-choose-card" role="dialog" aria-modal="true" aria-label="沙沙点名">
+              <h3>沙沙点名</h3>
+              <p class="merge-modal-sub">消耗 <strong>1 费</strong>，指定下一个掉落的表情</p>
+              <div class="merge-choose-grid" id="merge-choose-grid"></div>
+              <button type="button" class="game-btn" id="merge-choose-cancel">算了</button>
+            </div>
           </div>
-          <p class="game-tip">左右移动选位置，点击掉落；按 P 暂停</p>
+
+          <!-- 本局结算 -->
+          <div class="merge-modal" id="merge-result-modal" hidden>
+            <div class="merge-modal-card merge-result-card" role="dialog" aria-modal="true" aria-label="本局结算">
+              <div class="merge-modal-clip" aria-hidden="true"></div>
+              <h3 id="merge-result-title">豆沙报告 · 本局结算</h3>
+              <div class="merge-result-hero">
+                <div class="merge-result-avatar"><img id="merge-result-img" alt="最高解锁"></div>
+                <div class="merge-result-tier" id="merge-result-tier">豆沙粒</div>
+              </div>
+              <div class="merge-result-stats">
+                <div class="merge-stat-box"><span>本局得分</span><strong id="merge-result-score">0</strong></div>
+                <div class="merge-stat-box"><span>合成次数</span><strong id="merge-result-merges">0</strong></div>
+                <div class="merge-stat-box"><span>历史最高</span><strong id="merge-result-best">0</strong></div>
+              </div>
+              <div class="merge-new-record" id="merge-new-record" hidden>★ 刷新历史最高分！</div>
+              <div class="merge-submit-box">
+                <div class="merge-submit-row">
+                  <input id="merge-nickname" type="text" class="merge-nickname-input" maxlength="12" placeholder="输入昵称上榜（1～12字）" autocomplete="nickname">
+                  <button type="button" class="merge-submit-btn" id="merge-submit">提交上榜</button>
+                </div>
+                <div class="merge-feedback" id="merge-submit-feedback" hidden></div>
+              </div>
+              <div class="merge-modal-actions">
+                <button type="button" class="game-btn" id="merge-result-lb">排行榜</button>
+                <button type="button" class="game-btn primary" id="merge-again">再来一局</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 排行榜 -->
+          <div class="merge-modal" id="leaderboard-modal" hidden>
+            <div class="merge-modal-card lb-card" role="dialog" aria-modal="true" aria-label="合成天下排行榜">
+              <div class="merge-modal-clip" aria-hidden="true"></div>
+              <div class="lb-header">
+                <h3>🏆 豆沙合成榜</h3>
+                <button type="button" class="lb-close" id="lb-close" aria-label="关闭排行榜">×</button>
+              </div>
+              <div class="lb-tabs" role="tablist">
+                <button type="button" class="lb-tab active" data-scope="all" role="tab" aria-selected="true">总榜</button>
+                <button type="button" class="lb-tab" data-scope="week" role="tab" aria-selected="false">本周榜</button>
+              </div>
+              <div class="lb-status" id="lb-status" hidden>加载中…</div>
+              <div class="lb-list" id="lb-list"></div>
+              <div class="lb-note" id="lb-note" hidden></div>
+            </div>
+          </div>
         </div>
 
         <div class="game-instance" id="game-flappy" data-game="flappy" data-title="李豆沙 Flappy" style="display:none;">
@@ -435,20 +586,23 @@ description: 点击按钮播放语音 / 浏览表情
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
+<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=3">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
-  // Cloudflare Worker 上传服务地址
+  // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
   window.UPLOAD_WORKER_URL = "https://shadowlee.1557852185.workers.dev";
+  window.LEADERBOARD_WORKER_URL = window.UPLOAD_WORKER_URL;
   // 表情元数据（构建时注入），用于分类管理与多分类渲染
   window.EMOTE_META = {{ site.data.emotes_meta | jsonify }};
 </script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=13" defer></script>
-<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=18" defer></script>
-<script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=13" defer></script>
-<script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=14" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=15" defer></script>
-<script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=14" defer></script>
-<script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=14"></script>
-<script src="{{ '/assets/js/game-number.js' | relative_url }}?v=17" defer></script>
+<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=19" defer></script>
+<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=3" defer></script>
+<script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=14" defer></script>
+<script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=15" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=19" defer></script>
+<script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=15" defer></script>
+<script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
+<script src="{{ '/assets/js/game-number.js' | relative_url }}?v=18" defer></script>
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=3" defer></script>

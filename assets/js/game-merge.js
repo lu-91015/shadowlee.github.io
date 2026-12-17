@@ -1,9 +1,18 @@
 /**
- * 合成熊猫 - 基于开源 suikagame (MIT) 改造
+ * 合成天下 · 豆沙版 - 基于开源 suikagame (MIT) 改造
  * 物理掉落 + 相同表情合并
+ * 借鉴 GUGU 合成大鸽鸽的：全屏舞台、技能能量、图鉴、结算与昵称排行榜
  */
 (function () {
+  'use strict';
   const base = (window.SITE_BASE || '/').replace(/\/$/, '');
+
+  // 12 阶豆沙成长路线（前 11 阶图片每局随机挑选，第 12 阶固定为「嚼大果」）
+  const LEVEL_NAMES = [
+    '豆沙粒', '小豆', '奶熊', '熊猫崽', '魔法熊猫',
+    '偶像李', '帅李', '广西小李', '百合熊', '顶天立地', '李豆沙本沙', '嚼大果'
+  ];
+  const FIXED_TOP_EMOTES = [{ file: 'other_嚼大果.gif', name: '嚼大果' }];
 
   /**
    * 每局随机挑等级用的表情，并排除“长得太像”的：
@@ -82,15 +91,19 @@
       return ham <= 14 || (ham <= 19 && col <= 30);
     }
 
-    async function pick(n) {
-      const items = ((window.EMOTE_META || {}).items || []).filter(i => i.file && !/\.gif$/i.test(i.file));
+    async function pick(n, fixedItems = []) {
+      const fixed = Array.isArray(fixedItems) ? fixedItems : [];
+      const fixedFiles = new Set(fixed.map(i => i.file));
+      const randomCount = Math.max(0, n - fixed.length);
+      const items = ((window.EMOTE_META || {}).items || []).filter(i =>
+        i.file && !/\.gif$/i.test(i.file) && !fixedFiles.has(i.file));
       for (let i = items.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [items[i], items[j]] = [items[j], items[i]];
       }
       const chosen = [], skipped = [];
       // 按随机顺序逐张检查；每次并行预取后面几张，减少等待
-      for (let i = 0; i < items.length && chosen.length < n; i++) {
+      for (let i = 0; i < items.length && chosen.length < randomCount; i++) {
         for (let k = 1; k <= 4 && i + k < items.length; k++) features(items[i + k]);
         const f = await features(items[i]);
         if (!f) continue;
@@ -99,19 +112,27 @@
         chosen.push(cand);
       }
       // 极端情况（表情太少）：放宽条件，用被跳过的补齐
-      while (chosen.length < n && skipped.length) chosen.push(skipped.shift());
-      while (chosen.length < n) chosen.push({ file: '', name: '', img: null });
-      return chosen;
+      while (chosen.length < randomCount && skipped.length) chosen.push(skipped.shift());
+      while (chosen.length < randomCount) chosen.push({ file: '', name: '', img: null });
+      // 固定阶（如第 12 阶嚼大果）不参与随机挑选，放在最后
+      const tail = [];
+      for (const item of fixed) {
+        const f = await features(item);
+        tail.push({ file: item.file, name: item.name || '', img: f ? f.img : null, f });
+      }
+      return chosen.concat(tail);
     }
 
     return { pick };
   })();
 
   const gameLogger = {
-    info: (msg) => console.log('[合成熊猫]', msg),
-    warning: (msg) => console.warn('[合成熊猫]', msg),
-    error: (msg) => console.error('[合成熊猫]', msg)
+    info: (msg) => console.log('[合成天下]', msg),
+    warning: (msg) => console.warn('[合成天下]', msg),
+    error: (msg) => console.error('[合成天下]', msg)
   };
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   class PandaMergeGame {
     constructor(canvasId = 'merge-canvas') {
@@ -122,18 +143,64 @@
       }
       this.ctx = this.canvas.getContext('2d');
       const GM = window.__gameModal || {};
-      this.FONT = GM.FONT || 'sans-serif';
+      this.FONT = GM.FONT || "'Fredoka', 'Microsoft YaHei', 'Segoe UI', sans-serif";
       this.setNum = (el, v) => { if (!el) return; if (GM.setNum) GM.setNum(el, v); else el.textContent = v; };
+
+      // HUD / 面板元素
       this.scoreEl = document.getElementById('merge-score');
       this.bestEl = document.getElementById('merge-best');
+      this.mergesEl = document.getElementById('merge-merges');
+      this.highestEl = document.getElementById('merge-highest');
       this.nextEl = document.getElementById('merge-next');
+      this.nextNameEl = document.getElementById('merge-next-name');
+      this.atlasEl = document.getElementById('merge-atlas');
+      this.atlasCountEl = document.getElementById('merge-atlas-count');
+      this.loadingEl = document.getElementById('merge-loading');
+      this.dangerBadge = document.getElementById('merge-danger-badge');
+      this.dangerTimer = document.getElementById('merge-danger-timer');
+      this.toastEl = document.getElementById('merge-toast');
+      this.skillBanner = document.getElementById('merge-skill-banner');
+      this.skillBannerText = document.getElementById('merge-skill-banner-text');
+      this.skillCancelBtn = document.getElementById('merge-skill-cancel');
+      this.energyTextEl = document.getElementById('merge-energy-text');
+      this.energySubEl = document.getElementById('merge-energy-sub');
+      this.energySegs = Array.from(document.querySelectorAll('#merge-energy-bar .merge-energy-seg'));
+      this.skillBtns = Array.from(document.querySelectorAll('.merge-skill-btn'));
 
-      // 11 个等级的外观（大小 / 描边色 / 分数）固定；用哪张表情每局随机挑，见 pickLevelImages()
-      this.emoteTypes = Array.from({ length: 11 }, (_, idx) => ({
-        radius: [20, 25, 32, 40, 50, 62, 76, 92, 110, 132, 158][idx],
-        // 每一级的描边色：从樱花粉渐变到主题蓝，再到深蓝（最大级）
-        color: ['#ffb3c7', '#ff8fb3', '#f59ad0', '#d6a4f0', '#b3a8ff', '#8fb0ff', '#6f9bff', '#4f86f7', '#2f6fed', '#2353c9', '#13204a'][idx],
-        points: idx + 1,
+      // 弹窗元素
+      this.chooseModal = document.getElementById('merge-choose-modal');
+      this.chooseGrid = document.getElementById('merge-choose-grid');
+      this.chooseCancelBtn = document.getElementById('merge-choose-cancel');
+      this.resultModal = document.getElementById('merge-result-modal');
+      this.resultTitleEl = document.getElementById('merge-result-title');
+      this.resultImgEl = document.getElementById('merge-result-img');
+      this.resultTierEl = document.getElementById('merge-result-tier');
+      this.resultScoreEl = document.getElementById('merge-result-score');
+      this.resultMergesEl = document.getElementById('merge-result-merges');
+      this.resultBestEl = document.getElementById('merge-result-best');
+      this.newRecordEl = document.getElementById('merge-new-record');
+      this.nicknameInput = document.getElementById('merge-nickname');
+      this.submitBtn = document.getElementById('merge-submit');
+      this.feedbackEl = document.getElementById('merge-submit-feedback');
+      this.resultAgainBtn = document.getElementById('merge-again');
+      this.resultLbBtn = document.getElementById('merge-result-lb');
+      this.lbOpenBtn = document.getElementById('merge-lb-open');
+      this.lbModal = document.getElementById('leaderboard-modal');
+      this.lbCloseBtn = document.getElementById('lb-close');
+      this.lbTabs = Array.from(document.querySelectorAll('#leaderboard-modal .lb-tab'));
+      this.lbStatusEl = document.getElementById('lb-status');
+      this.lbListEl = document.getElementById('lb-list');
+      this.lbNoteEl = document.getElementById('lb-note');
+
+      // 12 个等级的外观（大小 / 描边色 / 分数）固定；前 11 阶随机挑表情，第 12 阶固定嚼大果
+      const radii = [20, 25, 32, 40, 50, 62, 76, 92, 110, 132, 158, 180];
+      const colors = ['#ffb3c7', '#ff8fb3', '#f59ad0', '#d6a4f0', '#b3a8ff', '#8fb0ff', '#6f9bff', '#4f86f7', '#2f6fed', '#2353c9', '#13204a', '#f4a11d'];
+      const points = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66, 78];
+      this.emoteTypes = LEVEL_NAMES.map((name, idx) => ({
+        name,
+        radius: radii[idx],
+        color: colors[idx],
+        points: points[idx],
         img: null,
         file: '',
       }));
@@ -142,28 +209,51 @@
 
       this.fruits = [];
       this.nextFruit = null;
-      this.nextFruitX = this.canvas.width / 2;
-      this.score = 0;
-      try {
-        this.highScore = parseInt(localStorage.getItem('panda_merge_high_score') || '0', 10) || 0;
-      } catch (e) { this.highScore = 0; }
-      this.lastDropTime = 0;
-      this.DROP_COOLDOWN = 450;   // 两次掉落之间的最短间隔（毫秒）
-      this.OVER_FRAMES = 90;      // 球在危险线上方停留约 1.5 秒才判负
-      this.gameOver = false;
-      this.mergeEffects = [];
-      this.lastFrameTime = 0;
-      this.isPaused = false;
-
-      this.gravity = 0.2;
-      this.friction = 0.5;
       this.containerWidth = this.canvas.width;
       this.containerHeight = this.canvas.height;
       this.containerLeft = 0;
       this.containerRight = this.canvas.width;
       this.containerBottom = this.canvas.height;
+      this.nextFruitX = this.canvas.width / 2;
+      this.score = 0;
+      try {
+        this.highScore = parseInt(localStorage.getItem('panda_merge_high_score') || '0', 10) || 0;
+      } catch (e) { this.highScore = 0; }
+
+      this.merges = 0;
+      this.maxType = 0;
+      this.drops = 0;
+      this.energy = 0;
+      this.MAX_ENERGY = 5;
+      this.ENERGY_PER = 20;
+      this.queued = undefined;
+
+      this.skillMode = null;     // 'remove' | 'swap' | null
+      this.swapFirst = null;
+      this.pointer = null;
+      this.skillCosts = { choose: 1, remove: 2, shake: 3, swap: 4 };
+
+      this.lastDropTime = 0;
+      this.DROP_COOLDOWN = 450;   // 两次掉落之间的最短间隔（毫秒）
+      this.OVER_FRAMES = 90;      // 球在危险线上方停留约 1.5 秒才判负
+      this.gameOver = false;
+      this.resultShown = false;
+      this.newRecord = false;
+      this.danger = 0;
+      this.shake = 0;
+      this.mergeEffects = [];
+      this.isPaused = false;
+      this.toastTimer = null;
+      this.lbToken = 0;
+      this.lbScope = 'all';
+
+      this.gravity = 0.2;
+      this.friction = 0.5;
       this.dropZoneHeight = 100;
 
+      this.bgCanvas = this.makeBackgroundCanvas();
+
+      this.bindUI();
       this.setupEventListeners();
       this.init(false);   // 页面加载时不去挑图，第一次打开游戏时才挑（省流量）
 
@@ -175,142 +265,888 @@
       gameLogger.info('游戏初始化完成');
     }
 
-    // 每局随机挑 11 张互不相似的表情（见文件顶部 LevelPicker）
+    makeBackgroundCanvas() {
+      const W = this.containerWidth, H = this.containerHeight;
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+
+      // 玻璃罐底色：薰衣草 → 冰蓝
+      const lg = g.createLinearGradient(0, 0, 0, H);
+      lg.addColorStop(0, '#fbf5ff');
+      lg.addColorStop(0.45, '#eaf2ff');
+      lg.addColorStop(1, '#d5e3ff');
+      g.fillStyle = lg;
+      g.fillRect(0, 0, W, H);
+
+      const blob = (x, y, r, color) => {
+        const rg = g.createRadialGradient(x, y, 0, x, y, r);
+        rg.addColorStop(0, color);
+        rg.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = rg;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      };
+      blob(60, 110, 165, 'rgba(255, 194, 222, 0.5)');
+      blob(330, 190, 180, 'rgba(183, 207, 255, 0.55)');
+      blob(200, 520, 230, 'rgba(199, 182, 246, 0.42)');
+
+      // 固定种子的小星星 / 小圆点，避免每次重绘闪烁
+      let seed = 20260617;
+      const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      for (let i = 0; i < 24; i++) {
+        const x = rnd() * W, y = rnd() * H * 0.88, r = 1.4 + rnd() * 2.4;
+        g.save();
+        g.translate(x, y);
+        g.rotate(rnd() * Math.PI);
+        g.globalAlpha = 0.32 + rnd() * 0.4;
+        g.fillStyle = '#ffffff';
+        g.beginPath();
+        g.moveTo(0, -r * 1.8);
+        g.quadraticCurveTo(r * 0.3, -r * 0.3, r * 1.8, 0);
+        g.quadraticCurveTo(r * 0.3, r * 0.3, 0, r * 1.8);
+        g.quadraticCurveTo(-r * 0.3, r * 0.3, -r * 1.8, 0);
+        g.quadraticCurveTo(-r * 0.3, -r * 0.3, 0, -r * 1.8);
+        g.fill();
+        g.restore();
+      }
+
+      // 角落的白色小爪印
+      const paw = (x, y, s, rot, alpha) => {
+        g.save();
+        g.translate(x, y);
+        g.rotate(rot);
+        g.fillStyle = `rgba(255,255,255,${alpha})`;
+        g.beginPath();
+        g.ellipse(0, s * 0.22, s * 0.44, s * 0.36, 0, 0, Math.PI * 2);
+        g.fill();
+        [[-0.48, -0.28], [-0.16, -0.48], [0.2, -0.46], [0.5, -0.2]].forEach(([tx, ty]) => {
+          g.beginPath();
+          g.ellipse(tx * s, ty * s, s * 0.16, s * 0.2, 0, 0, Math.PI * 2);
+          g.fill();
+        });
+        g.restore();
+      };
+      paw(44, 548, 26, -0.42, 0.42);
+      paw(356, 536, 30, 0.5, 0.38);
+      paw(344, 72, 18, 0.18, 0.34);
+      paw(62, 444, 16, -0.3, 0.28);
+
+      // 底部淡淡的竹叶剪影
+      g.save();
+      g.fillStyle = 'rgba(104, 160, 150, 0.12)';
+      const leaf = (x, y, rot, len, wid) => {
+        g.save();
+        g.translate(x, y);
+        g.rotate(rot);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(len * 0.5, -wid, len, 0);
+        g.quadraticCurveTo(len * 0.5, wid, 0, 0);
+        g.fill();
+        g.restore();
+      };
+      leaf(4, 590, -0.9, 86, 13);
+      leaf(10, 596, -0.45, 70, 11);
+      leaf(396, 596, -Math.PI + 0.9, 86, 13);
+      leaf(390, 600, -Math.PI + 0.45, 68, 10);
+      g.restore();
+
+      // 玻璃罐两侧高光 + 底部内阴影
+      const leftHi = g.createLinearGradient(0, 0, 28, 0);
+      leftHi.addColorStop(0, 'rgba(255,255,255,0.55)');
+      leftHi.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = leftHi;
+      g.fillRect(0, 0, 28, H);
+      const rightHi = g.createLinearGradient(W - 24, 0, W, 0);
+      rightHi.addColorStop(0, 'rgba(255,255,255,0)');
+      rightHi.addColorStop(1, 'rgba(255,255,255,0.4)');
+      g.fillStyle = rightHi;
+      g.fillRect(W - 24, 0, 24, H);
+      const bottomShade = g.createLinearGradient(0, H - 70, 0, H);
+      bottomShade.addColorStop(0, 'rgba(60, 70, 130, 0)');
+      bottomShade.addColorStop(1, 'rgba(60, 70, 130, 0.1)');
+      g.fillStyle = bottomShade;
+      g.fillRect(0, H - 70, W, 70);
+
+      return c;
+    }
+
+    bindUI() {
+      const clickSound = () => { if (window.__gameSound) window.__gameSound.play('click'); };
+
+      this.skillBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          clickSound();
+          this.useSkill(btn.dataset.skill);
+        });
+      });
+      if (this.skillCancelBtn) this.skillCancelBtn.addEventListener('click', () => this.cancelSkill());
+      if (this.chooseCancelBtn) this.chooseCancelBtn.addEventListener('click', () => this.closeChoose());
+      if (this.chooseModal) {
+        this.chooseModal.addEventListener('click', (e) => { if (e.target === this.chooseModal) this.closeChoose(); });
+      }
+      if (this.resultAgainBtn) {
+        this.resultAgainBtn.addEventListener('click', () => {
+          clickSound();
+          this.restart();
+        });
+      }
+      if (this.resultLbBtn) this.resultLbBtn.addEventListener('click', () => this.openLeaderboard());
+      if (this.lbOpenBtn) this.lbOpenBtn.addEventListener('click', () => this.openLeaderboard());
+      if (this.lbCloseBtn) this.lbCloseBtn.addEventListener('click', () => { if (this.lbModal) this.lbModal.hidden = true; });
+      if (this.lbModal) {
+        this.lbModal.addEventListener('click', (e) => { if (e.target === this.lbModal) this.lbModal.hidden = true; });
+      }
+      this.lbTabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          clickSound();
+          this.lbScope = tab.dataset.scope === 'week' ? 'week' : 'all';
+          this.updateLbTabs();
+          this.loadLeaderboard();
+        });
+      });
+      if (this.submitBtn) this.submitBtn.addEventListener('click', () => this.submitScore());
+      if (this.nicknameInput) {
+        this.nicknameInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this.submitScore();
+          }
+        });
+      }
+    }
+
     pickLevelImages() {
       const token = ++this.pickToken;
       this.levelsReady = false;
-      LevelPicker.pick(11).then(picked => {
+      if (this.loadingEl) this.loadingEl.hidden = false;
+      this.updateEnergy();
+      LevelPicker.pick(this.emoteTypes.length, FIXED_TOP_EMOTES).then(picked => {
         if (token !== this.pickToken) return;   // 期间又开了新局，丢弃
         picked.forEach((p, i) => { this.emoteTypes[i].img = p.img; this.emoteTypes[i].file = p.file; });
         this.levelsReady = true;
+        if (this.loadingEl) this.loadingEl.hidden = true;
         this.updateNextHud();
+        this.renderAtlas();
+        this.updateEnergy();
         gameLogger.info('本局表情：' + picked.map(p => p.name).join(' / '));
       });
     }
 
     setupEventListeners() {
-      const aim = (e) => {
-        if (this.gameOver || !this.nextFruit || this.isPaused) return;
+      const posFromEvent = (e) => {
         const rect = this.canvas.getBoundingClientRect();
-        this.nextFruitX = (e.clientX - rect.left) * (this.canvas.width / rect.width);
-        this.nextFruitX = Math.max(
-          this.nextFruit.radius,
-          Math.min(this.containerWidth - this.nextFruit.radius, this.nextFruitX)
-        );
+        return {
+          x: (e.clientX - rect.left) * (this.canvas.width / rect.width),
+          y: (e.clientY - rect.top) * (this.canvas.height / rect.height),
+        };
+      };
+      this.posFromEvent = posFromEvent;
+
+      const aim = (e) => {
+        const p = posFromEvent(e);
+        this.pointer = p;
+        if (this.skillMode) return;
+        if (this.gameOver || !this.nextFruit || this.isPaused) return;
+        const r = this.nextFruit.radius;
+        this.nextFruitX = clamp(p.x, r, this.containerWidth - r);
         this.nextFruit.x = this.nextFruitX;
       };
       // pointer 事件同时覆盖鼠标和触屏：手指按下 / 拖动时也能瞄准
       this.canvas.addEventListener('pointermove', aim);
       this.canvas.addEventListener('pointerdown', aim);
+      this.canvas.addEventListener('pointerleave', () => { this.pointer = null; });
 
-      this.canvas.addEventListener('click', () => {
-        if (this.gameOver) {
-          this.init();
-        } else if (this.isPaused) {
-          this.togglePause();
-        } else {
-          this.dropFruit();
-        }
+      this.canvas.addEventListener('click', (e) => {
+        const p = posFromEvent(e);
+        if (this.gameOver) return;
+        if (this.isPaused) { this.togglePause(); return; }
+        if (!this.levelsReady) return;
+        if (this.skillMode) { this.handleSkillClick(p); return; }
+        this.dropFruit();
       });
 
+      // 键盘：方向键瞄准 / 空格掉落 / P 暂停 / R 重开 / Esc 取消技能
       window.addEventListener('keydown', (e) => {
-        if (window.__gameModal && !window.__gameModal.wantsKeys('merge', e)) return;
-        if (e.key === 'p' || e.key === 'P') {
-          this.togglePause();
+        if (!this.isOpen()) return;
+        const chooseOpen = this.chooseModal && !this.chooseModal.hidden;
+        const lbOpen = this.lbModal && !this.lbModal.hidden;
+        if (e.key === 'Escape' && (chooseOpen || lbOpen || this.skillMode)) {
+          if (chooseOpen) this.closeChoose();
+          else if (lbOpen) this.lbModal.hidden = true;
+          else this.cancelSkill();
+          e.preventDefault();
+          e.stopPropagation();
+          return;
         }
-      });
+        if (window.__gameModal && !window.__gameModal.wantsKeys('merge', e)) return;
+        if (chooseOpen || lbOpen) return;
+        if (e.key === 'p' || e.key === 'P') {
+          e.preventDefault();
+          this.togglePause();
+          return;
+        }
+        if (this.gameOver) {
+          if (e.key === 'r' || e.key === 'R') { e.preventDefault(); this.restart(); }
+          return;
+        }
+        if (this.isPaused) return;
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          this.moveAim(-26);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          this.moveAim(26);
+        } else if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          if (this.nextFruit) this.dropFruit();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          this.restart();
+        }
+      }, true);
 
       window.addEventListener('blur', () => {
         if (!this.isOpen()) return;
-        if (!this.gameOver && !this.isPaused) {
+        if (!this.gameOver && !this.isPaused && this.resultModal && this.resultModal.hidden) {
           this.togglePause();
         }
       });
-    }
-
-    init(pick = true) {
-      if (pick) this.pickLevelImages();
-      this.score = 0;
-      this.fruits = [];
-      this.gameOver = false;
-      this.mergeEffects = [];
-      this.isPaused = false;
-      this.createNextFruit();
-      this.updateHud();
-      gameLogger.info('游戏重新开始');
-    }
-
-    updateHud() {
-      this.setNum(this.scoreEl, this.score);
-      this.setNum(this.bestEl, Math.max(this.highScore, this.score));
-    }
-
-    createNextFruit() {
-      // 正在手上的是 nextFruit；HUD 里预告的是再下一个
-      if (this.queued === undefined) this.queued = Math.floor(Math.random() * 3);
-      const fruitIndex = this.queued;
-      this.queued = Math.floor(Math.random() * 3);
-      this.updateNextHud();
-      this.nextFruit = {
-        type: fruitIndex,
-        x: this.nextFruitX,
-        y: 50,
-        vx: 0,
-        vy: 0,
-        radius: this.emoteTypes[fruitIndex].radius,
-        color: this.emoteTypes[fruitIndex].color
-      };
-    }
-
-    updateNextHud() {
-      if (!this.nextEl || this.queued === undefined) return;
-      const t = this.emoteTypes[this.queued];
-      if (t.img && t.img.src) this.nextEl.src = t.img.src;
-      else this.nextEl.removeAttribute('src');
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.isOpen() && !this.gameOver && !this.isPaused) {
+          this.togglePause();
+        }
+      });
     }
 
     isOpen() {
       return !window.__gameModal || window.__gameModal.current() === 'merge';
     }
 
+    onClose() {
+      this.skillMode = null;
+      this.swapFirst = null;
+      this.updateSkillBanner();
+      if (this.chooseModal) this.chooseModal.hidden = true;
+      if (this.lbModal) this.lbModal.hidden = true;
+      if (this.resultModal) this.resultModal.hidden = true;
+    }
+
+    init(pick = true) {
+      if (pick) {
+        this.pickLevelImages();
+      } else {
+        this.levelsReady = false;
+        if (this.loadingEl) this.loadingEl.hidden = true;
+      }
+      this.score = 0;
+      this.fruits = [];
+      this.gameOver = false;
+      this.resultShown = false;
+      this.newRecord = false;
+      this.mergeEffects = [];
+      this.isPaused = false;
+      this.merges = 0;
+      this.maxType = 0;
+      this.drops = 0;
+      this.energy = 0;
+      this.queued = undefined;
+      this.skillMode = null;
+      this.swapFirst = null;
+      this.pointer = null;
+      this.lastDropTime = 0;
+      this.danger = 0;
+      this.shake = 0;
+      this.acc = 0;
+      this.nextFruitX = this.containerWidth / 2;
+      if (this.resultModal) this.resultModal.hidden = true;
+      if (this.chooseModal) this.chooseModal.hidden = true;
+      if (this.lbModal) this.lbModal.hidden = true;
+      if (this.feedbackEl) { this.feedbackEl.hidden = true; this.feedbackEl.textContent = ''; }
+      this.updateSkillBanner();
+      this.updateEnergy();
+      this.createNextFruit();
+      this.updateHud();
+      this.renderAtlas();
+      gameLogger.info('游戏重新开始');
+    }
+
+    restart() {
+      this.init(true);
+    }
+
+    updateHud() {
+      this.setNum(this.scoreEl, this.score);
+      this.setNum(this.bestEl, Math.max(this.highScore, this.score));
+      if (this.mergesEl) this.setNum(this.mergesEl, this.merges);
+      if (this.highestEl) this.highestEl.textContent = LEVEL_NAMES[this.maxType] || '—';
+    }
+
+    updateEnergy() {
+      const full = clamp(this.energy, 0, this.MAX_ENERGY);
+      if (this.energyTextEl) this.energyTextEl.textContent = `${full} / ${this.MAX_ENERGY} 费`;
+      this.energySegs.forEach((seg, i) => {
+        seg.classList.toggle('on', i < full);
+        seg.classList.toggle('full', i < full && full >= this.MAX_ENERGY);
+      });
+      if (this.energySubEl) {
+        const remain = this.ENERGY_PER - (this.drops % this.ENERGY_PER);
+        this.energySubEl.textContent = this.energy >= this.MAX_ENERGY
+          ? '能量已满，随便用！'
+          : `再投 ${remain} 只 +1 费`;
+      }
+      const chooseOpen = this.chooseModal && !this.chooseModal.hidden;
+      this.skillBtns.forEach(btn => {
+        const cost = parseInt(btn.dataset.cost || '0', 10);
+        const skill = btn.dataset.skill;
+        const active = (skill === 'choose' && chooseOpen) || this.skillMode === skill;
+        btn.disabled = this.gameOver || !this.levelsReady || this.energy < cost;
+        btn.classList.toggle('ready', !btn.disabled && !active);
+        btn.classList.toggle('active', active);
+      });
+    }
+
+    updateSkillBanner() {
+      if (!this.skillBanner) return;
+      if (!this.skillMode) {
+        this.skillBanner.hidden = true;
+        return;
+      }
+      this.skillBanner.hidden = false;
+      let text = '';
+      if (this.skillMode === 'remove') text = '点击一只豆沙没收它（消耗 2 费）';
+      else if (this.skillMode === 'swap') {
+        text = this.swapFirst ? '再点击另一只豆沙互换位置（消耗 4 费）' : '点击第一只豆沙（消耗 4 费）';
+      }
+      if (this.skillBannerText) this.skillBannerText.textContent = text;
+    }
+
+    createNextFruit() {
+      // 正在手上的是 nextFruit；HUD 里预告的是再下一个（queued）
+      if (this.queued === undefined) this.queued = Math.floor(Math.random() * 3);
+      const fruitIndex = this.queued;
+      this.queued = Math.floor(Math.random() * 3);
+      this.updateNextHud();
+      const type = this.emoteTypes[fruitIndex];
+      this.nextFruitX = clamp(this.nextFruitX, type.radius, this.containerWidth - type.radius);
+      this.nextFruit = {
+        type: fruitIndex,
+        x: this.nextFruitX,
+        y: 54,
+        vx: 0,
+        vy: 0,
+        radius: type.radius,
+        color: type.color,
+        pop: 0,
+      };
+    }
+
+    updateNextHud() {
+      if (!this.nextEl || this.queued === undefined) return;
+      const t = this.emoteTypes[this.queued];
+      if (t.img && t.img.src) {
+        if (this.nextEl.getAttribute('src') !== t.img.src) this.nextEl.src = t.img.src;
+        this.nextEl.style.visibility = 'visible';
+      } else {
+        this.nextEl.removeAttribute('src');
+        this.nextEl.style.visibility = 'hidden';
+      }
+      if (this.nextNameEl) this.nextNameEl.textContent = t.name || '—';
+    }
+
+    renderAtlas() {
+      if (!this.atlasEl) return;
+      this.atlasEl.innerHTML = '';
+      this.emoteTypes.forEach((t, i) => {
+        const node = document.createElement('div');
+        node.className = 'merge-atlas-node';
+        if (i <= this.maxType) node.classList.add('unlocked');
+        if (i === this.maxType) node.classList.add('current');
+        node.title = `${i + 1} 阶 · ${t.name}`;
+        const thumb = document.createElement('span');
+        thumb.className = 'merge-atlas-thumb';
+        if (t.img && t.img.src) {
+          const im = document.createElement('img');
+          im.src = t.img.src;
+          im.alt = t.name;
+          im.draggable = false;
+          thumb.appendChild(im);
+        } else {
+          thumb.textContent = String(i + 1);
+        }
+        const name = document.createElement('span');
+        name.className = 'merge-atlas-name';
+        name.textContent = t.name;
+        node.append(thumb, name);
+        this.atlasEl.appendChild(node);
+      });
+      if (this.atlasCountEl) this.atlasCountEl.textContent = `${this.maxType + 1} / ${this.emoteTypes.length} 阶`;
+    }
+
+    showToast(msg) {
+      if (!this.toastEl) return;
+      this.toastEl.textContent = msg;
+      this.toastEl.hidden = false;
+      this.toastEl.classList.remove('show');
+      void this.toastEl.offsetWidth;
+      this.toastEl.classList.add('show');
+      clearTimeout(this.toastTimer);
+      this.toastTimer = setTimeout(() => { this.toastEl.hidden = true; }, 1900);
+    }
+
+    playSound(name, value) {
+      if (window.__gameSound) window.__gameSound.play(name, value);
+    }
+
+    moveAim(dx) {
+      if (this.skillMode || !this.nextFruit || this.gameOver || this.isPaused) return;
+      const r = this.nextFruit.radius;
+      this.nextFruitX = clamp(this.nextFruitX + dx, r, this.containerWidth - r);
+      this.nextFruit.x = this.nextFruitX;
+    }
+
     dropFruit() {
-      if (this.gameOver || !this.nextFruit || this.isPaused || !this.levelsReady) return;
+      if (this.gameOver || !this.nextFruit || this.isPaused || !this.levelsReady || this.skillMode) return;
       const now = performance.now();
       if (now - this.lastDropTime < this.DROP_COOLDOWN) return;
       this.lastDropTime = now;
+      const held = this.nextFruit;
       this.fruits.push({
-        type: this.nextFruit.type,
-        x: this.nextFruit.x,
-        y: this.nextFruit.y,
+        type: held.type,
+        x: held.x,
+        y: held.y,
         vx: 0,
         vy: 1,
-        radius: this.nextFruit.radius,
-        color: this.nextFruit.color
+        radius: held.radius,
+        color: held.color,
+        pop: 0,
+        bornAt: now,
       });
       this.createNextFruit();
+      this.drops++;
+      if (this.drops % this.ENERGY_PER === 0 && this.energy < this.MAX_ENERGY) {
+        this.energy = Math.min(this.MAX_ENERGY, this.energy + 1);
+        this.playSound('energy');
+        this.showToast('豆沙能量 +1！');
+      }
+      this.playSound('drop');
+      this.updateEnergy();
     }
 
     togglePause() {
       if (this.gameOver) return;
       this.isPaused = !this.isPaused;
+      if (this.isPaused && this.skillMode) {
+        this.skillMode = null;
+        this.swapFirst = null;
+        this.updateSkillBanner();
+        this.updateEnergy();
+      }
       gameLogger.info(this.isPaused ? '游戏暂停' : '游戏继续');
     }
 
-    update(deltaTime) {
+    // ---------- 技能 ----------
+    useSkill(name) {
+      if (this.gameOver || !this.levelsReady || this.isPaused) return;
+      const cost = this.skillCosts[name];
+      if (!cost) return;
+
+      if (name === 'choose') {
+        if (this.chooseModal && !this.chooseModal.hidden) { this.closeChoose(); return; }
+        if (this.energy < cost) { this.showToast('能量不够啦，再投几只豆沙吧'); this.playSound('cancel'); return; }
+        this.openChoose();
+        return;
+      }
+
+      if (name === 'remove' || name === 'swap') {
+        if (this.energy < cost) { this.showToast('能量不够啦，再投几只豆沙吧'); this.playSound('cancel'); return; }
+        if (this.fruits.length === 0) { this.showToast('场上还没有豆沙可以操作'); return; }
+        if (this.skillMode === name) { this.cancelSkill(); return; }
+        this.skillMode = name;
+        this.swapFirst = null;
+        this.playSound('click');
+        this.updateSkillBanner();
+        this.updateEnergy();
+        return;
+      }
+
+      if (name === 'shake') {
+        if (this.energy < cost) { this.showToast('能量不够啦，再投几只豆沙吧'); this.playSound('cancel'); return; }
+        if (this.fruits.length === 0) { this.showToast('场上还没有豆沙可以摇'); return; }
+        this.energy -= cost;
+        for (const f of this.fruits) {
+          f.vx += (Math.random() - 0.5) * 11;
+          f.vy -= Math.random() * 7 + 2;
+        }
+        this.shake = 10;
+        this.playSound('skill');
+        this.showToast('摇一摇！豆沙们动起来了');
+        this.updateEnergy();
+      }
+    }
+
+    cancelSkill() {
+      if (!this.skillMode) return;
+      this.skillMode = null;
+      this.swapFirst = null;
+      this.playSound('cancel');
+      this.updateSkillBanner();
+      this.updateEnergy();
+    }
+
+    openChoose() {
+      if (!this.chooseModal || !this.chooseGrid) return;
+      this.chooseGrid.innerHTML = '';
+      for (let i = 0; i < Math.min(3, this.emoteTypes.length); i++) {
+        const t = this.emoteTypes[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'merge-choose-item';
+        const thumb = document.createElement('span');
+        thumb.className = 'merge-choose-thumb';
+        if (t.img && t.img.src) {
+          const img = document.createElement('img');
+          img.src = t.img.src;
+          img.alt = t.name;
+          img.draggable = false;
+          thumb.appendChild(img);
+        } else {
+          thumb.textContent = String(i + 1);
+        }
+        const nm = document.createElement('span');
+        nm.className = 'merge-choose-name';
+        nm.textContent = t.name;
+        btn.append(thumb, nm);
+        btn.addEventListener('click', () => {
+          if (this.energy < 1) { this.showToast('能量不够啦'); return; }
+          this.energy -= 1;
+          this.queued = i;
+          this.updateNextHud();
+          this.closeChoose();
+          this.playSound('skill');
+          this.showToast(`下一个就决定是「${t.name}」了！`);
+          this.updateEnergy();
+        });
+        this.chooseGrid.appendChild(btn);
+      }
+      this.chooseModal.hidden = false;
+      this.updateEnergy();
+    }
+
+    closeChoose() {
+      if (this.chooseModal) this.chooseModal.hidden = true;
+      this.updateEnergy();
+    }
+
+    hitFruit(x, y) {
+      for (let i = this.fruits.length - 1; i >= 0; i--) {
+        const f = this.fruits[i];
+        if (f.toRemove) continue;
+        const dx = f.x - x, dy = f.y - y;
+        const r = f.radius + 5;
+        if (dx * dx + dy * dy <= r * r) return i;
+      }
+      return -1;
+    }
+
+    handleSkillClick(pos) {
+      const idx = this.hitFruit(pos.x, pos.y);
+      if (idx < 0) { this.showToast('点一只豆沙试试'); return; }
+      const f = this.fruits[idx];
+
+      if (this.skillMode === 'remove') {
+        if (this.energy < this.skillCosts.remove) { this.showToast('能量不够啦'); this.cancelSkill(); return; }
+        this.energy -= this.skillCosts.remove;
+        this.fruits.splice(idx, 1);
+        this.mergeEffects.push({
+          x: f.x, y: f.y, radius: f.radius, color: f.color, alpha: 1,
+          particles: [], text: '没收！', textY: f.y - f.radius * 0.35,
+        });
+        this.skillMode = null;
+        this.swapFirst = null;
+        this.playSound('skill');
+        this.showToast(`没收了一只「${LEVEL_NAMES[f.type] || f.name || '豆沙'}」`);
+        this.updateSkillBanner();
+        this.updateEnergy();
+        return;
+      }
+
+      if (this.skillMode === 'swap') {
+        if (this.energy < this.skillCosts.swap) { this.showToast('能量不够啦'); this.cancelSkill(); return; }
+        if (!this.swapFirst) {
+          this.swapFirst = f;
+          this.playSound('click');
+          this.updateSkillBanner();
+          return;
+        }
+        if (this.swapFirst === f) { this.showToast('要选两只不同的豆沙哦'); return; }
+        const a = this.swapFirst, b = f;
+        const tx = a.x, ty = a.y, tvx = a.vx, tvy = a.vy;
+        a.x = b.x; a.y = b.y; a.vx = b.vx; a.vy = b.vy;
+        b.x = tx; b.y = ty; b.vx = tvx; b.vy = tvy;
+        a.pop = Math.max(a.pop || 0, 0.5);
+        b.pop = Math.max(b.pop || 0, 0.5);
+        this.energy -= this.skillCosts.swap;
+        this.skillMode = null;
+        this.swapFirst = null;
+        this.playSound('skill');
+        this.showToast('换位成功！');
+        this.updateSkillBanner();
+        this.updateEnergy();
+      }
+    }
+
+    // ---------- 特效 ----------
+    addMergeEffect(x, y, target, text, color) {
+      const count = Math.min(18, 8 + Math.floor(target.radius / 12));
+      const particles = Array.from({ length: count }, () => {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1.2 + Math.random() * 3.4;
+        return {
+          x, y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 1.2,
+          r: 1.5 + Math.random() * 2.6,
+          color: Math.random() < 0.5 ? (color || target.color) : '#ff8fb3',
+        };
+      });
+      this.mergeEffects.push({
+        x, y,
+        radius: target.radius,
+        color: color || target.color,
+        alpha: 1,
+        particles,
+        text: text || `+${target.points}`,
+        textY: y - target.radius * 0.35,
+      });
+    }
+
+    finishGame() {
+      if (this.resultShown) return;
+      this.resultShown = true;
+      if (this.score > this.highScore) {
+        this.highScore = this.score;
+        this.newRecord = true;
+        try { localStorage.setItem('panda_merge_high_score', String(this.highScore)); } catch (e) {}
+      } else {
+        this.newRecord = false;
+      }
+      this.skillMode = null;
+      this.swapFirst = null;
+      this.updateSkillBanner();
+      this.playSound('gameover');
+      if (window.__gameModal && window.__gameModal.refreshBest) window.__gameModal.refreshBest();
+      this.updateHud();
+      this.updateEnergy();
+      this.showResult();
+      gameLogger.warning('游戏结束');
+    }
+
+    showResult() {
+      if (!this.resultModal) return;
+      const tier = this.emoteTypes[this.maxType];
+      if (this.resultScoreEl) this.resultScoreEl.textContent = String(this.score);
+      if (this.resultMergesEl) this.resultMergesEl.textContent = String(this.merges);
+      if (this.resultBestEl) this.resultBestEl.textContent = String(this.highScore);
+      if (this.resultTierEl) this.resultTierEl.textContent = LEVEL_NAMES[this.maxType];
+      if (this.resultImgEl) {
+        if (tier && tier.img && tier.img.src) {
+          this.resultImgEl.src = tier.img.src;
+          this.resultImgEl.style.visibility = 'visible';
+        } else {
+          this.resultImgEl.removeAttribute('src');
+          this.resultImgEl.style.visibility = 'hidden';
+        }
+      }
+      if (this.newRecordEl) this.newRecordEl.hidden = !this.newRecord;
+      if (this.nicknameInput) {
+        try { this.nicknameInput.value = localStorage.getItem('lidousha_nickname') || ''; } catch (e) { this.nicknameInput.value = ''; }
+      }
+      if (this.feedbackEl) {
+        this.feedbackEl.hidden = true;
+        this.feedbackEl.textContent = '';
+        this.feedbackEl.className = 'merge-feedback';
+      }
+      if (this.submitBtn) {
+        this.submitBtn.disabled = this.score <= 0;
+        this.submitBtn.textContent = '提交上榜';
+      }
+      this.resultModal.hidden = false;
+    }
+
+    setFeedback(text, kind) {
+      if (!this.feedbackEl) return;
+      this.feedbackEl.hidden = !text;
+      this.feedbackEl.textContent = text || '';
+      this.feedbackEl.className = 'merge-feedback' + (kind ? ' ' + kind : '');
+    }
+
+    async submitScore() {
+      if (!this.submitBtn) return;
+      if (this.submitBtn.dataset.sending === '1') return;
+      const LB = window.LidoushaLeaderboard;
+      const rawName = this.nicknameInput ? this.nicknameInput.value : '';
+      const clean = LB ? LB.sanitizeName(rawName) : String(rawName || '').trim().slice(0, 12);
+      if (!clean) {
+        this.setFeedback('先写个昵称再上榜吧～', 'error');
+        if (this.nicknameInput) this.nicknameInput.focus();
+        return;
+      }
+      if (this.score <= 0) {
+        this.setFeedback('分数为 0，先玩一局再来吧', 'error');
+        return;
+      }
+      if (!LB) {
+        this.setFeedback('排行榜组件未加载，请刷新页面再试', 'error');
+        return;
+      }
+      try { localStorage.setItem('lidousha_nickname', clean); } catch (e) {}
+      this.submitBtn.dataset.sending = '1';
+      this.submitBtn.disabled = true;
+      this.submitBtn.textContent = '提交中…';
+      this.setFeedback('正在提交…', 'info');
+      let res;
+      try {
+        res = await LB.submit('merge', {
+          name: clean,
+          score: this.score,
+          extra: { tier: LEVEL_NAMES[this.maxType], merges: this.merges },
+        });
+      } catch (e) {
+        res = { ok: false, error: String(e && e.message ? e.message : e) };
+      }
+      delete this.submitBtn.dataset.sending;
+      if (res.ok && res.remote) {
+        if (res.improved === false && res.entry && res.entry.score > this.score) {
+          this.setFeedback(`已提交～ 你榜上保留的最高分是 ${Number(res.entry.score).toLocaleString('zh-CN')}（第 ${res.rank || '—'} 名）`, 'ok');
+        } else {
+          this.setFeedback(`上榜成功！当前第 ${res.rank || '—'} 名 🎉 点「排行榜」看看`, 'ok');
+        }
+        this.submitBtn.textContent = '已上榜';
+        this.submitBtn.disabled = true;
+        this.playSound('victory');
+      } else if (res.ok && res.local) {
+        this.setFeedback('已记到本机排行榜（云端服务升级后即可全站同步）', 'ok');
+        this.submitBtn.textContent = '已记录';
+        this.submitBtn.disabled = true;
+      } else {
+        this.setFeedback(res.error || '提交失败，请稍后再试', 'error');
+        this.submitBtn.disabled = false;
+        this.submitBtn.textContent = '提交上榜';
+      }
+    }
+
+    updateLbTabs() {
+      this.lbTabs.forEach(tab => {
+        const on = (tab.dataset.scope === 'week' ? 'week' : 'all') === this.lbScope;
+        tab.classList.toggle('active', on);
+        tab.setAttribute('aria-selected', String(on));
+      });
+    }
+
+    openLeaderboard() {
+      if (!this.lbModal) return;
+      this.lbScope = 'all';
+      this.updateLbTabs();
+      this.lbModal.hidden = false;
+      this.loadLeaderboard();
+    }
+
+    async loadLeaderboard() {
+      if (!this.lbModal) return;
+      const token = ++this.lbToken;
+      if (this.lbStatusEl) { this.lbStatusEl.hidden = false; this.lbStatusEl.textContent = '加载中…'; }
+      if (this.lbListEl) this.lbListEl.innerHTML = '';
+      if (this.lbNoteEl) this.lbNoteEl.hidden = true;
+      const LB = window.LidoushaLeaderboard;
+      let result;
+      try {
+        result = LB ? await LB.list('merge', this.lbScope) : { entries: [], remote: false, error: '排行榜组件未加载' };
+      } catch (e) {
+        result = { entries: [], remote: false, error: String(e && e.message ? e.message : e) };
+      }
+      if (token !== this.lbToken) return;
+      if (this.lbStatusEl) this.lbStatusEl.hidden = true;
+      this.renderLeaderboard(result);
+    }
+
+    renderLeaderboard(result) {
+      if (!this.lbListEl) return;
+      this.lbListEl.innerHTML = '';
+      const entries = result && Array.isArray(result.entries) ? result.entries : [];
+      if (entries.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'lb-empty';
+        empty.textContent = '还没有人上榜，快来当第一个吧！';
+        this.lbListEl.appendChild(empty);
+      } else {
+        entries.forEach((entry, i) => {
+          const rank = Number(entry.rank) || i + 1;
+          const row = document.createElement('div');
+          row.className = 'lb-row' + (rank <= 3 ? ' top' : '');
+          const rankEl = document.createElement('span');
+          rankEl.className = 'lb-rank';
+          rankEl.textContent = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : String(rank);
+          const nameWrap = document.createElement('span');
+          nameWrap.className = 'lb-name-wrap';
+          const nameEl = document.createElement('span');
+          nameEl.className = 'lb-name';
+          nameEl.textContent = String(entry.name || '匿名豆沙');
+          nameWrap.appendChild(nameEl);
+          if (entry.extra && entry.extra.tier) {
+            const tierEl = document.createElement('span');
+            tierEl.className = 'lb-tier';
+            tierEl.textContent = String(entry.extra.tier);
+            nameWrap.appendChild(tierEl);
+          }
+          const scoreEl = document.createElement('span');
+          scoreEl.className = 'lb-score';
+          scoreEl.textContent = Number(entry.score || 0).toLocaleString('zh-CN');
+          row.append(rankEl, nameWrap, scoreEl);
+          this.lbListEl.appendChild(row);
+        });
+      }
+      if (this.lbNoteEl) {
+        if (result && result.remote) {
+          this.lbNoteEl.hidden = true;
+        } else {
+          this.lbNoteEl.hidden = false;
+          this.lbNoteEl.textContent = '当前未连接云端排行榜，显示的是本机保存的成绩。部署新版 Cloudflare Worker 后即可全站同步。';
+        }
+      }
+    }
+
+    // ---------- 物理 ----------
+    update() {
+      const now = performance.now();
+      if (this.shake > 0.2) this.shake *= 0.86;
+      else this.shake = 0;
       this.mergeEffects = this.mergeEffects.filter(effect => {
-        effect.radius += 2;
-        effect.alpha -= 0.05;
+        effect.radius += 2.4;
+        effect.alpha -= 0.04;
+        if (effect.textY != null) effect.textY -= 0.55;
+        if (effect.particles) {
+          for (const p of effect.particles) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.07;
+            p.vx *= 0.985;
+          }
+        }
         return effect.alpha > 0;
       });
 
-      for (let i = 0; i < this.fruits.length; i++) {
-        const fruit = this.fruits[i];
+      for (const fruit of this.fruits) {
+        if (fruit.pop) {
+          fruit.pop *= 0.82;
+          if (fruit.pop < 0.01) fruit.pop = 0;
+        }
         fruit.vy += this.gravity;
         fruit.x += fruit.vx;
         fruit.y += fruit.vy;
 
         if (fruit.x - fruit.radius < this.containerLeft) {
-          fruit.x = fruit.radius;
+          fruit.x = this.containerLeft + fruit.radius;
           fruit.vx *= -this.friction;
         } else if (fruit.x + fruit.radius > this.containerRight) {
           fruit.x = this.containerRight - fruit.radius;
@@ -332,7 +1168,7 @@
 
           const dx = fruitB.x - fruitA.x;
           const dy = fruitB.y - fruitA.y;
-          const distance = Math.sqrt(dx * dx + dy * dy);
+          const distance = Math.sqrt(dx * dx + dy * dy) || 0.001;
           const minDistance = fruitA.radius + fruitB.radius;
 
           if (distance < minDistance) {
@@ -353,35 +1189,54 @@
             fruitB.vx += (moveX * force * fruitA.radius) / totalMass;
             fruitB.vy += (moveY * force * fruitA.radius) / totalMass;
 
-            if (fruitA.type === fruitB.type && fruitA.type < this.emoteTypes.length - 1) {
-              const newType = fruitA.type + 1;
+            if (fruitA.type === fruitB.type) {
               const newX = (fruitA.x + fruitB.x) / 2;
               const newY = (fruitA.y + fruitB.y) / 2;
-              this.fruits.push({
-                type: newType,
-                x: newX,
-                y: newY,
-                vx: (fruitA.vx + fruitB.vx) / 2,
-                vy: (fruitA.vy + fruitB.vy) / 2,
-                radius: this.emoteTypes[newType].radius,
-                color: this.emoteTypes[newType].color
-              });
 
-              this.mergeEffects.push({
-                x: newX,
-                y: newY,
-                radius: this.emoteTypes[newType].radius,
-                color: this.emoteTypes[newType].color,
-                alpha: 1
-              });
+              if (fruitA.type < this.emoteTypes.length - 1) {
+                const newType = fruitA.type + 1;
+                const target = this.emoteTypes[newType];
+                fruitA.toRemove = true;
+                fruitB.toRemove = true;
+                this.fruits.push({
+                  type: newType,
+                  x: newX,
+                  y: newY,
+                  vx: (fruitA.vx + fruitB.vx) / 2 * 0.7,
+                  vy: (fruitA.vy + fruitB.vy) / 2 * 0.7,
+                  radius: target.radius,
+                  color: target.color,
+                  pop: 1,
+                  bornAt: now - 300,
+                });
 
-              this.score += this.emoteTypes[newType].points;
-              this.updateHud();
-              fruitA.toRemove = true;
-              fruitB.toRemove = true;
-
-              if (newType === this.emoteTypes.length - 1) {
-                gameLogger.info('恭喜！合成出了最大的表情！');
+                this.addMergeEffect(newX, newY, target);
+                this.score += target.points;
+                this.merges++;
+                if (newType > this.maxType) {
+                  this.maxType = newType;
+                  this.renderAtlas();
+                }
+                this.playSound(newType >= 6 ? 'max' : 'merge', newType);
+                if (newType >= 8) this.shake = Math.min(12, 3 + (newType - 7) * 2);
+                if (newType === this.emoteTypes.length - 1) {
+                  this.shake = 12;
+                  this.playSound('victory');
+                  this.showToast(`合成了「${LEVEL_NAMES[newType]}」！`);
+                }
+                this.updateHud();
+              } else {
+                // 两只终极形态相遇：双沙合璧，直接消失并加分
+                const target = this.emoteTypes[fruitA.type];
+                fruitA.toRemove = true;
+                fruitB.toRemove = true;
+                this.addMergeEffect(newX, newY, target, '双沙合璧 +500', '#ff5c93');
+                this.score += 500;
+                this.merges++;
+                this.shake = 14;
+                this.playSound('victory');
+                this.showToast('双沙合璧！额外 +500');
+                this.updateHud();
               }
             }
           }
@@ -390,61 +1245,37 @@
 
       this.fruits = this.fruits.filter(fruit => !fruit.toRemove);
 
-      // 球顶超过危险线并持续一段时间才判负（避免弹跳瞬间误判）
+      // 球顶超过危险线并持续一段时间才判负；新掉落的球给一点缓冲时间，避免刚出手就弹提示
       const gameOverThreshold = this.dropZoneHeight;
-      this.danger = 0;
+      let danger = 0;
       for (const fruit of this.fruits) {
-        if (fruit.y - fruit.radius < gameOverThreshold) {
+        const inDanger = fruit.y - fruit.radius < gameOverThreshold && now - (fruit.bornAt || 0) > 700;
+        if (inDanger) {
           fruit.overFrames = (fruit.overFrames || 0) + 1;
         } else {
           fruit.overFrames = 0;
         }
-        this.danger = Math.max(this.danger, fruit.overFrames / this.OVER_FRAMES);
+        danger = Math.max(danger, fruit.overFrames / this.OVER_FRAMES);
         if (fruit.overFrames > this.OVER_FRAMES && !this.gameOver) {
+          this.danger = 1;
           this.gameOver = true;
-          if (this.score > this.highScore) {
-            this.highScore = this.score;
-            try { localStorage.setItem('panda_merge_high_score', this.highScore.toString()); } catch (e) {}
-          }
-          gameLogger.warning('游戏结束');
-          break;
+          this.finishGame();
+          return;
         }
       }
+      this.danger = danger;
     }
 
-    overlay(title, sub, hint) {
-      const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
-      ctx.fillStyle = 'rgba(19, 32, 74, 0.6)';
-      ctx.fillRect(0, 0, W, H);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fff';
-      ctx.font = `600 34px ${this.FONT}`;
-      ctx.fillText(title, W / 2, H / 2 - 10);
-      if (sub) {
-        ctx.font = `500 18px ${this.FONT}`;
-        ctx.fillStyle = '#dbe6ff';
-        ctx.fillText(sub, W / 2, H / 2 + 24);
-      }
-      if (hint) {
-        ctx.font = `500 15px ${this.FONT}`;
-        ctx.fillStyle = '#aebfe6';
-        ctx.fillText(hint, W / 2, H / 2 + 54);
-      }
-    }
-
+    // ---------- 绘制 ----------
     draw() {
-      const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
+      const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height, now = performance.now();
 
-      // 背景：冰蓝，越往下越深一点，像一个玻璃罐
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#f4f8ff');
-      g.addColorStop(1, '#dce8ff');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(this.bgCanvas, 0, 0, W, H);
 
       // 危险线：平时是淡粉虚线；有球压线时变实、变红并闪烁
       const danger = this.gameOver ? 0 : (this.danger || 0);
-      const pulse = danger > 0 ? 0.55 + 0.45 * Math.sin(performance.now() / 90) : 0;
+      const pulse = danger > 0 ? 0.55 + 0.45 * Math.sin(now / 90) : 0;
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(0, this.dropZoneHeight);
@@ -453,111 +1284,239 @@
         ctx.strokeStyle = `rgba(230, 60, 110, ${0.5 + 0.5 * pulse})`;
         ctx.lineWidth = 3;
       } else {
-        ctx.setLineDash([8, 6]);
-        ctx.strokeStyle = 'rgba(255, 111, 156, 0.55)';
+        ctx.setLineDash([8, 7]);
+        ctx.lineDashOffset = -(now / 60) % 15;
+        ctx.strokeStyle = 'rgba(255, 111, 156, 0.62)';
         ctx.lineWidth = 2;
       }
       ctx.stroke();
       ctx.restore();
       if (danger > 0) {
-        ctx.fillStyle = `rgba(230, 60, 110, ${0.08 + 0.12 * danger})`;
+        ctx.fillStyle = `rgba(230, 60, 110, ${0.06 + 0.1 * danger})`;
         ctx.fillRect(0, 0, W, this.dropZoneHeight);
       }
 
+      // 轻微震屏只作用于游戏元素
+      let sx = 0, sy = 0;
+      if (this.shake > 0.2) {
+        sx = (Math.random() - 0.5) * this.shake;
+        sy = (Math.random() - 0.5) * this.shake;
+      }
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      // 合成特效：扩散圆环 + 粒子 + 飘字
       for (const effect of this.mergeEffects) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, effect.alpha);
         ctx.beginPath();
-        ctx.arc(effect.x, effect.y, effect.radius + (1 - effect.alpha) * 18, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(47, 111, 237, ${effect.alpha * 0.6})`;
+        ctx.arc(effect.x, effect.y, effect.radius + 4 + (1 - effect.alpha) * 20, 0, Math.PI * 2);
+        ctx.strokeStyle = effect.color;
         ctx.lineWidth = 4;
         ctx.stroke();
-      }
-
-      for (const fruit of this.fruits) {
-        this.drawFruit(fruit);
-      }
-
-      if (this.nextFruit && !this.gameOver && !this.isPaused) {
-        ctx.save();
         ctx.beginPath();
-        ctx.setLineDash([4, 6]);
-        ctx.moveTo(this.nextFruit.x, this.nextFruit.y + this.nextFruit.radius + 4);
-        ctx.lineTo(this.nextFruit.x, H);
-        ctx.strokeStyle = 'rgba(47, 111, 237, 0.35)';
+        ctx.arc(effect.x, effect.y, Math.max(0, effect.radius * 0.85), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.78)';
         ctx.lineWidth = 2;
         ctx.stroke();
+        if (effect.particles) {
+          for (const p of effect.particles) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(0.2, p.r * effect.alpha), 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+          }
+        }
+        if (effect.text) {
+          ctx.font = `700 18px ${this.FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+          ctx.strokeText(effect.text, effect.x, effect.textY);
+          ctx.fillStyle = effect.color;
+          ctx.fillText(effect.text, effect.x, effect.textY);
+        }
         ctx.restore();
-        const ready = performance.now() - this.lastDropTime >= this.DROP_COOLDOWN;
-        ctx.globalAlpha = ready ? 1 : 0.45;
-        this.drawFruit(this.nextFruit);
-        ctx.globalAlpha = 1;
       }
 
-      if (!this.levelsReady && this.isOpen()) {
-        ctx.fillStyle = 'rgba(19, 32, 74, 0.55)';
-        ctx.font = `500 15px ${this.FONT}`;
-        ctx.textAlign = 'center';
-        ctx.fillText('正在挑选本局的表情…', W / 2, H / 2);
+      for (const fruit of this.fruits) this.drawFruit(fruit);
+
+      // 瞄准线与当前待掉落的表情
+      if (this.nextFruit && !this.gameOver && !this.isPaused) {
+        if (!this.skillMode) {
+          const r = this.nextFruit.radius;
+          ctx.save();
+          const lineGrad = ctx.createLinearGradient(0, this.nextFruit.y + r, 0, H);
+          lineGrad.addColorStop(0, 'rgba(47,111,237,0.5)');
+          lineGrad.addColorStop(1, 'rgba(47,111,237,0.04)');
+          ctx.beginPath();
+          ctx.setLineDash([4, 7]);
+          ctx.lineDashOffset = -(now / 90) % 11;
+          ctx.moveTo(this.nextFruit.x, this.nextFruit.y + r + 5);
+          ctx.lineTo(this.nextFruit.x, H - 2);
+          ctx.strokeStyle = lineGrad;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+        const bob = Math.sin(now / 320) * 2;
+        const held = {
+          type: this.nextFruit.type,
+          x: this.nextFruit.x,
+          y: this.nextFruit.y + bob,
+          radius: this.nextFruit.radius,
+          color: this.nextFruit.color,
+          pop: 0,
+        };
+        const ready = now - this.lastDropTime >= this.DROP_COOLDOWN;
+        ctx.save();
+        ctx.globalAlpha = ready ? 1 : 0.55 + 0.25 * Math.sin(now / 70);
+        this.drawFruit(held);
+        ctx.restore();
+      }
+
+      // 技能选择时的高亮圈
+      if (this.skillMode && !this.gameOver) {
+        if (this.skillMode === 'swap' && this.swapFirst && !this.swapFirst.toRemove) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(this.swapFirst.x, this.swapFirst.y, this.swapFirst.radius + 5, 0, Math.PI * 2);
+          ctx.setLineDash([6, 5]);
+          ctx.lineDashOffset = -(now / 80) % 11;
+          ctx.strokeStyle = '#ff4d88';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (this.pointer) {
+          const idx = this.hitFruit(this.pointer.x, this.pointer.y);
+          if (idx >= 0) {
+            const f = this.fruits[idx];
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.radius + 5, 0, Math.PI * 2);
+            ctx.setLineDash([6, 5]);
+            ctx.lineDashOffset = -(now / 80) % 11;
+            ctx.strokeStyle = this.skillMode === 'remove' ? '#ff4d88' : '#2f6fed';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      ctx.restore();
+
+      // 危险倒计时角标
+      if (this.dangerBadge) {
+        const show = !this.gameOver && this.danger > 0 && !this.isPaused;
+        this.dangerBadge.hidden = !show;
+        if (show && this.dangerTimer) {
+          this.dangerTimer.textContent = Math.max(0, (1 - this.danger) * 1.5).toFixed(1) + 's';
+        }
       }
 
       if (this.isPaused && !this.gameOver) {
-        this.overlay('暂停中', null, '点击画面继续');
-      }
-
-      if (this.gameOver) {
-        this.overlay('游戏结束', `得分 ${this.score}　最高 ${this.highScore}`, '点击画面重新开始');
+        ctx.fillStyle = 'rgba(19, 32, 74, 0.55)';
+        ctx.fillRect(0, 0, W, H);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff';
+        ctx.font = `700 34px ${this.FONT}`;
+        ctx.fillText('暂停中', W / 2, H / 2 - 12);
+        ctx.font = `500 16px ${this.FONT}`;
+        ctx.fillStyle = '#dbe6ff';
+        ctx.fillText('点击画面或按 P 继续', W / 2, H / 2 + 24);
       }
     }
 
     drawFruit(fruit) {
-      this.ctx.beginPath();
-      this.ctx.arc(fruit.x, fruit.y + 3, fruit.radius, 0, Math.PI * 2);
-      this.ctx.fillStyle = 'rgba(19, 32, 74, 0.12)';
-      this.ctx.fill();
+      const ctx = this.ctx;
+      const type = this.emoteTypes[fruit.type];
+      const r = fruit.radius * (1 + (fruit.pop || 0) * 0.16);
 
-      {
-        const img = this.emoteTypes[fruit.type].img;
-        if (img && img.complete && img.naturalWidth) {
-          const size = fruit.radius * 2;
-          this.ctx.save();
-          this.ctx.beginPath();
-          this.ctx.arc(fruit.x, fruit.y, fruit.radius, 0, Math.PI * 2);
-          this.ctx.closePath();
-          this.ctx.clip();
-          // 按正方形居中裁切（不拉伸变形），竖图稍微偏上取，脸一般在上半部分
-          const iw = img.naturalWidth, ih = img.naturalHeight, side = Math.min(iw, ih);
-          const sx = (iw - side) / 2, sy = ih > iw ? (ih - side) * 0.3 : (ih - side) / 2;
-          this.ctx.drawImage(img, sx, sy, side, side, fruit.x - fruit.radius, fruit.y - fruit.radius, size, size);
-          this.ctx.restore();
+      // 落地阴影
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(fruit.x, fruit.y + fruit.radius * 0.78, fruit.radius * 0.72, fruit.radius * 0.22, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(55, 50, 110, 0.13)';
+      ctx.fill();
+      ctx.restore();
 
-          this.ctx.beginPath();
-          this.ctx.arc(fruit.x, fruit.y, fruit.radius - 1, 0, Math.PI * 2);
-          this.ctx.strokeStyle = '#fff';
-          this.ctx.lineWidth = 3;
-          this.ctx.stroke();
-          this.ctx.beginPath();
-          this.ctx.arc(fruit.x, fruit.y, fruit.radius + 0.5, 0, Math.PI * 2);
-          this.ctx.strokeStyle = fruit.color;
-          this.ctx.lineWidth = 2;
-          this.ctx.stroke();
-        } else {
-          this.drawDefaultFruit(fruit);
-        }
+      const img = type && type.img;
+      if (img && img.complete && img.naturalWidth) {
+        const size = r * 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(fruit.x, fruit.y, r, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        // 透明 PNG 也垫一层白底，并一致地按正方形裁切
+        const bgFill = ctx.createLinearGradient(0, fruit.y - r, 0, fruit.y + r);
+        bgFill.addColorStop(0, '#ffffff');
+        bgFill.addColorStop(1, '#f2f4ff');
+        ctx.fillStyle = bgFill;
+        ctx.fillRect(fruit.x - r, fruit.y - r, size, size);
+        const iw = img.naturalWidth, ih = img.naturalHeight, side = Math.min(iw, ih);
+        const sx = (iw - side) / 2, sy = ih > iw ? (ih - side) * 0.3 : (ih - side) / 2;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, sx, sy, side, side, fruit.x - r, fruit.y - r, size, size);
+        // 玻璃球高光
+        const gloss = ctx.createRadialGradient(
+          fruit.x - r * 0.35, fruit.y - r * 0.4, r * 0.05,
+          fruit.x, fruit.y, r * 1.15
+        );
+        gloss.addColorStop(0, 'rgba(255,255,255,0.34)');
+        gloss.addColorStop(0.35, 'rgba(255,255,255,0)');
+        gloss.addColorStop(1, 'rgba(50, 45, 110, 0.16)');
+        ctx.fillStyle = gloss;
+        ctx.fillRect(fruit.x - r, fruit.y - r, size, size);
+        ctx.restore();
+
+        // 白色内圈 + 等级色外圈
+        ctx.beginPath();
+        ctx.arc(fruit.x, fruit.y, Math.max(0, r - 1.8), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.96)';
+        ctx.lineWidth = Math.max(2, r * 0.08);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(fruit.x, fruit.y, Math.max(0, r - 0.8), 0, Math.PI * 2);
+        ctx.strokeStyle = fruit.color;
+        ctx.lineWidth = Math.max(1.5, r * 0.055);
+        ctx.stroke();
+
+        // 左上角弧形反光
+        ctx.beginPath();
+        ctx.arc(fruit.x, fruit.y, r * 0.76, -Math.PI * 0.86, -Math.PI * 0.46);
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = Math.max(1.4, r * 0.055);
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      } else {
+        this.drawDefaultFruit(fruit, r);
       }
     }
 
-    drawDefaultFruit(fruit) {
-      this.ctx.beginPath();
-      this.ctx.arc(fruit.x, fruit.y, fruit.radius, 0, Math.PI * 2);
-      this.ctx.fillStyle = fruit.color;
-      this.ctx.fill();
-      this.ctx.strokeStyle = '#fff';
-      this.ctx.lineWidth = 2;
-      this.ctx.stroke();
+    drawDefaultFruit(fruit, r) {
+      const ctx = this.ctx;
+      const rr = r || fruit.radius;
+      const g = ctx.createRadialGradient(fruit.x - rr * 0.3, fruit.y - rr * 0.35, rr * 0.1, fruit.x, fruit.y, rr);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.25, fruit.color);
+      g.addColorStop(1, fruit.color);
+      ctx.beginPath();
+      ctx.arc(fruit.x, fruit.y, rr, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(2, rr * 0.08);
+      ctx.stroke();
 
-      this.ctx.beginPath();
-      this.ctx.arc(fruit.x - fruit.radius * 0.3, fruit.y - fruit.radius * 0.3, fruit.radius * 0.3, 0, Math.PI * 2);
-      this.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-      this.ctx.fill();
+      ctx.beginPath();
+      ctx.arc(fruit.x - rr * 0.3, fruit.y - rr * 0.3, rr * 0.26, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fill();
     }
 
     gameLoop(timestamp) {
@@ -566,9 +1525,16 @@
       const dt = Math.max(0, Math.min(100, timestamp - this.lastFrameTime));
       this.lastFrameTime = timestamp;
       if (!this.isOpen()) { this.acc = 0; return; }
-      if (!this.isPaused && !this.gameOver) {
+      const blocked = (this.chooseModal && !this.chooseModal.hidden) || (this.lbModal && !this.lbModal.hidden);
+      if (!this.isPaused && !this.gameOver && !blocked) {
         this.acc += dt;
-        while (this.acc >= this.STEP) { this.update(this.STEP); this.acc -= this.STEP; }
+        let steps = 0;
+        while (this.acc >= this.STEP && !this.gameOver && steps < 5) {
+          this.update(this.STEP);
+          this.acc -= this.STEP;
+          steps++;
+        }
+        if (steps >= 5) this.acc = 0;
       } else {
         this.acc = 0;
       }
@@ -578,8 +1544,11 @@
 
   window.addEventListener('load', () => {
     const game = new PandaMergeGame();
+    window.__mergeGame = game;
+    window.__gameHooks = window.__gameHooks || {};
     window.__gameHooks.merge = (action) => {
-      if (action === 'open') game.init();
+      if (action === 'open') game.init(true);
+      else if (action === 'close') game.onClose();
     };
   });
 })();
