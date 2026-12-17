@@ -148,7 +148,8 @@
       this.mergesEl = document.getElementById('merge-merges');
       this.highestEl = document.getElementById('merge-highest');
       this.multiplierEl = document.getElementById('merge-multiplier');
-      this.multiplierSubEl = document.getElementById('merge-multiplier-sub');
+      this.bonusOwnEl = document.getElementById('merge-bonus-own');
+      this.bonusRateEl = document.getElementById('merge-bonus-rate');
       this.nextEl = document.getElementById('merge-next');
       this.nextNameEl = document.getElementById('merge-next-name');
       this.atlasEl = document.getElementById('merge-atlas');
@@ -582,11 +583,20 @@
       this.init(true);
     }
 
+    getBoardTopType() {
+      let top = -1;
+      for (const fruit of this.fruits) {
+        if (fruit.toRemove) continue;
+        if (fruit.type > top) top = fruit.type;
+      }
+      return top;
+    }
+
     getScoreMultiplier(extraType) {
-      let highest = this.maxType;
-      if (typeof extraType === 'number' && extraType > highest) highest = extraType;
-      // 第 4 阶（下标 3）开始 ×2，之后每高一阶所有合成得分再 ×2；按本局累计最高阶计算，不随场上球变化
-      const steps = Math.max(0, highest - 2);
+      let top = this.getBoardTopType();
+      if (typeof extraType === 'number' && extraType > top) top = extraType;
+      // 按当前场上拥有的最高阶豆沙计算：第 4 阶起 ×2，之后每高一阶再 ×2；删除高阶球会立刻降低倍率
+      const steps = Math.max(0, top - 2);
       return Math.pow(2, steps);
     }
 
@@ -595,19 +605,21 @@
       this.setNum(this.bestEl, Math.max(this.highScore, this.score));
       if (this.mergesEl) this.setNum(this.mergesEl, this.merges);
       if (this.highestEl) this.highestEl.textContent = (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '—';
+      const top = this.getBoardTopType();
       const multiplier = this.getScoreMultiplier();
       if (this.multiplierEl) this.multiplierEl.textContent = `×${multiplier}`;
-      if (this.multiplierSubEl) {
-        const tierNum = this.maxType + 1;
-        const maxTier = this.emoteTypes.length;
-        if (this.maxType < 3) {
-          this.multiplierSubEl.textContent = `当前最高第 ${tierNum} 阶 · 合成到第 4 阶开始 ×2`;
-        } else if (this.maxType < maxTier - 1) {
-          this.multiplierSubEl.textContent = `已累计第 ${tierNum} 阶 · 下一阶 ×${Math.pow(2, this.maxType - 1)}`;
+      if (this.bonusOwnEl) {
+        if (top >= 0) {
+          const t = this.emoteTypes[top];
+          const text = `当前拥有：第 ${top + 1} 阶${t && t.name ? ' · ' + t.name : ''}`;
+          this.bonusOwnEl.textContent = text;
+          this.bonusOwnEl.title = text;
         } else {
-          this.multiplierSubEl.textContent = `已累计第 ${tierNum} 阶 · 最高加成 ×${multiplier}`;
+          this.bonusOwnEl.textContent = '当前拥有：场上还没有豆沙';
+          this.bonusOwnEl.removeAttribute('title');
         }
       }
+      if (this.bonusRateEl) this.bonusRateEl.textContent = `获得 ×${multiplier} 分数倍率`;
     }
 
     updateEnergy() {
@@ -1374,7 +1386,7 @@
                   bornAt: now - 300,
                 });
 
-                const multiplier = this.getScoreMultiplier(newType);
+                const multiplier = this.getScoreMultiplier();
                 const gained = Math.round(target.points * multiplier);
                 this.addMergeEffect(newX, newY, target, `+${gained}`);
                 this.score += gained;
@@ -1394,9 +1406,10 @@
               } else {
                 // 两只终极形态相遇：双沙合璧，直接消失并加分
                 const target = this.emoteTypes[fruitA.type];
+                const topBefore = this.getBoardTopType();
                 fruitA.toRemove = true;
                 fruitB.toRemove = true;
-                const multiplier = this.getScoreMultiplier();
+                const multiplier = Math.pow(2, Math.max(0, topBefore - 2));
                 const gained = Math.round(500 * multiplier);
                 this.addMergeEffect(newX, newY, target, `双沙合璧 +${gained}`, '#ff5c93');
                 this.score += gained;

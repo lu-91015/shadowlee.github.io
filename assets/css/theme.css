@@ -871,25 +871,36 @@ html { scroll-behavior: smooth; }
     color: #1f2e5a;
 }
 .merge-bonus-label {
-    font-size: 0.72em;
+    font-size: 0.76em;
     font-weight: 700;
     letter-spacing: 0.08em;
-    color: #9a6a45;
+    color: #8a5a36;
 }
 .merge-bonus-main {
-    margin: 2px 0 3px;
+    margin: 1px 0 3px;
     font-family: var(--game-num);
-    font-size: clamp(2rem, 3vw, 2.6rem);
+    font-size: clamp(2.1rem, 3vw, 2.6rem);
     font-weight: 600;
     line-height: 1;
     color: #e64980;
     font-variant-numeric: tabular-nums;
     text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
 }
-.merge-bonus-sub {
-    font-size: 0.68em;
-    line-height: 1.45;
-    color: #7a88a9;
+.merge-bonus-own {
+    font-size: 0.72em;
+    font-weight: 500;
+    line-height: 1.35;
+    color: #5f7098;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.merge-bonus-rate {
+    margin-top: 2px;
+    font-size: 0.84em;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #e64980;
 }
 
 .merge-lb-btn {
