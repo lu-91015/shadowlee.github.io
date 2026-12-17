@@ -859,6 +859,39 @@ html { scroll-behavior: smooth; }
 .merge-skill-name { font-size: 0.78em; font-weight: 700; color: #26345e; }
 .merge-skill-desc { font-size: 0.66em; color: #7a88a9; line-height: 1.3; }
 
+/* 左下角累计合成加成 */
+.merge-bonus-card {
+    margin-top: auto;
+    padding: 14px 14px 12px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #fff7e6 0%, #ffeef6 100%);
+    border: 2px solid #ffd9b8;
+    box-shadow: 0 14px 30px rgba(2, 6, 20, 0.28), inset 0 1px 0 #fff;
+    text-align: center;
+    color: #1f2e5a;
+}
+.merge-bonus-label {
+    font-size: 0.72em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #9a6a45;
+}
+.merge-bonus-main {
+    margin: 2px 0 3px;
+    font-family: var(--game-num);
+    font-size: clamp(2rem, 3vw, 2.6rem);
+    font-weight: 600;
+    line-height: 1;
+    color: #e64980;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 0 rgba(255, 255, 255, 0.8);
+}
+.merge-bonus-sub {
+    font-size: 0.68em;
+    line-height: 1.45;
+    color: #7a88a9;
+}
+
 .merge-lb-btn {
     flex: none;
     padding: 11px 14px;
@@ -1525,6 +1558,7 @@ html { scroll-behavior: smooth; }
     .merge-left { order: 2; display: grid; grid-template-columns: 1fr 1fr; align-items: start; overflow: visible; padding: 10px 0 0; }
     .merge-right { order: 3; display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: start; overflow: visible; padding: 0 0 6px; }
     .merge-lb-btn { grid-column: 1 / -1; }
+    .merge-bonus-card { margin-top: 0; grid-column: 1 / -1; }
     .merge-stage-frame {
         width: min(100%, calc((100dvh - 140px) * (2 / 3)));
         max-height: none;

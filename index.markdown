@@ -389,7 +389,6 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 <div class="merge-stat"><span>最高分</span><b id="merge-best">0</b></div>
                 <div class="merge-stat"><span>合成次数</span><b id="merge-merges">0</b></div>
                 <div class="merge-stat"><span>最高解锁</span><b id="merge-highest">—</b></div>
-                <div class="merge-stat" title="场上最高阶豆沙越高，每次合成得分越多"><span>高阶加成</span><b id="merge-multiplier">×1.00</b></div>
               </div>
               <div class="merge-card merge-skill-card">
                 <div class="merge-card-head">
@@ -432,6 +431,11 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 </div>
               </div>
               <button type="button" class="merge-lb-btn" id="merge-lb-open">🏆 查看排行榜</button>
+              <div class="merge-card merge-bonus-card" id="merge-bonus-card" title="累计合成到第 4 阶起，每高一阶所有合成得分 ×2">
+                <div class="merge-bonus-label">累计合成加成</div>
+                <div class="merge-bonus-main" id="merge-multiplier">×1</div>
+                <div class="merge-bonus-sub" id="merge-multiplier-sub">合成到第 4 阶开始翻倍</div>
+              </div>
             </aside>
 
             <div class="merge-stage">
@@ -587,7 +591,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
-<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=4">
+<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=5">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
@@ -601,7 +605,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=3" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=14" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=15" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=24" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=25" defer></script>
 <script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=15" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=18" defer></script>

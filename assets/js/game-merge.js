@@ -148,6 +148,7 @@
       this.mergesEl = document.getElementById('merge-merges');
       this.highestEl = document.getElementById('merge-highest');
       this.multiplierEl = document.getElementById('merge-multiplier');
+      this.multiplierSubEl = document.getElementById('merge-multiplier-sub');
       this.nextEl = document.getElementById('merge-next');
       this.nextNameEl = document.getElementById('merge-next-name');
       this.atlasEl = document.getElementById('merge-atlas');
@@ -581,21 +582,12 @@
       this.init(true);
     }
 
-    getBoardTopType() {
-      let top = -1;
-      for (const fruit of this.fruits) {
-        if (fruit.toRemove) continue;
-        if (fruit.type > top) top = fruit.type;
-      }
-      return top;
-    }
-
     getScoreMultiplier(extraType) {
-      let top = this.getBoardTopType();
-      if (typeof extraType === 'number' && extraType > top) top = extraType;
-      // 第 1~3 阶（下标 0~2）作为起步不提供加成，之后每高 1 阶 +20%
-      const high = Math.max(0, top - 2);
-      return 1 + high * 0.2;
+      let highest = this.maxType;
+      if (typeof extraType === 'number' && extraType > highest) highest = extraType;
+      // 第 4 阶（下标 3）开始 ×2，之后每高一阶所有合成得分再 ×2；按本局累计最高阶计算，不随场上球变化
+      const steps = Math.max(0, highest - 2);
+      return Math.pow(2, steps);
     }
 
     updateHud() {
@@ -603,7 +595,19 @@
       this.setNum(this.bestEl, Math.max(this.highScore, this.score));
       if (this.mergesEl) this.setNum(this.mergesEl, this.merges);
       if (this.highestEl) this.highestEl.textContent = (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '—';
-      if (this.multiplierEl) this.multiplierEl.textContent = `×${this.getScoreMultiplier().toFixed(2)}`;
+      const multiplier = this.getScoreMultiplier();
+      if (this.multiplierEl) this.multiplierEl.textContent = `×${multiplier}`;
+      if (this.multiplierSubEl) {
+        const tierNum = this.maxType + 1;
+        const maxTier = this.emoteTypes.length;
+        if (this.maxType < 3) {
+          this.multiplierSubEl.textContent = `当前最高第 ${tierNum} 阶 · 合成到第 4 阶开始 ×2`;
+        } else if (this.maxType < maxTier - 1) {
+          this.multiplierSubEl.textContent = `已累计第 ${tierNum} 阶 · 下一阶 ×${Math.pow(2, this.maxType - 1)}`;
+        } else {
+          this.multiplierSubEl.textContent = `已累计第 ${tierNum} 阶 · 最高加成 ×${multiplier}`;
+        }
+      }
     }
 
     updateEnergy() {
@@ -1352,7 +1356,6 @@
             if (fruitA.type === fruitB.type) {
               const newX = (fruitA.x + fruitB.x) / 2;
               const newY = (fruitA.y + fruitB.y) / 2;
-              const topBefore = this.getBoardTopType();
 
               if (fruitA.type < this.emoteTypes.length - 1) {
                 const newType = fruitA.type + 1;
@@ -1393,7 +1396,7 @@
                 const target = this.emoteTypes[fruitA.type];
                 fruitA.toRemove = true;
                 fruitB.toRemove = true;
-                const multiplier = 1 + Math.max(0, topBefore - 2) * 0.2;
+                const multiplier = this.getScoreMultiplier();
                 const gained = Math.round(500 * multiplier);
                 this.addMergeEffect(newX, newY, target, `双沙合璧 +${gained}`, '#ff5c93');
                 this.score += gained;
