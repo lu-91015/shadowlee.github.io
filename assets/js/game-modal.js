@@ -45,7 +45,7 @@
   function showGame(name) {
     instances.forEach(inst => {
       const on = inst.getAttribute('data-game') === name;
-      inst.style.display = on ? 'flex' : 'none';
+      inst.style.display = on ? '' : 'none';
       if (on && titleEl) titleEl.textContent = inst.getAttribute('data-title') || '';
     });
     modal.dataset.game = name;

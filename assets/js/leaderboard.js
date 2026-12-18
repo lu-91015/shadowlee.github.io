@@ -14,13 +14,14 @@
   const localKey = (game) => `lidousha_lb_v1:${game}`;
 
   const GAME_META = {
-    merge: { title: '豆沙合成榜', heading: '合成天下', icon: '🐼' },
-    slot: { title: '老虎机榜', heading: '熊猫老虎机', icon: '🎰' },
-    breakout: { title: '打砖块榜', heading: '熊猫打砖块', icon: '🧱' },
-    flappy: { title: 'Flappy 榜', heading: '李豆沙 Flappy', icon: '🕊️' },
-    jump: { title: '跳一跳榜', heading: '熊猫跳一跳', icon: '🐾' },
-    number: { title: '大胃王榜', heading: '熊猫大胃王', icon: '🍙' },
+    merge: { title: '豆沙合成榜', heading: '合成天下', short: '合成天下', icon: '🐼' },
+    slot: { title: '老虎机榜', heading: '熊猫老虎机', short: '老虎机', icon: '🎰' },
+    breakout: { title: '打砖块榜', heading: '熊猫打砖块', short: '打砖块', icon: '🧱' },
+    flappy: { title: 'Flappy 榜', heading: '李豆沙 Flappy', short: 'Flappy', icon: '🕊️' },
+    jump: { title: '跳一跳榜', heading: '熊猫跳一跳', short: '跳一跳', icon: '🐾' },
+    number: { title: '大胃王榜', heading: '熊猫大胃王', short: '大胃王', icon: '🍙' },
   };
+  const GAME_ORDER = ['merge', 'slot', 'breakout', 'flappy', 'jump', 'number'];
 
   function gameMeta(game) {
     return GAME_META[game] || { title: '小游戏榜', heading: '小游戏', icon: '🐼' };
@@ -289,32 +290,65 @@
       }
     });
 
-    // ---- 排行榜弹窗 ----
+    // ---- 排行榜弹窗（左侧选择游戏，右侧显示对应榜单） ----
     const lb = document.createElement('div');
     lb.className = 'merge-modal game-lb-modal';
     lb.hidden = true;
     lb.innerHTML =
-      '<div class="merge-modal-card lb-card" role="dialog" aria-modal="true" aria-label="小游戏排行榜">' +
+      '<div class="merge-modal-card lb-card lb-card-hub" role="dialog" aria-modal="true" aria-label="小游戏排行榜">' +
         '<div class="merge-modal-clip" aria-hidden="true"></div>' +
-        '<div class="lb-header">' +
-          '<h3 data-field="title">🏆 排行榜</h3>' +
-          '<button type="button" class="lb-close" data-action="close" aria-label="关闭排行榜">×</button>' +
+        '<button type="button" class="lb-close" data-action="close" aria-label="关闭排行榜">×</button>' +
+        '<div class="lb-hub">' +
+          '<aside class="lb-games" role="tablist" aria-label="选择游戏榜单">' +
+            '<div class="lb-games-title">游戏榜单</div>' +
+            '<div class="lb-games-list" data-field="games"></div>' +
+          '</aside>' +
+          '<section class="lb-main">' +
+            '<div class="lb-header">' +
+              '<h3 data-field="title">🏆 排行榜</h3>' +
+            '</div>' +
+            '<div class="lb-tabs" role="tablist">' +
+              '<button type="button" class="lb-tab active" data-scope="all" role="tab" aria-selected="true">总榜</button>' +
+              '<button type="button" class="lb-tab" data-scope="week" role="tab" aria-selected="false">本周榜</button>' +
+            '</div>' +
+            '<div class="lb-status" data-field="status" hidden>加载中…</div>' +
+            '<div class="lb-list" data-field="list"></div>' +
+            '<div class="lb-note" data-field="note" hidden></div>' +
+          '</section>' +
         '</div>' +
-        '<div class="lb-tabs" role="tablist">' +
-          '<button type="button" class="lb-tab active" data-scope="all" role="tab" aria-selected="true">总榜</button>' +
-          '<button type="button" class="lb-tab" data-scope="week" role="tab" aria-selected="false">本周榜</button>' +
-        '</div>' +
-        '<div class="lb-status" data-field="status" hidden>加载中…</div>' +
-        '<div class="lb-list" data-field="list"></div>' +
-        '<div class="lb-note" data-field="note" hidden></div>' +
       '</div>';
     host.appendChild(lb);
+    const gamesWrap = lb.querySelector('[data-field="games"]');
+    const gameBtns = {};
+    GAME_ORDER.forEach((game) => {
+      const meta = gameMeta(game);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lb-game-btn';
+      btn.dataset.game = game;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', 'false');
+      const icon = el('span', 'lb-game-icon', meta.icon);
+      const name = el('span', 'lb-game-name', meta.short || meta.heading);
+      btn.title = meta.heading;
+      btn.append(icon, name);
+      btn.addEventListener('click', () => {
+        if (ui.lbGame === game) return;
+        ui.lbGame = game;
+        ui.lbScope = 'all';
+        applyLeaderboardGame();
+        loadLeaderboard();
+      });
+      gamesWrap.appendChild(btn);
+      gameBtns[game] = btn;
+    });
     const lbRefs = {
       title: lb.querySelector('[data-field="title"]'),
       status: lb.querySelector('[data-field="status"]'),
       list: lb.querySelector('[data-field="list"]'),
       note: lb.querySelector('[data-field="note"]'),
       tabs: Array.from(lb.querySelectorAll('.lb-tab')),
+      gameBtns,
     };
     lb._refs = lbRefs;
     ui.lb = lb;
@@ -446,16 +480,28 @@
     });
   }
 
+  function applyLeaderboardGame() {
+    if (!ui.lb) return;
+    const meta = gameMeta(ui.lbGame);
+    const refs = ui.lb._refs;
+    refs.title.textContent = `🏆 ${meta.title}`;
+    ui.lb.setAttribute('aria-label', `${meta.title}排行榜`);
+    Object.keys(refs.gameBtns || {}).forEach((game) => {
+      const btn = refs.gameBtns[game];
+      const on = game === ui.lbGame;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    if (refs.list) refs.list.scrollTop = 0;
+    updateLbTabs();
+  }
+
   function openLeaderboard(game) {
     ensureUi();
     game = GAME_META[game] ? game : 'merge';
     ui.lbGame = game;
     ui.lbScope = 'all';
-    const meta = gameMeta(game);
-    const refs = ui.lb._refs;
-    refs.title.textContent = `🏆 ${meta.title}`;
-    ui.lb.setAttribute('aria-label', `${meta.title}排行榜`);
-    updateLbTabs();
+    applyLeaderboardGame();
     ui.lb.hidden = false;
     loadLeaderboard();
   }
@@ -557,5 +603,6 @@
     MAX_NAME_CHARS,
     MAX_SCORE,
     GAME_META,
+    GAME_ORDER,
   };
 })();

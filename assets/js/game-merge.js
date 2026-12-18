@@ -9,6 +9,7 @@
 
   // 12 阶：前 11 阶每局随机挑表情，阶段名直接用对应表情包名称；第 12 阶固定为「嚼大果」
   const FIXED_TOP_EMOTES = [{ file: 'other_嚼大果.gif', name: '嚼大果' }];
+  const MERGE_SAVE_KEY = 'panda_merge_save_v1';
 
   /**
    * 每局随机挑等级用的表情，并排除“长得太像”的：
@@ -147,6 +148,7 @@
       this.bestEl = document.getElementById('merge-best');
       this.mergesEl = document.getElementById('merge-merges');
       this.highestEl = document.getElementById('merge-highest');
+      this.saveStatusEl = document.getElementById('merge-save-status');
       this.multiplierEl = document.getElementById('merge-multiplier');
       this.bonusOwnEl = document.getElementById('merge-bonus-own');
       this.bonusRateEl = document.getElementById('merge-bonus-rate');
@@ -246,6 +248,9 @@
       this.toastTimer = null;
       this.lbToken = 0;
       this.lbScope = 'all';
+      this.restoring = false;
+      this.saveAccum = 0;
+      this.savedAt = null;
 
       // 物理参数调柔：重力略轻、弹性更低、限制最大速度，避免球被弹飞
       this.gravity = 0.15;
@@ -524,6 +529,10 @@
         if (document.hidden && this.isOpen() && !this.gameOver && !this.isPaused) {
           this.togglePause();
         }
+        if (document.hidden && this.isOpen()) this.saveGame();
+      });
+      window.addEventListener('pagehide', () => {
+        if (this.isOpen()) this.saveGame();
       });
     }
 
@@ -532,6 +541,7 @@
     }
 
     onClose() {
+      this.saveGame();
       this.skillMode = null;
       this.swapFirst = null;
       this.updateSkillBanner();
@@ -541,12 +551,17 @@
     }
 
     init(pick = true) {
+      if (pick) this.clearSavedGame();
       if (pick) {
         this.pickLevelImages();
       } else {
         this.levelsReady = false;
         if (this.loadingEl) this.loadingEl.hidden = true;
       }
+      this.restoring = false;
+      this.saveAccum = 0;
+      this.savedAt = null;
+      this.updateSaveStatus(false);
       this.score = 0;
       this.fruits = [];
       this.gameOver = false;
@@ -581,6 +596,185 @@
 
     restart() {
       this.init(true);
+    }
+
+    // ---------- 自动保存 / 恢复 ----------
+    updateSaveStatus(saved) {
+      if (!this.saveStatusEl) return;
+      if (saved && this.savedAt) {
+        const pad = (n) => String(n).padStart(2, '0');
+        const t = this.savedAt;
+        this.saveStatusEl.textContent = `进度已自动保存 ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`;
+        this.saveStatusEl.classList.add('saved');
+      } else {
+        this.saveStatusEl.textContent = '进度自动保存在本机';
+        this.saveStatusEl.classList.remove('saved');
+      }
+    }
+
+    serializeSavedGame() {
+      if (!this.levelsReady || !this.nextFruit) return null;
+      return {
+        v: 1,
+        ts: Date.now(),
+        levels: this.emoteTypes.map(t => ({ file: t.file || '', name: t.name || '' })),
+        score: this.score,
+        merges: this.merges,
+        maxType: this.maxType,
+        drops: this.drops,
+        energy: this.energy,
+        queued: this.queued,
+        nextFruit: { type: this.nextFruit.type, x: this.nextFruit.x },
+        fruits: this.fruits
+          .filter(f => !f.toRemove)
+          .map(f => ({
+            type: f.type,
+            x: Math.round(f.x * 100) / 100,
+            y: Math.round(f.y * 100) / 100,
+            vx: Math.round((f.vx || 0) * 100) / 100,
+            vy: Math.round((f.vy || 0) * 100) / 100,
+          })),
+      };
+    }
+
+    readSavedGame() {
+      try {
+        const raw = localStorage.getItem(MERGE_SAVE_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data || data.v !== 1) return null;
+        if (!Array.isArray(data.levels) || data.levels.length !== this.emoteTypes.length) return null;
+        if (!data.nextFruit || !Number.isFinite(Number(data.nextFruit.type))) return null;
+        if (!Array.isArray(data.fruits)) return null;
+        return data;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    clearSavedGame() {
+      try { localStorage.removeItem(MERGE_SAVE_KEY); } catch (e) {}
+    }
+
+    saveGame() {
+      if (!this.levelsReady || this.gameOver || this.restoring) return;
+      if (this.score <= 0 && this.fruits.length === 0 && this.drops === 0) return;
+      const data = this.serializeSavedGame();
+      if (!data) return;
+      try {
+        localStorage.setItem(MERGE_SAVE_KEY, JSON.stringify(data));
+        this.savedAt = new Date();
+        this.updateSaveStatus(true);
+      } catch (e) {}
+    }
+
+    loadSavedImages(levels) {
+      return Promise.all(levels.map((item) => new Promise((resolve) => {
+        const file = item && item.file;
+        if (!file) { resolve(null); return; }
+        const img = new Image();
+        let done = false;
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          resolve(ok ? img : null);
+        };
+        img.onload = () => finish(true);
+        img.onerror = () => finish(false);
+        setTimeout(() => finish(img.complete && img.naturalWidth > 0), 6000);
+        img.src = `${base}/assets/images/emotes/${file}`;
+      })));
+    }
+
+    open() {
+      const saved = this.readSavedGame();
+      if (saved) this.resumeFromSave(saved);
+      else this.init(true);
+    }
+
+    resumeFromSave(data) {
+      const token = ++this.pickToken;
+      this.restoring = true;
+      this.levelsReady = false;
+      this.updateEnergy();
+      if (this.loadingEl) this.loadingEl.hidden = false;
+      this.loadSavedImages(data.levels).then((images) => {
+        if (token !== this.pickToken) return;
+        images.forEach((img, i) => {
+          const item = data.levels[i] || {};
+          const t = this.emoteTypes[i];
+          t.file = item.file || '';
+          t.name = item.name || (item.file ? item.file.replace(/\.[^.]+$/, '') : `Lv.${i + 1}`);
+          t.img = img;
+        });
+        const maxType = clamp(parseInt(data.maxType, 10) || 0, 0, this.emoteTypes.length - 1);
+        this.score = Math.max(0, parseInt(data.score, 10) || 0);
+        this.merges = Math.max(0, parseInt(data.merges, 10) || 0);
+        this.maxType = maxType;
+        this.drops = Math.max(0, parseInt(data.drops, 10) || 0);
+        this.energy = clamp(parseInt(data.energy, 10) || 0, 0, this.MAX_ENERGY);
+        const queued = parseInt(data.queued, 10);
+        this.queued = (queued >= 0 && queued < this.emoteTypes.length) ? queued : 0;
+        const nfType = clamp(Math.trunc(Number(data.nextFruit.type)) || 0, 0, this.emoteTypes.length - 1);
+        const nt = this.emoteTypes[nfType];
+        const savedX = Number(data.nextFruit.x);
+        const nextX = Number.isFinite(savedX) ? clamp(savedX, nt.radius, this.containerWidth - nt.radius) : this.containerWidth / 2;
+        this.nextFruitX = nextX;
+        this.nextFruit = { type: nfType, x: nextX, y: 54, vx: 0, vy: 0, radius: nt.radius, color: nt.color, pop: 0 };
+        const now = performance.now();
+        this.fruits = data.fruits.map((f) => {
+          if (!f || !Number.isFinite(Number(f.type))) return null;
+          const ti = Math.trunc(Number(f.type));
+          if (ti < 0 || ti >= this.emoteTypes.length) return null;
+          const tt = this.emoteTypes[ti];
+          let x = Number(f.x);
+          let y = Number(f.y);
+          if (!Number.isFinite(x)) x = this.containerWidth / 2;
+          if (!Number.isFinite(y)) y = this.containerHeight / 2;
+          x = clamp(x, tt.radius, this.containerWidth - tt.radius);
+          y = clamp(y, tt.radius, this.containerHeight - tt.radius);
+          return {
+            type: ti,
+            x,
+            y,
+            vx: clamp(Number(f.vx) || 0, -this.maxSpeedX, this.maxSpeedX),
+            vy: clamp(Number(f.vy) || 0, -this.maxSpeedY, this.maxSpeedY),
+            radius: tt.radius,
+            color: tt.color,
+            pop: 0,
+            bornAt: now - 2000,
+          };
+        }).filter(Boolean);
+        this.gameOver = false;
+        this.resultShown = false;
+        this.newRecord = false;
+        this.mergeEffects = [];
+        this.isPaused = false;
+        this.restoring = false;
+        this.skillMode = null;
+        this.swapFirst = null;
+        this.pointer = null;
+        this.lastDropTime = 0;
+        this.danger = 0;
+        this.shake = 0;
+        this.acc = 0;
+        this.saveAccum = 0;
+        this.levelsReady = true;
+        if (this.loadingEl) this.loadingEl.hidden = true;
+        if (this.resultModal) this.resultModal.hidden = true;
+        if (this.chooseModal) this.chooseModal.hidden = true;
+        if (this.lbModal) this.lbModal.hidden = true;
+        if (this.feedbackEl) { this.feedbackEl.hidden = true; this.feedbackEl.textContent = ''; }
+        this.updateSkillBanner();
+        this.updateEnergy();
+        this.updateNextHud();
+        this.updateHud();
+        this.renderAtlas();
+        this.savedAt = new Date();
+        this.updateSaveStatus(true);
+        this.showToast(this.score > 0 ? `已恢复上次进度（${this.score} 分）` : '已恢复上次进度');
+        gameLogger.info('已恢复自动保存的进度');
+      });
     }
 
     getBoardTopType() {
@@ -772,6 +966,7 @@
       this.playSound('drop');
       this.updateEnergy();
       this.updateHud();
+      this.saveGame();
     }
 
     togglePause() {
@@ -820,6 +1015,7 @@
         this.playSound('skill');
         this.showToast('摇一摇！豆沙们换位置啦');
         this.updateEnergy();
+        this.saveGame();
       }
     }
 
@@ -864,6 +1060,7 @@
           this.playSound('skill');
           this.showToast(`下一个就决定是「${t.name}」了！`);
           this.updateEnergy();
+          this.saveGame();
         });
         this.chooseGrid.appendChild(btn);
       }
@@ -907,6 +1104,7 @@
         this.updateSkillBanner();
         this.updateEnergy();
         this.updateHud();
+        this.saveGame();
         return;
       }
 
@@ -935,6 +1133,8 @@
         this.showToast('换位成功！');
         this.updateSkillBanner();
         this.updateEnergy();
+        this.updateHud();
+        this.saveGame();
       }
     }
 
@@ -966,6 +1166,12 @@
     finishGame() {
       if (this.resultShown) return;
       this.resultShown = true;
+      this.clearSavedGame();
+      this.savedAt = null;
+      if (this.saveStatusEl) {
+        this.saveStatusEl.textContent = '本局已结束，自动保存已清除';
+        this.saveStatusEl.classList.remove('saved');
+      }
       if (this.score > this.highScore) {
         this.highScore = this.score;
         this.newRecord = true;
@@ -1087,6 +1293,11 @@
     }
 
     openLeaderboard() {
+      const LB = window.LidoushaLeaderboard;
+      if (LB && typeof LB.openLeaderboard === 'function') {
+        LB.openLeaderboard('merge');
+        return;
+      }
       if (!this.lbModal) return;
       this.lbScope = 'all';
       this.updateLbTabs();
@@ -1403,6 +1614,7 @@
                   this.showToast(`合成了「${target.name || '豆沙'}」！`);
                 }
                 this.updateHud();
+                this.saveGame();
               } else {
                 // 两只终极形态相遇：双沙合璧，直接消失并加分
                 const target = this.emoteTypes[fruitA.type];
@@ -1418,6 +1630,7 @@
                 this.playSound('victory');
                 this.showToast(`双沙合璧！额外 +${gained}`);
                 this.updateHud();
+                this.saveGame();
               }
             }
           }
@@ -1713,7 +1926,15 @@
       const dt = Math.max(0, Math.min(100, timestamp - this.lastFrameTime));
       this.lastFrameTime = timestamp;
       if (!this.isOpen()) { this.acc = 0; return; }
-      const blocked = (this.chooseModal && !this.chooseModal.hidden) || (this.lbModal && !this.lbModal.hidden);
+      if (this.levelsReady && !this.gameOver) {
+        this.saveAccum = (this.saveAccum || 0) + dt;
+        if (this.saveAccum >= 1500) {
+          this.saveAccum = 0;
+          this.saveGame();
+        }
+      }
+      const sharedOverlay = window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.hasOverlay === 'function' && window.LidoushaLeaderboard.hasOverlay();
+      const blocked = (this.chooseModal && !this.chooseModal.hidden) || (this.lbModal && !this.lbModal.hidden) || sharedOverlay;
       if (!this.isPaused && !this.gameOver && !blocked) {
         this.acc += dt;
         let steps = 0;
@@ -1735,7 +1956,7 @@
     window.__mergeGame = game;
     window.__gameHooks = window.__gameHooks || {};
     window.__gameHooks.merge = (action) => {
-      if (action === 'open') game.init(true);
+      if (action === 'open') game.open();
       else if (action === 'close') game.onClose();
     };
   });

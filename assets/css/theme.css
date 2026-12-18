@@ -591,23 +591,29 @@ html { scroll-behavior: smooth; }
     flex: 0 1 auto;
     align-self: center;
     margin: auto;
-    width: min(480px, 100%);
+    width: min(720px, 100%);
     max-width: 100%;
     height: auto;
-    padding: 16px 16px 14px;
-    gap: 10px;
-    border-radius: 24px;
+    padding: 20px 20px 18px;
+    gap: 12px;
+    border-radius: 26px;
     background: rgba(13, 24, 56, 0.58);
     border: 1px solid rgba(130, 160, 255, 0.2);
     box-shadow: 0 24px 56px rgba(2, 6, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(12px);
     color: #eaf0ff;
 }
+.game-instance:not(#game-merge) .game-hud { gap: 8px; }
 .game-instance:not(#game-merge) .hud-chip {
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.1);
     color: #b9c8ea;
+    padding: 6px 14px;
+    font-size: 0.94em;
 }
+.game-instance:not(#game-merge) .hud-num { color: #fff; font-size: 1.36em; }
+.game-instance:not(#game-merge) .game-btn { padding: 11px 26px; font-size: 1em; }
+.game-instance:not(#game-merge) .game-tip { font-size: 0.9em; }
 .game-instance:not(#game-merge) .hud-num { color: #fff; }
 .game-instance:not(#game-merge) .hud-chip.best {
     background: rgba(255, 111, 156, 0.16);
@@ -618,7 +624,7 @@ html { scroll-behavior: smooth; }
 .game-tip { color: #aebfe6; font-size: 0.82em; }
 .game-tip a { color: #9cc4ff; }
 
-#game-slot { width: min(452px, 100%); }
+#game-slot { width: min(720px, 100%); }
 .slot-info { border-top-color: rgba(255, 255, 255, 0.14); color: #aebfe6; }
 .slot-paytable td:last-child { color: #fff; }
 .slot-paytable tr.hit td { color: #ff9cc2; }
@@ -626,22 +632,72 @@ html { scroll-behavior: smooth; }
 .slot-mode { color: #b9c8ea; }
 .slot-mode:hover { color: #fff; }
 .slot-mode.active { background: rgba(255, 255, 255, 0.95); color: var(--primary-dark); }
-.slot-reel { box-shadow: inset 0 -6px 10px rgba(19, 32, 74, 0.16), 0 4px 12px rgba(2, 6, 20, 0.25); }
+.slot-cabinet { padding: 18px; border-radius: 18px; }
+.slot-reels { gap: 10px; }
+.slot-reel { max-width: 150px; border-radius: 13px; box-shadow: inset 0 -6px 10px rgba(19, 32, 74, 0.16), 0 4px 12px rgba(2, 6, 20, 0.25); }
+.slot-result { margin-top: 14px; font-size: 1.08em; }
+.slot-actions { gap: 12px; }
+.slot-actions .primary { min-width: 170px; }
 .jump-skins { background: rgba(255, 255, 255, 0.08); }
 .jump-skins button { color: #b9c8ea; }
 .jump-skins button:hover { color: #fff; }
 
 .game-screen {
-    width: min(460px, calc(100vw - 56px), calc((100dvh - 196px) * var(--ratio)));
+    width: min(560px, calc(100vw - 72px), calc((100dvh - 200px) * var(--ratio)));
     border-radius: 18px;
     box-shadow: 0 14px 34px rgba(2, 6, 20, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
-#game-jump { width: min(452px, 100%); }
+#game-jump { width: min(720px, 100%); }
 #game-jump .game-screen { width: min(100%, calc((100dvh - 252px) * var(--ratio))); }
+#game-idle { width: min(720px, 100%); }
 #game-breakout .hud-chip.best,
 #game-number .hud-chip.best,
 #game-jump .hud-chip.best,
 #game-flappy .hud-chip.best { margin-left: auto; }
+
+/* 桌面端：画布类小游戏改成左画布 + 右信息，画布利用更多屏幕高度 */
+@media (min-width: 901px) {
+    #game-breakout, #game-flappy, #game-bamboo, #game-number {
+        display: grid;
+        grid-template-columns: auto minmax(180px, 230px);
+        grid-template-rows: auto auto 1fr;
+        grid-template-areas:
+            "screen hud"
+            "screen tip"
+            "screen tip";
+        align-items: start;
+        justify-content: center;
+        column-gap: 20px;
+        row-gap: 12px;
+    }
+    #game-breakout .game-screen, #game-flappy .game-screen,
+    #game-bamboo .game-screen, #game-number .game-screen {
+        grid-area: screen;
+        width: min(560px, calc((100dvh - 132px) * var(--ratio)));
+    }
+    #game-breakout .game-hud, #game-flappy .game-hud,
+    #game-bamboo .game-hud, #game-number .game-hud { grid-area: hud; align-content: flex-start; }
+    #game-breakout .game-tip, #game-flappy .game-tip,
+    #game-bamboo .game-tip, #game-number .game-tip { grid-area: tip; align-self: start; text-align: left; }
+    #game-jump {
+        display: grid;
+        grid-template-columns: auto minmax(190px, 240px);
+        grid-template-rows: auto auto 1fr;
+        grid-template-areas:
+            "screen hud"
+            "screen skins"
+            "screen tip";
+        align-items: start;
+        justify-content: center;
+        column-gap: 20px;
+        row-gap: 12px;
+    }
+    #game-jump .game-screen { grid-area: screen; width: min(560px, calc((100dvh - 132px) * var(--ratio))); }
+    #game-jump .game-hud { grid-area: hud; align-content: flex-start; }
+    #game-jump .jump-skins { grid-area: skins; align-self: start; }
+    #game-jump .game-tip { grid-area: tip; align-self: start; text-align: left; }
+    .slot-info { grid-template-columns: 1fr 1fr; align-items: start; column-gap: 28px; }
+}
 
 /* ==========================================================
    合成天下 · 三栏舞台
@@ -757,6 +813,19 @@ html { scroll-behavior: smooth; }
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+.merge-save-line {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(122, 100, 70, 0.28);
+    font-size: 0.68em;
+    line-height: 1.35;
+    color: #8b7d68;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.merge-save-line.saved { color: #2f8f65; font-weight: 600; }
 
 .merge-card-head {
     display: flex;
@@ -1388,6 +1457,88 @@ html { scroll-behavior: smooth; }
 .merge-modal-actions .game-btn.primary:hover { background: #3d7bf2; }
 
 .lb-card { width: min(460px, 100%); }
+.lb-card-hub {
+    width: min(680px, 100%);
+    padding: 20px 20px 18px;
+    text-align: left;
+}
+.lb-card-hub > .lb-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 3;
+}
+.lb-hub {
+    display: flex;
+    align-items: stretch;
+    gap: 16px;
+    min-height: 0;
+}
+.lb-games {
+    flex: none;
+    width: 136px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-right: 14px;
+    border-right: 1px dashed #dbe4fa;
+}
+.lb-games-title {
+    padding: 2px 4px 4px;
+    font-size: 0.72em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #8b97b6;
+}
+.lb-games-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.lb-game-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 1.5px solid transparent;
+    border-radius: 12px;
+    background: #f3f7ff;
+    color: #31406a;
+    font: inherit;
+    font-size: 0.86em;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+.lb-game-btn:hover {
+    background: #fff;
+    border-color: #cfe0ff;
+    transform: translateX(2px);
+}
+.lb-game-btn.active {
+    background: linear-gradient(135deg, #ffe8f1, #e8f0ff);
+    border-color: #ffb3cd;
+    color: #1f2e5a;
+    box-shadow: 0 4px 12px rgba(255, 111, 156, 0.16);
+}
+.lb-game-btn:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 2px; }
+.lb-game-icon { font-size: 1.2em; line-height: 1; }
+.lb-game-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.lb-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.lb-main .lb-header { padding-right: 38px; }
+.lb-main .lb-list { max-height: min(48dvh, 400px); }
 .lb-header {
     display: flex;
     align-items: center;
@@ -1614,7 +1765,9 @@ html { scroll-behavior: smooth; }
     .game-head-btn { width: 34px; padding: 0; height: 34px; justify-content: center; }
     .game-back-btn { width: auto; padding: 0 9px 0 6px; gap: 2px; }
     .game-modal-close { width: 34px; height: 34px; }
-    .game-instance:not(#game-merge) { padding: 12px 12px 10px; border-radius: 20px; }
+    .game-instance:not(#game-merge) { padding: 10px 8px 8px; border-radius: 20px; }
+    .game-instance:not(#game-merge) .hud-chip { padding: 5px 11px; font-size: 0.88em; }
+    .game-instance:not(#game-merge) .hud-num { font-size: 1.28em; }
     .game-screen { width: min(100%, calc((100dvh - 196px) * var(--ratio))); }
     #game-jump .game-screen { width: min(100%, calc((100dvh - 242px) * var(--ratio))); }
 }
@@ -1628,13 +1781,46 @@ html { scroll-behavior: smooth; }
     .merge-next-pedestal { width: 62px; height: 62px; }
     .merge-next-pedestal img { width: 46px; height: 46px; }
     .merge-stage-frame { width: min(100%, calc((100dvh - 132px) * (2 / 3))); }
-    .game-modal-body { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+    .game-modal-body { padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); }
+    .game-instance:not(#game-merge) { padding: 8px 8px 7px; }
+    .game-instance:not(#game-merge) .game-tip { font-size: 0.84em; padding: 0 6px; }
+    .slot-info { column-gap: normal; }
+    .slot-cabinet { padding: 12px; }
+    .slot-reel { max-width: none; }
     .hero-title { font-size: clamp(2.1rem, 11vw, 2.9rem); }
     .tab-btn { padding: 8px 16px; font-size: 0.86em; gap: 5px; }
     .games-grid { gap: 12px; }
     .merge-result-stats { gap: 6px; }
     .merge-submit-row { flex-direction: column; }
     .merge-submit-btn { width: 100%; }
+    .merge-modal { padding: 12px; }
+    .lb-card-hub { padding: 16px 12px 12px; }
+    .lb-hub { flex-direction: column; gap: 10px; }
+    .lb-games {
+        width: 100%;
+        padding: 0 0 8px;
+        border-right: none;
+        border-bottom: 1px dashed #dbe4fa;
+    }
+    .lb-games-title { display: none; }
+    .lb-games-list {
+        flex-direction: row;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+    }
+    .lb-games-list::-webkit-scrollbar { display: none; }
+    .lb-game-btn {
+        flex: 0 0 auto;
+        width: auto;
+        padding: 7px 11px;
+        font-size: 0.82em;
+        white-space: nowrap;
+    }
+    .lb-game-btn:hover { transform: none; }
+    .lb-main .lb-header { padding-right: 36px; }
+    .lb-main .lb-list { max-height: min(42dvh, 320px); }
 }
 
 @media (max-width: 420px) {
