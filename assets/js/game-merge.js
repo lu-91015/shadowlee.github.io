@@ -555,7 +555,7 @@
       this.skillCosts = { choose: 1, remove: 4, shake: 3, swap: 2 };
 
       this.lastDropTime = 0;
-      this.DROP_COOLDOWN = 450;   // 两次掉落之间的最短间隔（毫秒）
+      this.DROP_COOLDOWN = 225;   // 两次掉落之间的最短间隔（旧版 450ms，现为 2 倍频率）
       this.OVER_FRAMES = 300;     // 球在危险线上方停留约 5 秒才判负
       this.gameOver = false;
       this.resultShown = false;
@@ -571,11 +571,11 @@
       this.saveAccum = 0;
       this.savedAt = null;
 
-      // 物理参数调柔：重力略轻、弹性更低、限制最大速度，避免球被弹飞
-      this.gravity = 0.15;
+      // 测试：下降速度与掉落频率约为旧版 2 倍（重力 0.15→0.30、初速 1→2、最大下落速度 13→26）
+      this.gravity = 0.3;
       this.friction = 0.22;
       this.maxSpeedX = 7;
-      this.maxSpeedY = 13;
+      this.maxSpeedY = 26;
       this.dropZoneHeight = 100;
 
       this.bgCanvas = this.makeBackgroundCanvas();
@@ -2767,7 +2767,7 @@
         x: held.x,
         y: held.y,
         vx: 0,
-        vy: 1,
+        vy: 2,
         radius: held.radius,
         color: held.color,
         pop: 0,
