@@ -28,7 +28,8 @@
     };
     const best = (n) => (n > 0 ? `最高分<b>${n}</b>` : '');
     set('breakout', best(readNum('breakout-best')));
-    set('merge', best(Math.max(readNum('panda_merge_high_score'), readNum('panda_merge_rogue_high_score'))));
+    set('merge', best(readNum('panda_merge_high_score')));
+    set('merge_rogue', best(readNum('panda_merge_rogue_high_score')));
     set('flappy', best(readNum('flappy_best')));
     set('jump', best(readNum('jump_best')));
     set('bamboo', best(readNum('bamboo_best')));
@@ -96,7 +97,12 @@
 
   // 卡片是 <button>，回车 / 空格会原生触发 click
   cards.forEach(card => {
-    card.addEventListener('click', () => openModal(card.getAttribute('data-game')));
+    card.addEventListener('click', () => {
+      const game = card.getAttribute('data-game');
+      const mergeMode = card.getAttribute('data-merge-mode');
+      window.__mergeDesiredMode = game === 'merge' && (mergeMode === 'classic' || mergeMode === 'rogue') ? mergeMode : null;
+      openModal(game);
+    });
   });
 
   modal.querySelectorAll('[data-close-modal]').forEach(el => {

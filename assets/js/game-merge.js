@@ -1669,6 +1669,20 @@
     }
 
     open() {
+      const desired = window.__mergeDesiredMode;
+      window.__mergeDesiredMode = null;
+      if ((desired === 'classic' || desired === 'rogue') && desired !== this.mode) {
+        if (!this.gameOver) this.saveGame();
+        this.mode = desired;
+        try { localStorage.setItem(MERGE_MODE_KEY, desired); } catch (e) {}
+        this.highScore = this.readBestScore(desired);
+        this.applyModeUi();
+        const saved = this.readSavedGame();
+        if (saved && (saved.mode || 'classic') === desired) this.resumeFromSave(saved);
+        else this.init(true);
+        this.showToast(desired === 'rogue' ? '已进入肉鸽模式' : '已进入经典模式');
+        return;
+      }
       const saved = this.readSavedGame();
       if (saved) this.resumeFromSave(saved);
       else this.init(true);

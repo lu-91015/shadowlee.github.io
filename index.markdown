@@ -151,16 +151,27 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
       <p>八个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
     </div>
     <div class="games-grid">
-      <button type="button" class="game-card game-card-featured" data-game="merge" aria-label="打开合成天下">
+      <button type="button" class="game-card" data-game="merge" data-merge-mode="classic" aria-label="打开合成天下经典版">
         <span class="game-card-icon" aria-hidden="true">🐼</span>
         <span class="game-card-text">
           <span class="game-card-top">
-            <span class="game-card-name">合成天下</span>
-            <span class="game-card-tag">推荐</span>
+            <span class="game-card-name">合成天下 · 经典版</span>
+            <span class="game-card-tag">经典</span>
           </span>
-          <span class="game-card-desc">把相同的豆沙表情碰在一起合成更大的，攒能量还能用技能，支持全屏与排行榜</span>
+          <span class="game-card-desc">把相同的豆沙表情碰在一起合成更大的，按最高阶翻倍得分，支持全屏与排行榜</span>
         </span>
         <span class="game-card-best" data-best-for="merge"></span>
+      </button>
+      <button type="button" class="game-card" data-game="merge" data-merge-mode="rogue" aria-label="打开合成天下肉鸽版">
+        <span class="game-card-icon" aria-hidden="true">🎲</span>
+        <span class="game-card-text">
+          <span class="game-card-top">
+            <span class="game-card-name">合成天下 · 肉鸽版</span>
+            <span class="game-card-tag">肉鸽</span>
+          </span>
+          <span class="game-card-desc">球载主动技能、三选一卡牌与无上限叠加，独立肉鸽榜单，冲击 22,966,160 上限</span>
+        </span>
+        <span class="game-card-best" data-best-for="merge_rogue"></span>
       </button>
       <button type="button" class="game-card" data-game="idle" aria-label="打开李豆沙的直播间">
         <span class="game-card-icon" aria-hidden="true">📺</span>
@@ -645,11 +656,11 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 </script>
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
-<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=21" defer></script>
+<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=22" defer></script>
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=7" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=42" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=43" defer></script>
 <script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=16" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>
