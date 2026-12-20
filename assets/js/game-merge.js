@@ -1998,7 +1998,8 @@
       if (this.rogueStatsEl) {
         const interval = this.rogueCardInterval();
         const left = Math.max(0, interval - this.cardProgress);
-        this.rogueStatsEl.textContent = `卡牌进度 ${Math.min(this.cardProgress, interval)}/${interval}（还差 ${left} 次合成） · 技能槽 ${this.rogueSkillSlots()} · 基础分 ${this.rogueBase.toLocaleString('zh-CN')}/${ROGUE_BASE_SCORE_CAP.toLocaleString('zh-CN')}`;
+        const capNote = this.rogueBase >= ROGUE_BASE_SCORE_CAP && this.score < ROGUE_MAX_SCORE ? ' · 基础分已满，叠倍率卡冲刺上限' : '';
+        this.rogueStatsEl.textContent = `卡牌进度 ${Math.min(this.cardProgress, interval)}/${interval}（还差 ${left} 次合成） · 技能槽 ${this.rogueSkillSlots()} · 基础分 ${this.rogueBase.toLocaleString('zh-CN')}/${ROGUE_BASE_SCORE_CAP.toLocaleString('zh-CN')}${capNote}`;
       }
       this.renderRogueActives();
       this.renderRogueBonuses();
@@ -3404,7 +3405,9 @@
       if (!this.resultModal) return;
       const tier = this.emoteTypes[this.maxType];
       const titleEl = document.getElementById('merge-result-title');
-      if (titleEl) titleEl.textContent = this.isRogue() ? '豆沙报告 · 肉鸽结算' : '豆沙报告 · 本局结算';
+      if (titleEl) titleEl.textContent = this.isRogue()
+        ? (this.score >= ROGUE_MAX_SCORE ? '豆沙报告 · 肉鸽通关' : '豆沙报告 · 肉鸽结算')
+        : '豆沙报告 · 本局结算';
       if (this.resultScoreEl) this.resultScoreEl.textContent = String(this.score);
       if (this.resultMergesEl) this.resultMergesEl.textContent = String(this.merges);
       if (this.resultBestEl) this.resultBestEl.textContent = String(this.highScore);
@@ -4342,6 +4345,12 @@
       if (this.levelsReady && !this.gameOver && !this.isPaused && !sharedOverlay
         && !(this.chooseModal && !this.chooseModal.hidden) && !(this.lbModal && !this.lbModal.hidden)) {
         this.runTimeMs = Math.max(0, Number(this.runTimeMs) || 0) + dt;
+      }
+      // 肉鸽模式达到 22,966,160 分上限后自动结算，避免无限刷分
+      if (this.isRogue() && !this.gameOver && !this.resultShown && this.levelsReady && this.score >= ROGUE_MAX_SCORE) {
+        this.gameOver = true;
+        this.finishGame();
+        return;
       }
       const blocked = (this.chooseModal && !this.chooseModal.hidden) || (this.lbModal && !this.lbModal.hidden) || (this.cardModal && !this.cardModal.hidden) || sharedOverlay;
       if (!this.isPaused && !this.gameOver && !blocked) {
