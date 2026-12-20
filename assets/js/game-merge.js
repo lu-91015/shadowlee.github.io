@@ -17,12 +17,11 @@
 
   // ============================================================
   // 任务 5：合成天下 · Roguelike 模式数据与规则
-  // 分数上限 = 基础分上限 × 卡牌倍率上限 = 5,741,540 × 4.0 = 22,966,160
-  // 卡牌倍率按加法叠加（+300% 封顶），不再享受经典模式“合成加成”。
+  // 最终分数上限 = 22,966,160；基础分可持续增长，卡牌倍率无上限叠加，最终按分数上限截断。
+  // 不再享受经典模式“合成加成”。
   // ============================================================
   // 卡牌数值不设上限：倍率、即时得分、技能得分、技能槽、护盾、间隔、技能概率均可无限叠加
   const ROGUE_MAX_SCORE = 22966160;
-  const ROGUE_BASE_SCORE_CAP = 5741540;
   const ROGUE_CARD_MULT_CAP_BP = 30000;       // 卡牌倍率加成上限 +300%
   const ROGUE_CARD_INTERVAL_BASE = 25;        // 每 25 次合成触发三选一
   const ROGUE_CARD_INTERVAL_MIN = 10;         // 最多减少到每 10 次合成
@@ -1084,7 +1083,8 @@
     }
 
     recalcRogueScore() {
-      const base = clamp(Number(this.rogueBase) || 0, 0, ROGUE_BASE_SCORE_CAP);
+      // 基础分不再单独封顶，只保留最终分数 22,966,160 的硬上限
+      const base = clamp(Number(this.rogueBase) || 0, 0, ROGUE_MAX_SCORE);
       const multBp = 10000 + this.rogueCardBonusBp();
       const next = Math.floor(base * multBp / 10000);
       this.score = Math.max(0, Math.min(ROGUE_MAX_SCORE, next));
@@ -1096,7 +1096,7 @@
 
     addRogueBase(delta) {
       const before = this.score;
-      this.rogueBase = clamp((Number(this.rogueBase) || 0) + Number(delta || 0), 0, ROGUE_BASE_SCORE_CAP);
+      this.rogueBase = clamp((Number(this.rogueBase) || 0) + Number(delta || 0), 0, ROGUE_MAX_SCORE);
       this.recalcRogueScore();
       return this.score - before;
     }
@@ -1682,7 +1682,7 @@
         this.cardChoices = [];
         let pendingChoices = [];
         if (rogue) {
-          this.rogueBase = clamp(Number(savedRogue.base) || 0, 0, ROGUE_BASE_SCORE_CAP);
+          this.rogueBase = clamp(Number(savedRogue.base) || 0, 0, ROGUE_MAX_SCORE);
           this.rogueDeck = Array.isArray(savedRogue.deck) ? savedRogue.deck.filter(id => ROGUE_CARD_BY_ID[id]) : [];
           this.rogueShields = Math.max(0, Math.trunc(Number(savedRogue.shields) || 0));
           this.rogueFreeSkillRolls = Math.max(0, Math.trunc(Number(savedRogue.freeSkillRolls) || 0));
@@ -1842,7 +1842,7 @@
           this.bonusOwnEl.textContent = text;
           this.bonusOwnEl.title = text;
         }
-        if (this.bonusRateEl) this.bonusRateEl.textContent = `基础分 ${this.rogueBase.toLocaleString('zh-CN')} / ${ROGUE_BASE_SCORE_CAP.toLocaleString('zh-CN')}`;
+        if (this.bonusRateEl) this.bonusRateEl.textContent = `基础分 ${this.rogueBase.toLocaleString('zh-CN')}`;
         return;
       }
       this.setNum(this.scoreEl, this.score);
@@ -1998,8 +1998,7 @@
       if (this.rogueStatsEl) {
         const interval = this.rogueCardInterval();
         const left = Math.max(0, interval - this.cardProgress);
-        const capNote = this.rogueBase >= ROGUE_BASE_SCORE_CAP && this.score < ROGUE_MAX_SCORE ? ' · 基础分已满，叠倍率卡冲刺上限' : '';
-        this.rogueStatsEl.textContent = `卡牌进度 ${Math.min(this.cardProgress, interval)}/${interval}（还差 ${left} 次合成） · 技能槽 ${this.rogueSkillSlots()} · 基础分 ${this.rogueBase.toLocaleString('zh-CN')}/${ROGUE_BASE_SCORE_CAP.toLocaleString('zh-CN')}${capNote}`;
+        this.rogueStatsEl.textContent = `卡牌进度 ${Math.min(this.cardProgress, interval)}/${interval}（还差 ${left} 次合成） · 技能槽 ${this.rogueSkillSlots()} · 基础分 ${this.rogueBase.toLocaleString('zh-CN')}`;
       }
       this.renderRogueActives();
       this.renderRogueBonuses();
