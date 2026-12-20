@@ -10,22 +10,229 @@
   // 12 阶：前 11 阶每局随机挑表情，阶段名直接用对应表情包名称；第 12 阶固定为「嚼大果」
   const FIXED_TOP_EMOTES = [{ file: 'other_嚼大果.gif', name: '嚼大果' }];
   const MERGE_SAVE_KEY = 'panda_merge_save_v1';
+  const MERGE_ROGUE_SAVE_KEY = 'panda_merge_rogue_save_v1';
+  const MERGE_MODE_KEY = 'panda_merge_mode_v1';
+  const MERGE_HIGH_KEY = 'panda_merge_high_score';
+  const MERGE_ROGUE_HIGH_KEY = 'panda_merge_rogue_high_score';
+
+  // ============================================================
+  // 任务 5：合成天下 · Roguelike 模式数据与规则
+  // 分数上限 = 基础分上限 × 卡牌倍率上限 = 5,741,540 × 4.0 = 22,966,160
+  // 卡牌倍率按加法叠加（+300% 封顶），不再享受经典模式“合成加成”。
+  // ============================================================
+  const ROGUE_MAX_SCORE = 22966160;
+  const ROGUE_BASE_SCORE_CAP = 5741540;
+  const ROGUE_CARD_MULT_CAP_BP = 30000;       // 卡牌倍率加成上限 +300%
+  const ROGUE_CARD_INTERVAL_BASE = 25;        // 每 25 次合成触发三选一
+  const ROGUE_CARD_INTERVAL_MIN = 10;         // 最多减少到每 10 次合成
+  const ROGUE_SKILL_SLOTS_BASE = 4;
+  const ROGUE_SKILL_SLOTS_MAX = 6;
+  const ROGUE_LEGENDARY_MAX = 2;              // 每局最多出现 2 张传说卡
+  const ROGUE_SHIELD_MAX = 3;
+  const ROGUE_CONTRACT_MS = 10000;
+  const ROGUE_CONTRACT_NEED = 3;
+  const ROGUE_CONTRACT_PENALTY = 200;
+  const ROGUE_LEAP_CD_MS = 10000;
+  const ROGUE_AEGIS_CD_MS = 25000;
+  const ROGUE_ACTIVE_CHARGE_BASE = 5;         // 每个主动技能基础可用次数上限
+  const ROGUE_ACTIVE_LEARN_CHARGES = 2;       // 新学会主动技能时获得的次数
+  const ROGUE_ACTIVE_MERGE_CHARGES = 1;       // 携带主动技能的球每次参与合成补充的次数
+  const ROGUE_SHRINK_MIN_FACTOR = 0.4;        // 豆沙体型最小保留 40%
+  const ROGUE_INSTANT_UPGRADE_RATE = 1.5;     // 立即得分卡重复选择：每次升级 ×1.5
+  const ROGUE_INSTANT_SCORE_CAP_BP = 15000;   // 即时得分卡加成上限 +150%
+  const ROGUE_SKILL_SCORE_CAP_BP = 30000;     // 主动技能直接得分加成上限 +300%（仅传说卡）
+  const ROGUE_SKILL_CHANCE_MAX = 0.60;        // 卡牌提升后的技能觉醒概率上限 60%
+  const ROGUE_FRUIT_MIN_SCALE = 0.35;         // 单球/当前阶级缩小后的最低体型比例
+
+  const ROGUE_CARD_RARITY_PROB = { normal: 0.60, rare: 0.25, epic: 0.12, legend: 0.03 };
+  const ROGUE_RARITY_META = {
+    normal: { label: '普通', color: '#4f86f7', soft: '#e8f0ff' },
+    rare: { label: '稀有', color: '#7c5cff', soft: '#efeaff' },
+    epic: { label: '史诗', color: '#d63fa0', soft: '#ffe9f6' },
+    legend: { label: '传说', color: '#e08a00', soft: '#fff4d6' },
+  };
+
+  // 卡牌表：20 普通 / 16 稀有 / 16 史诗 / 7 传说（每张均可在局内叠加）
+  // 防溢出护盾只出现在史诗及以上；传说包含「单阶级缩小」和「全体缩小」两类。
+  // 间隔缩减仅稀有 -1 / 史诗 -2；主动次数上限仅稀有 +1 / 史诗 +2（随机一个已学主动技能，且需更高阶级解锁）。
+  // 技能觉醒概率由卡牌加算提升；仅传说卡可提升所有主动技能的得分；即时得分/技能得分各有专属加成卡。 
+  const ROGUE_CARDS = [
+    // ---- 普通 20 ----
+    { id: 'n_snack_1', rarity: 'normal', name: '豆沙小灶', desc: '每次合成额外 +4 基础分', effect: { flatEvery: 4 } },
+    { id: 'n_snack_2', rarity: 'normal', name: '竹笋加餐', desc: '每次合成额外 +6 基础分', effect: { flatEvery: 6 } },
+    { id: 'n_low_1', rarity: 'normal', name: '顺手一捏', desc: '合成 1~3 阶时额外 +3 基础分', effect: { flatTier: { min: 1, max: 3, value: 3 } } },
+    { id: 'n_low_2', rarity: 'normal', name: '轻拿轻放', desc: '合成 1~4 阶时额外 +5 基础分', effect: { flatTier: { min: 1, max: 4, value: 5 } } },
+    { id: 'n_mid_1', rarity: 'normal', name: '熊掌轻拍', desc: '合成 4~6 阶时额外 +8 基础分', effect: { flatTier: { min: 4, max: 6, value: 8 } } },
+    { id: 'n_mid_2', rarity: 'normal', name: '稳稳叠高', desc: '合成 5~7 阶时额外 +10 基础分', effect: { flatTier: { min: 5, max: 7, value: 10 } } },
+    { id: 'n_mult_1', rarity: 'normal', name: '玻璃擦亮', desc: '卡牌倍率 +4%', effect: { multBp: 400 } },
+    { id: 'n_mult_2', rarity: 'normal', name: '小确幸', desc: '卡牌倍率 +5%', effect: { multBp: 500 } },
+    { id: 'n_mult_3', rarity: 'normal', name: '竹叶书签', desc: '卡牌倍率 +6%', effect: { multBp: 600 } },
+    { id: 'n_mult_4', rarity: 'normal', name: '甜甜豆沙', desc: '卡牌倍率 +7%', effect: { multBp: 700 } },
+    { id: 'n_instant_1', rarity: 'normal', name: '第一口', desc: '立即 +60 基础分（重复选择每级 ×1.5）', effect: { instant: 60 } },
+    { id: 'n_instant_2', rarity: 'normal', name: '蜂蜜蘸料', desc: '立即 +100 基础分（重复选择每级 ×1.5）', effect: { instant: 100 } },
+    { id: 'n_up_1', rarity: 'normal', name: '熟能生巧', desc: '重复技能额外升级概率 +8%', effect: { upgradePct: 8 } },
+    { id: 'n_up_2', rarity: 'normal', name: '默契搭档', desc: '重复技能额外升级概率 +10%', effect: { upgradePct: 10 } },
+    { id: 'n_slot_1', rarity: 'normal', name: '小口袋', desc: '每球技能槽 +1（上限 6）', effect: { skillSlots: 1 } },
+    { id: 'n_mid_3', rarity: 'normal', name: '回甘', desc: '合成 2~4 阶时额外 +4 基础分', effect: { flatTier: { min: 2, max: 4, value: 4 } } },
+    { id: 'n_free_1', rarity: 'normal', name: '灵光一现', desc: '接下来 1 次合成额外获得 1 次技能抽取', effect: { freeSkill: 1 } },
+    { id: 'n_tier_hi', rarity: 'normal', name: '高处风景', desc: '合成 6 阶及以上时额外 +12 基础分', effect: { flatTier: { min: 6, max: 12, value: 12 } } },
+    { id: 'n_top_1', rarity: 'normal', name: '顶层礼花', desc: '双沙合璧时额外 +80 基础分', effect: { topPairBonus: 80 } },
+    { id: 'n_skill_1', rarity: 'normal', name: '竹叶启示', desc: '6 阶及以上合成时技能觉醒概率 +1%（加算，最高 60%）', effect: { skillChancePct: 1 } },
+    // ---- 稀有 16 ----
+    { id: 'r_snack', rarity: 'rare', name: '大份豆沙', desc: '每次合成额外 +12 基础分', effect: { flatEvery: 12 } },
+    { id: 'r_mult_1', rarity: 'rare', name: '琥珀糖', desc: '卡牌倍率 +10%', effect: { multBp: 1000 } },
+    { id: 'r_mult_2', rarity: 'rare', name: '金边竹叶', desc: '卡牌倍率 +12%', effect: { multBp: 1200 } },
+    { id: 'r_tier_hi', rarity: 'rare', name: '竹海回响', desc: '合成 7 阶及以上时额外 +30 基础分', effect: { flatTier: { min: 7, max: 12, value: 30 } } },
+    { id: 'r_instant', rarity: 'rare', name: '蜂蜜罐', desc: '立即 +500 基础分（重复选择每级 ×1.5）', effect: { instant: 500 } },
+    { id: 'r_cooldown', rarity: 'rare', name: '连锁反应', desc: '卡牌触发间隔 -1 次（最低 10 次）', effect: { intervalDelta: 1 } },
+    { id: 'r_upgrade', rarity: 'rare', name: '熟练工', desc: '重复技能额外升级概率 +15%', effect: { upgradePct: 15 } },
+    { id: 'r_slot', rarity: 'rare', name: '技能扩容', desc: '每球技能槽 +1（上限 6）', effect: { skillSlots: 1 } },
+    { id: 'r_bamboo_drum', rarity: 'rare', name: '竹筒蓄能', desc: '随机 1 个已学会的主动技能使用次数上限 +1，并补充 2 次次数（需达到 6 阶后解锁）', minMaxTier: 6, effect: { randomActiveCap: 1, randomActiveRefill: 2 } },
+    { id: 'r_skill_1', rarity: 'rare', name: '灵光乍现', desc: '6 阶及以上合成时技能觉醒概率 +2%（加算，最高 60%）', effect: { skillChancePct: 2 } },
+    { id: 'r_top', rarity: 'rare', name: '双喜临门', desc: '双沙合璧时额外 +150 基础分', effect: { topPairBonus: 150 } },
+    { id: 'r_lucky', rarity: 'rare', name: '幸运竹签', desc: '每次合成 25% 概率额外 +30 基础分（可叠加）', effect: { chanceFlat: { chancePct: 25, value: 30 } } },
+    { id: 'r_tidy', rarity: 'rare', name: '整理达人', desc: '合成出的新球携带主动技能时额外 +20 基础分', effect: { skillCarryBonus: 20 } },
+    { id: 'r_double', rarity: 'rare', name: '双份豆沙', desc: '每次合成 30% 概率额外 +60 基础分（可叠加）', effect: { chanceFlat: { chancePct: 30, value: 60 } } },
+    { id: 'r_instant_master', rarity: 'rare', name: '甜品细品', desc: '立即得分卡获得的分数 +20%（可叠加，最高 +150%）；直接得分流派加成', effect: { instantBp: 2000 } },
+    { id: 'r_shrink_link', rarity: 'rare', name: '玲珑心', desc: '场上每有 1 只被缩小的豆沙（含迷你球），每次合成额外 +8 基础分（按合成前场上数量）', effect: { shrunkBallBonus: 8 } },
+    // ---- 史诗 16（防溢出护盾从史诗起） ----
+    { id: 'e_snack', rarity: 'epic', name: '竹林盛宴', desc: '每次合成额外 +25 基础分', effect: { flatEvery: 25 } },
+    { id: 'e_mult', rarity: 'epic', name: '黄金熊掌', desc: '卡牌倍率 +20%', effect: { multBp: 2000 } },
+    { id: 'e_instant', rarity: 'epic', name: '星光祝福', desc: '立即 +2000 基础分（重复选择每级 ×1.5）', effect: { instant: 2000 } },
+    { id: 'e_upgrade', rarity: 'epic', name: '大师手感', desc: '重复技能额外升级概率 +25%', effect: { upgradePct: 25 } },
+    { id: 'e_cooldown', rarity: 'epic', name: '时间沙漏', desc: '卡牌触发间隔 -2 次（最低 10 次）', effect: { intervalDelta: 2 } },
+    { id: 'e_free', rarity: 'epic', name: '天赋觉醒', desc: '接下来 3 次合成各额外获得 1 次技能抽取', effect: { freeSkill: 3 } },
+    { id: 'e_shield', rarity: 'epic', name: '厚玻璃', desc: '防溢出护盾 +1（上限 3）', effect: { shield: 1 } },
+    { id: 'e_focus', rarity: 'epic', name: '竹简心法', desc: '随机 1 个已学会的主动技能使用次数上限 +2（需达到 8 阶后解锁）', minMaxTier: 8, effect: { randomActiveCap: 2 } },
+    { id: 'e_skill_1', rarity: 'epic', name: '顿悟', desc: '6 阶及以上合成时技能觉醒概率 +5%（加算，最高 60%）', effect: { skillChancePct: 5 } },
+    { id: 'e_resonance', rarity: 'epic', name: '共鸣', desc: '合成双方拥有相同主动技能时，每个重复技能额外 +25 基础分', effect: { overlapFlat: 25 } },
+    { id: 'e_absorb', rarity: 'epic', name: '拾荒', desc: '每次合成 20% 概率额外获得 1 次技能抽取（可叠加，最高 100%）', effect: { extraSkillRollPct: 20 } },
+    { id: 'e_scholar', rarity: 'epic', name: '博学', desc: '每次合成额外推进 1 次卡牌进度', effect: { mergeProgress: 1 } },
+    { id: 'e_leap', rarity: 'epic', name: '跃迁契约', desc: '同阶合成且 10 秒冷却就绪时新球直接升 2 阶；激活后每 10 秒须合成 3 次，否则扣 200 基础分', effect: { leap: 1 } },
+    { id: 'e_instant_master', rarity: 'epic', name: '蜜糖风暴', desc: '立即得分卡获得的分数 +35%（可叠加，最高 +150%）；直接得分流派加成', effect: { instantBp: 3500 } },
+    { id: 'e_shrink_field', rarity: 'epic', name: '缩小领域', desc: '场上每有 1 只被缩小的豆沙（含迷你球），每次合成额外 +20 基础分（按合成前场上数量）', effect: { shrunkBallBonus: 20 } },
+    { id: 'e_shrink_burst', rarity: 'epic', name: '微缩爆裂', desc: '当被缩小的豆沙参与合成时，本次合成基础分 ×2（含卡牌合成加分）', effect: { shrunkMergeDouble: 1 } },
+    // ---- 传说 7 ----
+    { id: 'l_mult', rarity: 'legend', name: '豆沙之王', desc: '卡牌倍率 +35%', effect: { multBp: 3500 } },
+    { id: 'l_snack', rarity: 'legend', name: '永恒竹海', desc: '每次合成额外 +60 基础分', effect: { flatEvery: 60 } },
+    { id: 'l_instant', rarity: 'legend', name: '天选之人', desc: '立即 +8000 基础分；每次选择升级，每级效果 ×1.5（各即时分卡独立升级）', effect: { instant: 8000 } },
+    { id: 'l_shrink_all', rarity: 'legend', name: '微缩豆沙', desc: '所有豆沙体型 -12%（含之后合成的球，可叠加，最低保留 40%）', effect: { shrinkAllPct: 12 } },
+    { id: 'l_shrink_tier', rarity: 'legend', name: '阶层微缩', desc: '选择一个已解锁阶级，该阶豆沙体型 -30%（含之后合成的该阶球，可叠加，最低保留 40%）', effect: { shrinkTierPct: 30, chooseTier: true } },
+    { id: 'l_phoenix', rarity: 'legend', name: '涅槃', desc: '即将溢出判负时清空最上方 3 只球并免除失败（每张 1 次，可叠加）', effect: { phoenix: 1 } },
+    { id: 'l_skill_master', rarity: 'legend', name: '技能大师', desc: '所有主动技能直接获得的分数 +100%（可叠加，最高 +300%；仅传说卡）；技能得分流派核心', effect: { skillScoreBp: 10000 } },
+  ];
+  const ROGUE_CARD_BY_ID = Object.fromEntries(ROGUE_CARDS.map(c => [c.id, c]));
+
+  // 技能表：全部为主动技能，共 25 个；挂在球上，可同时持有多个
+  // 被动效果已转移到卡牌；技能在左侧面板手动释放，消耗「使用次数」。
+  // 永久类主动技能「永恒凝缩」（10阶解锁）与「万物归微」（11阶解锁）更难解锁。
+  const ROGUE_SKILL_DEFS = {
+    // ---- 普通 · 主动 7 ----
+    sprout: { id: 'sprout', type: 'active', rarity: 'normal', name: '竹笋破土', char: '芽', maxLv: 5, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '给场上所有球向上的冲力（冲力 5 + 2×等级），可松动堆叠' },
+    snackRain: { id: 'snackRain', type: 'active', rarity: 'normal', name: '天降小食', char: '降', maxLv: 5, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '在罐中额外生成 1 只 min(3, 等级) 阶豆沙' },
+    focus: { id: 'focus', type: 'active', rarity: 'normal', name: '静心竹露', char: '静', maxLv: 5, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '推进 2×等级 次卡牌进度' },
+    shrinkBall: { id: 'shrinkBall', type: 'active', rarity: 'normal', name: '竹叶微缩', char: '缩', maxLv: 4, target: 'single', trigger: '左侧主动释放（消耗 1 次使用次数），点击一只豆沙', desc: '将点击的一只豆沙缩小 25 + 5×等级%（本局对该球持续生效，最低保留 35% 体型），并额外 +15×等级 基础分' },
+    shrinkTwo: { id: 'shrinkTwo', type: 'active', rarity: 'normal', name: '双叶微缩', char: '双', maxLv: 4, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '随机缩小当前场上 2 只豆沙 20 + 4×等级%（本局对这两球持续生效，最低保留 35% 体型），并额外 +10×等级 技能分' },
+    shake: { id: 'shake', type: 'active', rarity: 'normal', name: '竹篮轻摇', char: '摇', maxLv: 4, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '把场上所有豆沙随机换到安全位置，并额外 +10×等级 基础分' },
+    gather: { id: 'gather', type: 'active', rarity: 'normal', name: '竹风聚拢', char: '聚', maxLv: 4, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '给全场豆沙向罐子中央的推力（推力 2 + 等级），帮助碰撞合成' },
+    // ---- 稀有 · 主动 7 ----
+    harvest: { id: 'harvest', type: 'active', rarity: 'rare', name: '竹叶丰收', char: '丰', maxLv: 4, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '按当前最高阶获得 40×等级×最高阶数 基础分' },
+    bond: { id: 'bond', type: 'active', rarity: 'rare', name: '定向合成', char: '合', maxLv: 4, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '自动将场上最高阶的一对同阶球合到一起，并额外 +25×等级 基础分' },
+    promote: { id: 'promote', type: 'active', rarity: 'rare', name: '点沙成金', char: '金', maxLv: 4, target: 'single', trigger: '左侧主动释放（消耗 1 次使用次数），点击一只豆沙', desc: '将点击的豆沙提升 1 阶（最高 12 阶），并额外 +15×等级 基础分' },
+    skillSurge: { id: 'skillSurge', type: 'active', rarity: 'rare', name: '灵光涌动', char: '灵', maxLv: 4, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '接下来 等级 次合成各额外获得 1 次技能抽取' },
+    feast: { id: 'feast', type: 'active', rarity: 'rare', name: '豆沙盛宴', char: '宴', maxLv: 4, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '按场上豆沙数量获得 20×等级×豆沙数 基础分' },
+    shrinkTierNow: { id: 'shrinkTierNow', type: 'active', rarity: 'rare', name: '阶层凝缩', char: '阶', maxLv: 4, target: 'single', trigger: '左侧主动释放（消耗 1 次使用次数），点击该阶级任意一只豆沙', desc: '将当前场上该阶级的所有豆沙缩小 25 + 5×等级%（仅当前场上该阶球，最低保留 35% 体型），并额外 +20×等级 基础分' },
+    shrinkDeep: { id: 'shrinkDeep', type: 'active', rarity: 'rare', name: '重压凝缩', char: '压', maxLv: 4, target: 'single', trigger: '左侧主动释放（消耗 1 次使用次数），点击一只豆沙', desc: '将点击的一只豆沙大幅缩小 40 + 5×等级%（本局对该球持续生效，最低保留 35% 体型），并额外 +20×等级 技能分' },
+    // ---- 史诗 · 主动 7 ----
+    inspire: { id: 'inspire', type: 'active', rarity: 'epic', name: '天赐灵感', char: '感', maxLv: 3, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '立即开启一次卡牌三选一（不占卡牌进度），并推进 1×等级 次卡牌进度' },
+    targetRise: { id: 'targetRise', type: 'active', rarity: 'epic', name: '定向拔节', char: '拔', maxLv: 3, target: 'single', trigger: '左侧主动释放（消耗 1 次使用次数），点击一只豆沙', desc: '将点击的豆沙提升 2 阶（最高 12 阶），并额外 +40×等级 基础分' },
+    aegisBurst: { id: 'aegisBurst', type: 'active', rarity: 'epic', name: '竹叶屏障', char: '障', maxLv: 3, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '立即获得 2 层防溢出护盾（上限 3），并推进 2×等级 次卡牌进度' },
+    snackStorm: { id: 'snackStorm', type: 'active', rarity: 'epic', name: '天降大餐', char: '餐', maxLv: 3, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '在罐中额外生成 2 只 min(4, 等级 + 1) 阶豆沙' },
+    swap: { id: 'swap', type: 'active', rarity: 'epic', name: '豆沙交换', char: '换', maxLv: 4, target: 'swap', trigger: '左侧主动释放（消耗 1 次使用次数），依次点击两只豆沙', desc: '交换任意两只豆沙的位置，并额外 +15×等级 基础分' },
+    shrinkAllNow: { id: 'shrinkAllNow', type: 'active', rarity: 'epic', name: '万象凝缩', char: '万', maxLv: 3, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '将当前场上所有豆沙缩小 15 + 5×等级%（仅当前场上球，最低保留 35% 体型），并额外 +30×等级 技能分' },
+    shrinkTopTier: { id: 'shrinkTopTier', type: 'active', rarity: 'epic', name: '巅峰微缩', char: '峰', maxLv: 3, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '将当前场上最高阶级的所有豆沙缩小 30 + 5×等级%（仅当前场上该阶球，最低保留 35% 体型），并额外 +40×等级 技能分' },
+    // ---- 传说 · 主动 4 ----
+    ascend: { id: 'ascend', type: 'active', rarity: 'legend', name: '万象拔节', char: '升', maxLv: 2, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '将场上低于最高阶 2 阶的所有球提升 1 阶（Lv.2 提升 2 阶，最高 12 阶）' },
+    spawnMax: { id: 'spawnMax', type: 'active', rarity: 'legend', name: '天降巨沙', char: '巨', maxLv: 2, trigger: '左侧主动释放（消耗 1 次使用次数）', desc: '在罐中生成 1 只当前场上最高阶级的豆沙（无豆沙时生成 1 阶），并额外 +150×等级 基础分' },
+    eternalShrink: { id: 'eternalShrink', type: 'active', rarity: 'legend', name: '永恒凝缩', char: '恒', maxLv: 2, target: 'single', minTier: 10, trigger: '左侧主动释放（消耗 1 次使用次数），点击该阶级任意一只豆沙；需最高合成达到 10 阶后解锁', desc: '使该阶级所有豆沙（含之后合成的该阶球）永久缩小 20 + 5×等级%（可叠加，最低保留 40% 体型），并额外 +40×等级 基础分' },
+    eternalAll: { id: 'eternalAll', type: 'active', rarity: 'legend', name: '万物归微', char: '微', maxLv: 2, minTier: 11, trigger: '左侧主动释放（消耗 1 次使用次数）；需最高合成达到 11 阶后解锁', desc: '所有豆沙（含之后合成的球）永久缩小 10 + 5×等级%（可叠加，最低保留 40% 体型），并额外 +60×等级 技能分' },
+  };
+  const ROGUE_SKILL_BY_RARITY = Object.values(ROGUE_SKILL_DEFS).reduce((map, skill) => {
+    (map[skill.rarity] || (map[skill.rarity] = [])).push(skill);
+    return map;
+  }, {});
+
+  function rogueSkillCarryChance(tier) {
+    if (tier >= 9) return 0.20;
+    if (tier === 8) return 0.10;
+    if (tier === 7) return 0.05;
+    if (tier === 6) return 0.02;
+    return 0;
+  }
+  function rogueSkillRarityWeights(tier) {
+    if (tier >= 9) return { normal: 25, rare: 30, epic: 33, legend: 12 };
+    if (tier === 8) return { normal: 45, rare: 35, epic: 17, legend: 3 };
+    return { normal: 65, rare: 25, epic: 9, legend: 1 };
+  }
+  function roguePickWeighted(map, rng = Math.random) {
+    const entries = Object.entries(map).filter(([, w]) => w > 0);
+    const total = entries.reduce((sum, [, w]) => sum + w, 0);
+    if (!total) return entries.length ? entries[0][0] : '';
+    let roll = rng() * total;
+    for (const [key, weight] of entries) {
+      roll -= weight;
+      if (roll < 0) return key;
+    }
+    return entries[entries.length - 1][0];
+  }
+  function roguePickRarity(rng = Math.random) {
+    return roguePickWeighted(ROGUE_CARD_RARITY_PROB, rng);
+  }
+  function rogueSkillRarity(skill) {
+    return ROGUE_RARITY_META[skill && skill.rarity] || ROGUE_RARITY_META.normal;
+  }
+  function rogueSanitizeSkills(raw, slots) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const maxSlots = Math.max(1, Math.min(ROGUE_SKILL_SLOTS_MAX, Number(slots) || ROGUE_SKILL_SLOTS_BASE));
+    for (const entry of raw) {
+      if (!entry) continue;
+      const id = typeof entry === 'string' ? entry : entry.id;
+      const def = ROGUE_SKILL_DEFS[id];
+      if (!def) continue;
+      const lv = clamp(Math.trunc(Number(entry.lv) || 1), 1, def.maxLv);
+      const prev = out.find(s => s.id === id);
+      if (prev) prev.lv = Math.min(def.maxLv, Math.max(prev.lv, lv) + 1);
+      else if (out.length < maxSlots) out.push({ id, lv });
+      else {
+        const target = out.slice().sort((a, b) => (ROGUE_SKILL_DEFS[b.id].maxLv - b.lv) - (ROGUE_SKILL_DEFS[a.id].maxLv - a.lv))[0];
+        if (target) target.lv = Math.min(ROGUE_SKILL_DEFS[target.id].maxLv, target.lv + 1);
+      }
+    }
+    return out;
+  }
 
   /**
-   * 每局随机挑等级用的表情，并排除“长得太像”的：
-   *  - 只用非 gif（canvas 只画 gif 第一帧，几张 gif 第一帧几乎一样）
-   *  - 同名编号变体算相似，例如「妈妈（1）」和「妈妈（2）」
-   *  - 图像相似度：按球里实际显示的正方形裁切，算 64 位 dHash（轮廓）+ 4×4 色块（配色），
-   *    dHash 差 ≤ 14 位，或差 ≤ 19 位且配色接近，就算相似（比离线校准的 12 / 16 多留了一点余量，
-   *    因为浏览器缩图和离线算的有细微差别）。表情库里有同一张图换名重复上传的，也会被排除
-   *  - 大半是白底文字的截图（近白像素 > 76%）不用，裁成圆以后看不清
-   * 阈值是用站内 146 张非 gif 表情离线校准的：模拟 2000 局都能挑满 11 张，平均只需检查约 12 张图。
-   * 特征算过一次会缓存，图片也会被浏览器缓存，第二局开始几乎不用再下载。
+   * 每局随机挑等级用的表情：
+   *  - 只用非 gif 文件名（与原来一致，第一帧参与匹配）；
+   *  - 相似度特征在构建时预计算到 window.EMOTE_MERGE_META.features，
+   *    开局挑选不再下载大图，只给最终选中的 11 张加载压缩后的 medium WebP（每张约 5~50KB）；
+   *  - 名字过滤、白底过滤、相似度阈值都和原来完全一致；
+   *  - 动态上传、没有预置特征的表情才回退到运行时下载计算。
    */
   const LevelPicker = (() => {
-    const cache = new Map();   // file -> Promise<{ img, dh, grid, white } | null>
+    const featureCache = new Map();   // file -> Promise<{ img, dh, grid, white } | null>
+    const imageCache = new Map();     // file -> Promise<HTMLImageElement | null>
     const cv = document.createElement('canvas');
     const cx = cv.getContext('2d', { willReadFrequently: true });
+
+    const meta = () => window.EMOTE_MERGE_META || {};
+    const assetOf = (file) => (meta().assets || {})[file] || null;
+    const assetUrl = (rel) => `${base}/assets/images/emotes/${rel}`;
+    function mediumUrl(file) {
+      const a = assetOf(file);
+      return assetUrl(a && a.m ? a.m : file);
+    }
 
     function cropRect(img) {
       const iw = img.naturalWidth, ih = img.naturalHeight, side = Math.min(iw, ih);
@@ -46,33 +253,78 @@
     }
     const gray = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
 
+    function computeFeatures(img) {
+      const d9 = sample(img, 9, 8);
+      let dh = '';
+      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) dh += gray(d9, (r * 9 + c) * 4) > gray(d9, (r * 9 + c + 1) * 4) ? '1' : '0';
+      const d4 = sample(img, 4, 4);
+      const grid = [];
+      for (let k = 0; k < 16; k++) grid.push(d4[k * 4], d4[k * 4 + 1], d4[k * 4 + 2]);
+      const d32 = sample(img, 32, 32);
+      let white = 0;
+      for (let k = 0; k < 1024; k++) if (gray(d32, k * 4) > 235) white++;
+      return { dh, grid, white: white / 1024 };
+    }
+
+    function presetFeatures(item) {
+      const p = (meta().features || {})[item.file];
+      if (p && p.d && Array.isArray(p.g)) {
+        return { dh: p.d, grid: p.g, white: Number(p.w) || 0 };
+      }
+      return null;
+    }
+
+    // 加载游戏里要显示的压缩图；medium 不存在时回退原图
+    function loadGameImage(file) {
+      if (imageCache.has(file)) return imageCache.get(file);
+      const p = new Promise((resolve) => {
+        let settled = false;
+        let timer = null;
+        const finish = (img) => {
+          if (settled) return;
+          settled = true;
+          if (timer) clearTimeout(timer);
+          resolve(img);
+        };
+        timer = setTimeout(() => finish(null), 9000);
+        const trySrc = (src, fallback) => {
+          const img = new Image();
+          img.onload = () => finish(img);
+          img.onerror = () => {
+            if (fallback && !settled) trySrc(fallback, null);
+            else finish(null);
+          };
+          img.src = src;
+        };
+        const medium = mediumUrl(file);
+        const orig = assetUrl(file);
+        trySrc(medium, medium !== orig ? orig : null);
+      });
+      imageCache.set(file, p);
+      return p;
+    }
+
     function features(item) {
-      if (cache.has(item.file)) return cache.get(item.file);
+      if (featureCache.has(item.file)) return featureCache.get(item.file);
       const p = new Promise((resolve) => {
         const img = new Image();
-        const done = (ok) => {
+        let done = false;
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
           if (!ok) return resolve(null);
           try {
-            const d9 = sample(img, 9, 8);
-            const dh = [];
-            for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) dh.push(gray(d9, (r * 9 + c) * 4) > gray(d9, (r * 9 + c + 1) * 4) ? 1 : 0);
-            const d4 = sample(img, 4, 4);
-            const grid = [];
-            for (let k = 0; k < 16; k++) grid.push(d4[k * 4], d4[k * 4 + 1], d4[k * 4 + 2]);
-            const d32 = sample(img, 32, 32);
-            let white = 0;
-            for (let k = 0; k < 1024; k++) if (gray(d32, k * 4) > 235) white++;
-            resolve({ img, dh, grid, white: white / 1024 });
+            resolve({ img, ...computeFeatures(img) });
           } catch (e) {
             resolve({ img, dh: null, grid: null, white: 0 });   // 读不了像素就当作不相似
           }
         };
-        img.onload = () => done(true);
-        img.onerror = () => done(false);
-        setTimeout(() => done(img.complete && img.naturalWidth > 0), 6000);
-        img.src = `${base}/assets/images/emotes/${item.file}`;
+        img.onload = () => finish(true);
+        img.onerror = () => finish(false);
+        setTimeout(() => finish(img.complete && img.naturalWidth > 0), 8000);
+        img.src = assetUrl(item.file);
       });
-      cache.set(item.file, p);
+      featureCache.set(item.file, p);
       return p;
     }
 
@@ -99,28 +351,31 @@
         [items[i], items[j]] = [items[j], items[i]];
       }
       const chosen = [], skipped = [];
-      // 按随机顺序逐张检查；每次并行预取后面几张，减少等待
       for (let i = 0; i < items.length && chosen.length < randomCount; i++) {
-        for (let k = 1; k <= 4 && i + k < items.length; k++) features(items[i + k]);
-        const f = await features(items[i]);
-        if (!f) continue;
-        const cand = { file: items[i].file, name: items[i].name, img: f.img, f };
+        const item = items[i];
+        let f = presetFeatures(item);
+        if (!f) {
+          const runtime = await features(item);
+          if (!runtime) continue;
+          f = runtime;
+        }
+        const cand = { file: item.file, name: item.name, f };
         if (f.white > 0.76 || chosen.some(c => similar(c, cand))) { skipped.push(cand); continue; }
         chosen.push(cand);
       }
       // 极端情况（表情太少）：放宽条件，用被跳过的补齐
       while (chosen.length < randomCount && skipped.length) chosen.push(skipped.shift());
-      while (chosen.length < randomCount) chosen.push({ file: '', name: '', img: null });
+      while (chosen.length < randomCount) chosen.push({ file: '', name: '', f: null });
       // 固定阶（如第 12 阶嚼大果）不参与随机挑选，放在最后
-      const tail = [];
-      for (const item of fixed) {
-        const f = await features(item);
-        tail.push({ file: item.file, name: item.name || '', img: f ? f.img : null, f });
-      }
-      return chosen.concat(tail);
+      const ordered = chosen.slice(0, randomCount).concat(fixed.map(item => ({ file: item.file, name: item.name || '', f: null })));
+      // 只下载最终选中的 12 张压缩图（彼此并行）
+      return Promise.all(ordered.map(async (cand) => {
+        const img = cand.file ? await loadGameImage(cand.file) : null;
+        return { file: cand.file, name: cand.name, img };
+      }));
     }
 
-    return { pick };
+    return { pick, loadGameImage };
   })();
 
   const gameLogger = {
@@ -193,6 +448,28 @@
       this.lbListEl = document.getElementById('lb-list');
       this.lbNoteEl = document.getElementById('lb-note');
 
+      // 肉鸽模式 / 三选一卡牌 DOM
+      this.bonusLabelEl = document.getElementById('merge-bonus-label');
+      this.bonusCardEl = document.getElementById('merge-bonus-card');
+      this.skillCardEl = document.querySelector('#game-merge .merge-skill-card');
+      this.gameRootEl = document.getElementById('game-merge');
+      this.modeToggleBtn = document.getElementById('merge-mode-toggle');
+      this.rogueCardEl = document.getElementById('merge-rogue-card');
+      this.rogueShieldsEl = document.getElementById('merge-rogue-shields');
+      this.rogueStatsEl = document.getElementById('merge-rogue-stats');
+      this.rogueActiveListEl = document.getElementById('merge-rogue-active-list');
+      this.rogueBonusListEl = document.getElementById('merge-rogue-bonus-list');
+      this.rogueBonusCardEl = document.getElementById('merge-rogue-bonus-card');
+      this.rogueBonusCountEl = document.getElementById('merge-rogue-bonus-count');
+      this.rogueTooltipEl = document.getElementById('merge-rogue-tooltip');
+      this.rogueTooltipAnchor = null;
+      this.rogueDeckEl = document.getElementById('merge-rogue-deck');
+      this.rogueContractEl = document.getElementById('merge-rogue-contract');
+      this.cardModal = document.getElementById('merge-card-modal');
+      this.cardChoicesEl = document.getElementById('merge-card-choices');
+      this.cardSubEl = document.getElementById('merge-card-sub');
+      this.resultDeckEl = document.getElementById('merge-result-deck');
+
       // 12 个等级的外观（大小 / 描边色 / 分数）固定；前 11 阶随机挑表情，第 12 阶固定嚼大果
       const radii = [20, 25, 32, 40, 50, 62, 76, 92, 110, 132, 158, 180];
       const colors = ['#ffb3c7', '#ff8fb3', '#f59ad0', '#d6a4f0', '#b3a8ff', '#8fb0ff', '#6f9bff', '#4f86f7', '#2f6fed', '#2353c9', '#13204a', '#f4a11d'];
@@ -218,9 +495,11 @@
       this.containerBottom = this.canvas.height;
       this.nextFruitX = this.canvas.width / 2;
       this.score = 0;
+      this.mode = 'classic';
       try {
-        this.highScore = parseInt(localStorage.getItem('panda_merge_high_score') || '0', 10) || 0;
-      } catch (e) { this.highScore = 0; }
+        if (localStorage.getItem(MERGE_MODE_KEY) === 'rogue') this.mode = 'rogue';
+      } catch (e) { this.mode = 'classic'; }
+      this.highScore = this.readBestScore(this.mode);
 
       this.merges = 0;
       this.maxType = 0;
@@ -229,6 +508,25 @@
       this.MAX_ENERGY = 5;
       this.ENERGY_PER = 20;
       this.queued = undefined;
+
+      // 肉鸽模式状态（与经典模式的 energy / 原合成加成完全隔离）
+      this.rogueBase = 0;
+      this.rogueDeck = [];
+      this.rogueShields = 0;
+      this.rogueSkillSlotsBonus = 0;
+      this.rogueFreeSkillRolls = 0;
+      this.rogueLegendarySeen = 0;
+      this.cardProgress = 0;
+      this.rogueContract = null;
+      this.leapReadyAt = 0;
+      this.aegisReadyAt = 0;
+      this.rogueActives = {};
+      this.rogueShrink = { allPct: 0, tierPct: {} };
+      this.pendingShrinkCard = null;
+      this.roguePhoenixUsed = 0;
+      this.rogueTarget = null;
+      this.cardChoices = [];
+      this.lastContractHud = '';
 
       this.skillMode = null;     // 'remove' | 'swap' | null
       this.swapFirst = null;
@@ -262,6 +560,7 @@
       this.bgCanvas = this.makeBackgroundCanvas();
 
       this.bindUI();
+      this.applyModeUi();
       this.setupEventListeners();
       this.init(false);   // 页面加载时不去挑图，第一次打开游戏时才挑（省流量）
 
@@ -379,9 +678,494 @@
       return c;
     }
 
+    readBestScore(mode) {
+      const key = mode === 'rogue' ? MERGE_ROGUE_HIGH_KEY : MERGE_HIGH_KEY;
+      try { return parseInt(localStorage.getItem(key) || '0', 10) || 0; } catch (e) { return 0; }
+    }
+
+    saveKey() {
+      return this.mode === 'rogue' ? MERGE_ROGUE_SAVE_KEY : MERGE_SAVE_KEY;
+    }
+
+    isRogue() {
+      return this.mode === 'rogue';
+    }
+
+    highKey(mode = this.mode) {
+      return mode === 'rogue' ? MERGE_ROGUE_HIGH_KEY : MERGE_HIGH_KEY;
+    }
+
+    leaderboardGame() {
+      return this.isRogue() ? 'merge_rogue' : 'merge';
+    }
+
+    rogueDeckCounts() {
+      const counts = new Map();
+      for (const id of this.rogueDeck || []) counts.set(id, (counts.get(id) || 0) + 1);
+      return counts;
+    }
+
+    rogueDeckEffectCount(effectKey) {
+      let n = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect[effectKey]) n++;
+      }
+      return n;
+    }
+
+    rogueCardMergeProgress() {
+      let total = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.mergeProgress) total += card.effect.mergeProgress;
+      }
+      return total;
+    }
+
+    rogueExtraSkillRollPct() {
+      let pct = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.extraSkillRollPct) pct += card.effect.extraSkillRollPct;
+      }
+      return Math.min(100, pct);
+    }
+
+    rogueCardBonusBp() {
+      let total = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.multBp) total += card.effect.multBp;
+      }
+      return Math.min(ROGUE_CARD_MULT_CAP_BP, total);
+    }
+
+    rogueMultiplier() {
+      return (10000 + this.rogueCardBonusBp()) / 10000;
+    }
+
+    rogueSkillSlots() {
+      let bonus = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.skillSlots) bonus += card.effect.skillSlots;
+      }
+      return Math.min(ROGUE_SKILL_SLOTS_MAX, ROGUE_SKILL_SLOTS_BASE + bonus);
+    }
+
+    rogueCardInterval() {
+      let delta = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.intervalDelta) delta += card.effect.intervalDelta;
+      }
+      return Math.max(ROGUE_CARD_INTERVAL_MIN, ROGUE_CARD_INTERVAL_BASE - delta);
+    }
+
+    rogueUpgradeChance() {
+      let pct = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.upgradePct) pct += card.effect.upgradePct;
+      }
+      return Math.min(1, pct / 100);
+    }
+
+    // 卡牌提供的技能觉醒概率加成（百分点，6 阶起加算）
+    rogueSkillChanceBonusPct() {
+      let pct = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.skillChancePct) pct += card.effect.skillChancePct;
+      }
+      return pct;
+    }
+
+    rogueSkillChance(tier) {
+      const base = rogueSkillCarryChance(tier);
+      if (base <= 0) return 0;
+      return Math.min(ROGUE_SKILL_CHANCE_MAX, base + this.rogueSkillChanceBonusPct() / 100);
+    }
+
+    // 立即得分卡：每张卡独立计算重复选择等级，第一次原值，之后每次 ×1.5；同时受即时得分卡加成
+    rogueInstantCardValue(cardOrId, ownedCount = 0) {
+      const card = typeof cardOrId === 'string' ? ROGUE_CARD_BY_ID[cardOrId] : cardOrId;
+      const base = Number(card && card.effect && card.effect.instant) || 0;
+      if (base <= 0) return 0;
+      const lv = Math.max(0, Math.trunc(Number(ownedCount) || 0));
+      return Math.floor(base * Math.pow(ROGUE_INSTANT_UPGRADE_RATE, lv));
+    }
+
+    rogueInstantScoreBonusBp() {
+      let bp = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.instantBp) bp += card.effect.instantBp;
+      }
+      return Math.min(ROGUE_INSTANT_SCORE_CAP_BP, bp);
+    }
+
+    rogueInstantCardGain(cardOrId, ownedCount = 0) {
+      const raw = this.rogueInstantCardValue(cardOrId, ownedCount);
+      if (raw <= 0) return 0;
+      return Math.floor(raw * (10000 + this.rogueInstantScoreBonusBp()) / 10000);
+    }
+
+    // 技能得分流派：仅传说卡「技能大师」提供所有主动技能直接得分的倍率加成
+    rogueSkillScoreBonusBp() {
+      let bp = 0;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (card && card.effect && card.effect.skillScoreBp) bp += card.effect.skillScoreBp;
+      }
+      return Math.min(ROGUE_SKILL_SCORE_CAP_BP, bp);
+    }
+
+    addRogueSkillBase(delta) {
+      const raw = Number(delta) || 0;
+      if (raw <= 0) return 0;
+      const bp = this.rogueSkillScoreBonusBp();
+      return this.addRogueBase(Math.floor(raw * (10000 + bp) / 10000));
+    }
+
+    rogueInstantOwnedCount(cardOrId) {
+      const id = typeof cardOrId === 'string' ? cardOrId : (cardOrId && cardOrId.id);
+      if (!id) return 0;
+      let n = 0;
+      for (const owned of this.rogueDeck || []) if (owned === id) n++;
+      return n;
+    }
+
+    // 技能在当前等级下的实际效果文本（用于悬停提示与正反馈）
+    rogueSkillEffectText(id, lv = 1) {
+      const def = ROGUE_SKILL_DEFS[id];
+      if (!def) return '';
+      const level = clamp(Math.trunc(Number(lv) || 1), 1, def.maxLv);
+      switch (id) {
+        case 'sprout': return `全场球向上冲力 ${5 + 2 * level}`;
+        case 'snackRain': return `额外生成 1 只 ${Math.min(3, level)} 阶豆沙`;
+        case 'focus': return `推进 ${2 * level} 次卡牌进度`;
+        case 'shrinkBall': return `点击的单球缩小 ${25 + 5 * level}%，额外 +${15 * level} 技能分`;
+        case 'shrinkTwo': return `随机 2 只场上豆沙缩小 ${20 + 4 * level}%，额外 +${10 * level} 技能分`;
+        case 'shake': return `全场豆沙随机换位，额外 +${10 * level} 技能分`;
+        case 'gather': return `向罐子中央推力 ${2 + level}`;
+        case 'harvest': return `获得 ${40 * level}×当前最高阶数 技能分`;
+        case 'bond': return `最高阶同阶一对自动合到一起，额外 +${25 * level} 技能分`;
+        case 'promote': return `点击的豆沙提升 1 阶，额外 +${15 * level} 技能分`;
+        case 'skillSurge': return `接下来 ${level} 次合成各额外获得 1 次技能抽取`;
+        case 'feast': return `获得 ${20 * level}×场上豆沙数 技能分`;
+        case 'shrinkTierNow': return `当前场上该阶所有豆沙缩小 ${25 + 5 * level}%，额外 +${20 * level} 技能分`;
+        case 'shrinkDeep': return `点击的单球大幅缩小 ${40 + 5 * level}%，额外 +${20 * level} 技能分`;
+        case 'inspire': return `立即开启一次三选一，并推进 ${level} 次卡牌进度`;
+        case 'targetRise': return `点击的豆沙提升 2 阶，额外 +${40 * level} 技能分`;
+        case 'aegisBurst': return `获得 2 层护盾（上限 3），推进 ${2 * level} 次卡牌进度`;
+        case 'snackStorm': return `额外生成 2 只 ${Math.min(4, level + 1)} 阶豆沙`;
+        case 'swap': return `交换两只豆沙位置，额外 +${15 * level} 技能分`;
+        case 'shrinkAllNow': return `当前场上所有豆沙缩小 ${15 + 5 * level}%，额外 +${30 * level} 技能分`;
+        case 'shrinkTopTier': return `当前场上最高阶全部豆沙缩小 ${30 + 5 * level}%，额外 +${40 * level} 技能分`;
+        case 'ascend': return `低于最高阶至少 2 阶的球提升 ${clamp(level, 1, 2)} 阶`;
+        case 'spawnMax': return `生成 1 只当前最高阶豆沙，额外 +${150 * level} 技能分`;
+        case 'eternalShrink': return `该阶豆沙永久缩小 ${20 + 5 * level}%，额外 +${40 * level} 技能分`;
+        case 'eternalAll': return `所有豆沙永久缩小 ${10 + 5 * level}%，额外 +${60 * level} 技能分`;
+        default: return def.desc;
+      }
+    }
+
+    // ---------- 肉鸽主动技能：使用次数（每个技能独立上限） ----------
+    rogueActiveChargeCap(id) {
+      const rec = id && this.rogueActives ? this.rogueActives[id] : null;
+      const bonus = rec ? Math.max(0, Math.trunc(Number(rec.capBonus) || 0)) : 0;
+      return ROGUE_ACTIVE_CHARGE_BASE + bonus;
+    }
+
+    ensureRogueActive(id, lv = 1) {
+      const def = ROGUE_SKILL_DEFS[id];
+      if (!def || def.type !== 'active') return null;
+      if (!this.rogueActives || typeof this.rogueActives !== 'object') this.rogueActives = {};
+      let rec = this.rogueActives[id];
+      const safeLv = clamp(Math.trunc(Number(lv) || 1), 1, def.maxLv);
+      if (!rec || typeof rec !== 'object') {
+        rec = { lv: safeLv, charges: 0, capBonus: 0 };
+        this.rogueActives[id] = rec;
+      } else {
+        rec.lv = Math.max(clamp(Math.trunc(Number(rec.lv) || 1), 1, def.maxLv), safeLv);
+        rec.capBonus = Math.max(0, Math.trunc(Number(rec.capBonus) || 0));
+        rec.charges = clamp(Math.trunc(Number(rec.charges) || 0), 0, this.rogueActiveChargeCap(id));
+      }
+      return rec;
+    }
+
+    addRogueActiveCharges(id, lv, delta) {
+      const rec = this.ensureRogueActive(id, lv);
+      if (!rec) return null;
+      const cap = this.rogueActiveChargeCap(id);
+      rec.charges = clamp(rec.charges + Math.max(0, Math.trunc(Number(delta) || 0)), 0, cap);
+      return rec;
+    }
+
+    refillRogueActives(amount, targetId = null) {
+      const add = Math.max(0, Math.trunc(Number(amount) || 0));
+      if (!add) return;
+      for (const id of Object.keys(this.rogueActives || {})) {
+        if (targetId && id !== targetId) continue;
+        const rec = this.rogueActives[id];
+        const def = ROGUE_SKILL_DEFS[id];
+        if (!rec || !def || def.type !== 'active') continue;
+        const cap = this.rogueActiveChargeCap(id);
+        rec.charges = clamp((Number(rec.charges) || 0) + add, 0, cap);
+      }
+    }
+
+    // 增加技能次数卡：随机选中一个已学会的主动技能，只提升该技能上限并补充次数
+    applyRandomActiveChargeCard(card) {
+      const eff = (card && card.effect) || {};
+      const addCap = Math.max(0, Math.trunc(Number(eff.randomActiveCap) || 0));
+      const addRefill = Math.max(0, Math.trunc(Number(eff.randomActiveRefill) || 0));
+      if (!addCap && !addRefill) return null;
+      const ownedIds = Object.keys(this.rogueActives || {}).filter(id => {
+        const def = ROGUE_SKILL_DEFS[id];
+        return def && def.type === 'active' && this.rogueActives[id];
+      });
+      let id = ownedIds.length ? ownedIds[Math.floor(Math.random() * ownedIds.length)] : '';
+      if (!id) {
+        const all = Object.values(ROGUE_SKILL_DEFS).filter(def => def.type === 'active');
+        const def = all[Math.floor(Math.random() * all.length)] || ROGUE_SKILL_DEFS.sprout;
+        id = def.id;
+        this.ensureRogueActive(id, 1);
+      }
+      const rec = this.ensureRogueActive(id, 1);
+      if (!rec) return null;
+      if (addCap) rec.capBonus = Math.max(0, Math.trunc(Number(rec.capBonus) || 0)) + addCap;
+      const cap = this.rogueActiveChargeCap(id);
+      if (addRefill) rec.charges = clamp((Number(rec.charges) || 0) + addRefill, 0, cap);
+      else rec.charges = clamp(Number(rec.charges) || 0, 0, cap);
+      return { id, def: ROGUE_SKILL_DEFS[id], capBonus: rec.capBonus, refill: addRefill, cap };
+    }
+
+    // 携带主动技能的球每次参与合成：该技能补充 1 次使用次数；新学/升级的主动技能同步最高等级
+    syncRogueActivesFromMerge(parentSkills, newSkills) {
+      const lvEntries = new Map();
+      const charged = new Map();
+      const collect = (list, charging) => {
+        for (const s of list || []) {
+          if (!s) continue;
+          const def = ROGUE_SKILL_DEFS[s.id];
+          if (!def || def.type !== 'active') continue;
+          const lv = clamp(Math.trunc(Number(s.lv) || 1), 1, def.maxLv);
+          lvEntries.set(s.id, Math.max(lvEntries.get(s.id) || 0, lv));
+          if (charging) charged.set(s.id, Math.max(charged.get(s.id) || 0, lv));
+        }
+      };
+      collect(parentSkills, true);
+      collect(newSkills, false);
+      for (const [id, lv] of lvEntries) this.ensureRogueActive(id, lv);
+      for (const [id, lv] of charged) this.addRogueActiveCharges(id, lv, ROGUE_ACTIVE_MERGE_CHARGES);
+    }
+
+    // ---------- 肉鸽传说卡 / 主动技能：豆沙体型缩小 ----------
+    rogueRadiusFactor(type) {
+      const shrink = this.rogueShrink || {};
+      const allPct = Math.max(0, Number(shrink.allPct) || 0);
+      const tierPct = shrink.tierPct && typeof shrink.tierPct === 'object'
+        ? Math.max(0, Number(shrink.tierPct[type]) || 0)
+        : 0;
+      return clamp(1 - (allPct + tierPct) / 100, ROGUE_SHRINK_MIN_FACTOR, 1);
+    }
+
+    effectiveRadius(type) {
+      const t = this.emoteTypes[type];
+      if (!t) return 20;
+      if (!this.isRogue()) return t.radius;
+      return Math.max(6, t.radius * this.rogueRadiusFactor(type));
+    }
+
+    fruitScale(fruit) {
+      return clamp(Number(fruit && fruit.scale) || 1, 0.2, 1);
+    }
+
+    effectiveFruitRadius(fruit) {
+      if (!fruit) return 20;
+      return Math.max(6, this.effectiveRadius(fruit.type) * this.fruitScale(fruit));
+    }
+
+    fruitIsMini(fruit) {
+      if (!fruit) return false;
+      const t = this.emoteTypes[fruit.type];
+      if (!t) return false;
+      return this.effectiveFruitRadius(fruit) <= t.radius * ROGUE_FRUIT_MIN_SCALE + 0.01;
+    }
+
+    fruitIsShrunk(fruit) {
+      if (!fruit || !this.isRogue()) return false;
+      return this.fruitIsMini(fruit) || this.fruitScale(fruit) < 0.999 || this.rogueRadiusFactor(fruit.type) < 0.999;
+    }
+
+    refreshFruitRadius(fruit) {
+      if (!fruit || fruit.toRemove) return;
+      const r = this.effectiveFruitRadius(fruit);
+      fruit.radius = r;
+      fruit.x = clamp(fruit.x, this.containerLeft + r, this.containerRight - r);
+      fruit.y = clamp(fruit.y, r, this.containerBottom - r);
+    }
+
+    applyFruitShrink(fruits, factor) {
+      const mul = clamp(Number(factor) || 1, 0.05, 1);
+      for (const fruit of fruits || []) {
+        if (!fruit || fruit.toRemove) continue;
+        fruit.scale = Math.max(ROGUE_FRUIT_MIN_SCALE, Math.min(1, this.fruitScale(fruit) * mul));
+        this.refreshFruitRadius(fruit);
+        fruit.pop = Math.max(fruit.pop || 0, 0.5);
+        fruit.overFrames = 0;
+      }
+      return fruits ? fruits.length : 0;
+    }
+
+    refreshRogueRadii() {
+      for (const fruit of this.fruits || []) {
+        if (!fruit || fruit.toRemove) continue;
+        this.refreshFruitRadius(fruit);
+      }
+      if (this.nextFruit) {
+        const r = this.effectiveRadius(this.nextFruit.type);
+        this.nextFruit.radius = r;
+        this.nextFruitX = clamp(this.nextFruitX, r, this.containerWidth - r);
+        this.nextFruit.x = this.nextFruitX;
+      }
+    }
+
+    applyRogueShrinkCard(card, tierIndex) {
+      if (!card || !card.effect) return;
+      if (!this.rogueShrink || typeof this.rogueShrink !== 'object') this.rogueShrink = { allPct: 0, tierPct: {} };
+      const shrink = this.rogueShrink;
+      if (!shrink.tierPct || typeof shrink.tierPct !== 'object') shrink.tierPct = {};
+      if (card.effect.shrinkAllPct) {
+        shrink.allPct = clamp((Number(shrink.allPct) || 0) + Number(card.effect.shrinkAllPct), 0, 200);
+      }
+      if (card.effect.shrinkTierPct && tierIndex !== undefined && tierIndex !== null) {
+        const key = String(tierIndex);
+        shrink.tierPct[key] = clamp((Number(shrink.tierPct[key]) || 0) + Number(card.effect.shrinkTierPct), 0, 200);
+      }
+      this.refreshRogueRadii();
+    }
+
+    recalcRogueScore() {
+      const base = clamp(Number(this.rogueBase) || 0, 0, ROGUE_BASE_SCORE_CAP);
+      const multBp = 10000 + this.rogueCardBonusBp();
+      const next = Math.floor(base * multBp / 10000);
+      this.score = Math.max(0, Math.min(ROGUE_MAX_SCORE, next));
+      return this.score;
+    }
+
+    addRogueBase(delta) {
+      const before = this.score;
+      this.rogueBase = clamp((Number(this.rogueBase) || 0) + Number(delta || 0), 0, ROGUE_BASE_SCORE_CAP);
+      this.recalcRogueScore();
+      return this.score - before;
+    }
+
+    rogueCardMergeBonus(newType, isTopPair, ctx = {}) {
+      const tier = (Number(newType) || 0) + 1;
+      let bonus = 0;
+      const shrunkSet = new Set();
+      for (const f of this.fruits || []) {
+        if (f && !f.toRemove && this.fruitIsShrunk(f)) shrunkSet.add(f);
+      }
+      for (const f of [ctx && ctx.fruitA, ctx && ctx.fruitB]) {
+        if (f && this.fruitIsShrunk(f)) shrunkSet.add(f);
+      }
+      const shrunkCount = shrunkSet.size;
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        const effect = card && card.effect;
+        if (!effect) continue;
+        if (effect.flatEvery) bonus += effect.flatEvery;
+        if (effect.flatTier && tier >= effect.flatTier.min && tier <= effect.flatTier.max) bonus += effect.flatTier.value;
+        if (isTopPair && effect.topPairBonus) bonus += effect.topPairBonus;
+        if (effect.chanceFlat) {
+          const chance = clamp(Number(effect.chanceFlat.chancePct) || 0, 0, 100);
+          if (chance > 0 && Math.random() * 100 < chance) bonus += Number(effect.chanceFlat.value) || 0;
+        }
+        if (effect.skillCarryBonus && ctx && ctx.hasSkill) bonus += effect.skillCarryBonus;
+        if (effect.overlapFlat && ctx && Number(ctx.overlap) > 0) bonus += effect.overlapFlat * Number(ctx.overlap);
+        if (effect.shrunkBallBonus) bonus += effect.shrunkBallBonus * shrunkCount;
+      }
+      return bonus;
+    }
+
+    rogueShrunkMergeDoubleActive() {
+      return (this.rogueDeck || []).some(id => {
+        const card = ROGUE_CARD_BY_ID[id];
+        return !!(card && card.effect && card.effect.shrunkMergeDouble);
+      });
+    }
+
+    deckSummary(maxLen = 240) {
+      const counts = this.rogueDeckCounts();
+      const parts = [];
+      for (const [id, count] of counts) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (!card) continue;
+        if (count > 1) {
+          const isInstant = !!(card.effect && card.effect.instant);
+          parts.push(isInstant ? `${card.name} Lv.${count}` : `${card.name}×${count}`);
+        } else {
+          parts.push(card.name);
+        }
+      }
+      const text = parts.join('、');
+      if (!maxLen || text.length <= maxLen) return text;
+      return text.slice(0, Math.max(0, maxLen - 1)) + '…';
+    }
+
+    applyModeUi() {
+      const rogue = this.isRogue();
+      if (this.gameRootEl) {
+        this.gameRootEl.classList.toggle('rogue-mode', rogue);
+        this.gameRootEl.dataset.mode = this.mode;
+      }
+      if (this.skillCardEl) this.skillCardEl.hidden = rogue;
+      if (this.rogueCardEl) this.rogueCardEl.hidden = !rogue;
+      if (this.rogueBonusCardEl) this.rogueBonusCardEl.hidden = !rogue;
+      if (this.modeToggleBtn) {
+        this.modeToggleBtn.textContent = rogue ? '🎲 切回经典' : '🎲 肉鸽模式';
+        this.modeToggleBtn.classList.toggle('rogue', rogue);
+        this.modeToggleBtn.setAttribute('aria-pressed', String(rogue));
+        this.modeToggleBtn.title = rogue
+          ? '当前为 Roguelike 模式（独立榜单）：点击切回经典模式'
+          : '当前为经典模式：点击切换到 Roguelike 模式（独立榜单）';
+      }
+      if (this.bonusCardEl) {
+        this.bonusCardEl.title = rogue
+          ? `肉鸽模式不享受经典合成加成；卡牌倍率加法叠加，上限 ×4.0（+300%）。分数上限 ${ROGUE_MAX_SCORE.toLocaleString('zh-CN')}`
+          : '当前场上最高阶豆沙达到第 4 阶起，每高一阶所有合成得分 ×2；删除高阶球倍率会下降';
+      }
+      if (this.bonusLabelEl) this.bonusLabelEl.textContent = rogue ? '肉鸽 · 卡牌倍率' : '当前合成加成';
+      this.renderRoguePanel();
+    }
+
+    toggleMode() {
+      const next = this.isRogue() ? 'classic' : 'rogue';
+      if (!this.gameOver) this.saveGame();
+      this.mode = next;
+      try { localStorage.setItem(MERGE_MODE_KEY, next); } catch (e) {}
+      this.highScore = this.readBestScore(next);
+      this.applyModeUi();
+      const saved = this.readSavedGame();
+      if (saved && (saved.mode || 'classic') === next) this.resumeFromSave(saved);
+      else this.init(true);
+      this.showToast(next === 'rogue' ? '已进入肉鸽模式：被动自动生效，主动技能在左侧点击释放' : '已切回经典模式');
+    }
+
     bindUI() {
       const clickSound = () => { if (window.__gameSound) window.__gameSound.play('click'); };
 
+      if (this.modeToggleBtn) {
+        this.modeToggleBtn.addEventListener('click', () => {
+          clickSound();
+          this.toggleMode();
+        });
+      }
       this.skillBtns.forEach(btn => {
         btn.addEventListener('click', () => {
           clickSound();
@@ -414,6 +1198,14 @@
         });
       });
       if (this.submitBtn) this.submitBtn.addEventListener('click', () => this.submitScore());
+      window.addEventListener('resize', () => this.hideRogueTooltip());
+      window.addEventListener('scroll', () => this.hideRogueTooltip(), true);
+      document.addEventListener('pointerdown', (e) => {
+        if (!this.rogueTooltipEl || this.rogueTooltipEl.hidden) return;
+        const target = e && e.target;
+        if (target && target.closest && target.closest('.merge-rogue-skill-chip, .merge-rogue-active-btn')) return;
+        this.hideRogueTooltip();
+      });
       if (this.nicknameInput) {
         this.nicknameInput.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
@@ -459,7 +1251,7 @@
       const aim = (e) => {
         const p = posFromEvent(e);
         this.pointer = p;
-        if (this.skillMode) return;
+        if (this.skillMode || this.rogueTarget) return;
         if (this.gameOver || !this.nextFruit || this.isPaused) return;
         const r = this.nextFruit.radius;
         this.nextFruitX = clamp(p.x, r, this.containerWidth - r);
@@ -473,8 +1265,10 @@
       this.canvas.addEventListener('click', (e) => {
         const p = posFromEvent(e);
         if (this.gameOver) return;
+        if (this.cardModal && !this.cardModal.hidden) return;
         if (this.isPaused) { this.togglePause(); return; }
         if (!this.levelsReady) return;
+        if (this.rogueTarget) { this.handleRogueTargetClick(p); return; }
         if (this.skillMode) { this.handleSkillClick(p); return; }
         this.dropFruit();
       });
@@ -484,12 +1278,17 @@
         if (!this.isOpen()) return;
         const chooseOpen = this.chooseModal && !this.chooseModal.hidden;
         const lbOpen = this.lbModal && !this.lbModal.hidden;
-        if (e.key === 'Escape' && (chooseOpen || lbOpen || this.skillMode)) {
+        const cardOpen = this.cardModal && !this.cardModal.hidden;
+        if (e.key === 'Escape' && (chooseOpen || lbOpen || this.skillMode || this.rogueTarget)) {
           if (chooseOpen) this.closeChoose();
           else if (lbOpen) this.lbModal.hidden = true;
           else this.cancelSkill();
           e.preventDefault();
           e.stopPropagation();
+          return;
+        }
+        if (cardOpen) {
+          if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') e.preventDefault();
           return;
         }
         if (window.__gameModal && !window.__gameModal.wantsKeys('merge', e)) return;
@@ -521,12 +1320,12 @@
 
       window.addEventListener('blur', () => {
         if (!this.isOpen()) return;
-        if (!this.gameOver && !this.isPaused && this.resultModal && this.resultModal.hidden) {
+        if (!this.gameOver && !this.isPaused && this.resultModal && this.resultModal.hidden && (!this.cardModal || this.cardModal.hidden)) {
           this.togglePause();
         }
       });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden && this.isOpen() && !this.gameOver && !this.isPaused) {
+        if (document.hidden && this.isOpen() && !this.gameOver && !this.isPaused && (!this.cardModal || this.cardModal.hidden)) {
           this.togglePause();
         }
         if (document.hidden && this.isOpen()) this.saveGame();
@@ -542,12 +1341,15 @@
 
     onClose() {
       this.saveGame();
+      this.hideRogueTooltip();
       this.skillMode = null;
+      this.rogueTarget = null;
       this.swapFirst = null;
       this.updateSkillBanner();
       if (this.chooseModal) this.chooseModal.hidden = true;
       if (this.lbModal) this.lbModal.hidden = true;
       if (this.resultModal) this.resultModal.hidden = true;
+      if (this.cardModal) this.cardModal.hidden = true;
     }
 
     init(pick = true) {
@@ -581,14 +1383,32 @@
       this.danger = 0;
       this.shake = 0;
       this.acc = 0;
+      this.rogueBase = 0;
+      this.rogueDeck = [];
+      this.rogueShields = 0;
+      this.rogueFreeSkillRolls = 0;
+      this.rogueLegendarySeen = 0;
+      this.cardProgress = 0;
+      this.rogueContract = null;
+      this.leapReadyAt = 0;
+      this.aegisReadyAt = 0;
+      this.rogueActives = {};
+      this.rogueShrink = { allPct: 0, tierPct: {} };
+      this.pendingShrinkCard = null;
+      this.roguePhoenixUsed = 0;
+      this.rogueTarget = null;
+      this.cardChoices = [];
+      this.lastContractHud = '';
       this.nextFruitX = this.containerWidth / 2;
       if (this.resultModal) this.resultModal.hidden = true;
       if (this.chooseModal) this.chooseModal.hidden = true;
       if (this.lbModal) this.lbModal.hidden = true;
+      if (this.cardModal) this.cardModal.hidden = true;
       if (this.feedbackEl) { this.feedbackEl.hidden = true; this.feedbackEl.textContent = ''; }
       this.updateSkillBanner();
       this.updateEnergy();
       this.createNextFruit();
+      this.applyModeUi();
       this.updateHud();
       this.renderAtlas();
       gameLogger.info('游戏重新开始');
@@ -614,8 +1434,11 @@
 
     serializeSavedGame() {
       if (!this.levelsReady || !this.nextFruit) return null;
-      return {
+      const rogue = this.isRogue();
+      const now = performance.now();
+      const data = {
         v: 1,
+        mode: this.mode,
         ts: Date.now(),
         levels: this.emoteTypes.map(t => ({ file: t.file || '', name: t.name || '' })),
         score: this.score,
@@ -624,7 +1447,11 @@
         drops: this.drops,
         energy: this.energy,
         queued: this.queued,
-        nextFruit: { type: this.nextFruit.type, x: this.nextFruit.x },
+        nextFruit: {
+          type: this.nextFruit.type,
+          x: this.nextFruit.x,
+          skills: Array.isArray(this.nextFruit.skills) ? this.nextFruit.skills.map(s => ({ id: s.id, lv: s.lv })) : [],
+        },
         fruits: this.fruits
           .filter(f => !f.toRemove)
           .map(f => ({
@@ -633,13 +1460,53 @@
             y: Math.round(f.y * 100) / 100,
             vx: Math.round((f.vx || 0) * 100) / 100,
             vy: Math.round((f.vy || 0) * 100) / 100,
+            skills: rogue && Array.isArray(f.skills) ? f.skills.map(s => ({ id: s.id, lv: s.lv })) : undefined,
+            scale: rogue ? Math.round(this.fruitScale(f) * 1000) / 1000 : undefined,
           })),
       };
+      if (rogue) {
+        const c = this.rogueContract;
+        const actives = {};
+        for (const [id, rec] of Object.entries(this.rogueActives || {})) {
+          const def = ROGUE_SKILL_DEFS[id];
+          if (!def || def.type !== 'active' || !rec) continue;
+          actives[id] = {
+            lv: clamp(Math.trunc(Number(rec.lv) || 1), 1, def.maxLv),
+            charges: clamp(Math.trunc(Number(rec.charges) || 0), 0, this.rogueActiveChargeCap(id)),
+            capBonus: Math.max(0, Math.trunc(Number(rec.capBonus) || 0)),
+          };
+        }
+        data.rogue = {
+          base: this.rogueBase,
+          deck: this.rogueDeck.slice(),
+          shields: this.rogueShields,
+          freeSkillRolls: this.rogueFreeSkillRolls,
+          legendarySeen: this.rogueLegendarySeen,
+          cardProgress: this.cardProgress,
+          leapCooldownMs: Math.max(0, (this.leapReadyAt || 0) - now),
+          aegisCooldownMs: Math.max(0, (this.aegisReadyAt || 0) - now),
+          contract: c && c.active ? {
+            remainingMs: Math.max(0, Number(c.remainingMs) || 0),
+            progress: c.progress,
+            need: c.need,
+            penalty: c.penalty,
+          } : null,
+          actives,
+          shrink: {
+            allPct: Math.max(0, Number(this.rogueShrink && this.rogueShrink.allPct) || 0),
+            tierPct: Object.fromEntries(Object.entries((this.rogueShrink && this.rogueShrink.tierPct) || {})
+              .map(([k, v]) => [String(k), Math.max(0, Number(v) || 0)])),
+          },
+          phoenixUsed: Math.max(0, Math.trunc(Number(this.roguePhoenixUsed) || 0)),
+          pendingCards: this.cardChoices.length ? this.cardChoices.map(card => card.id) : [],
+        };
+      }
+      return data;
     }
 
     readSavedGame() {
       try {
-        const raw = localStorage.getItem(MERGE_SAVE_KEY);
+        const raw = localStorage.getItem(this.saveKey());
         if (!raw) return null;
         const data = JSON.parse(raw);
         if (!data || data.v !== 1) return null;
@@ -653,37 +1520,27 @@
     }
 
     clearSavedGame() {
-      try { localStorage.removeItem(MERGE_SAVE_KEY); } catch (e) {}
+      try { localStorage.removeItem(this.saveKey()); } catch (e) {}
     }
 
     saveGame() {
       if (!this.levelsReady || this.gameOver || this.restoring) return;
-      if (this.score <= 0 && this.fruits.length === 0 && this.drops === 0) return;
+      const cardOpen = !!(this.cardModal && !this.cardModal.hidden) || this.cardChoices.length > 0;
+      if (this.score <= 0 && this.fruits.length === 0 && this.drops === 0 && !cardOpen) return;
       const data = this.serializeSavedGame();
       if (!data) return;
       try {
-        localStorage.setItem(MERGE_SAVE_KEY, JSON.stringify(data));
+        localStorage.setItem(this.saveKey(), JSON.stringify(data));
         this.savedAt = new Date();
         this.updateSaveStatus(true);
       } catch (e) {}
     }
 
     loadSavedImages(levels) {
-      return Promise.all(levels.map((item) => new Promise((resolve) => {
+      return Promise.all(levels.map((item) => {
         const file = item && item.file;
-        if (!file) { resolve(null); return; }
-        const img = new Image();
-        let done = false;
-        const finish = (ok) => {
-          if (done) return;
-          done = true;
-          resolve(ok ? img : null);
-        };
-        img.onload = () => finish(true);
-        img.onerror = () => finish(false);
-        setTimeout(() => finish(img.complete && img.naturalWidth > 0), 6000);
-        img.src = `${base}/assets/images/emotes/${file}`;
-      })));
+        return file ? LevelPicker.loadGameImage(file) : Promise.resolve(null);
+      }));
     }
 
     open() {
@@ -715,36 +1572,115 @@
         this.energy = clamp(parseInt(data.energy, 10) || 0, 0, this.MAX_ENERGY);
         const queued = parseInt(data.queued, 10);
         this.queued = (queued >= 0 && queued < this.emoteTypes.length) ? queued : 0;
+        const rogue = this.isRogue();
+        const savedRogue = rogue && data.rogue && typeof data.rogue === 'object' ? data.rogue : {};
+        const now = performance.now();
+        this.rogueBase = 0;
+        this.rogueDeck = [];
+        this.rogueShields = 0;
+        this.rogueFreeSkillRolls = 0;
+        this.rogueLegendarySeen = 0;
+        this.cardProgress = 0;
+        this.rogueContract = null;
+        this.leapReadyAt = 0;
+        this.aegisReadyAt = 0;
+        this.rogueActives = {};
+        this.rogueShrink = { allPct: 0, tierPct: {} };
+        this.pendingShrinkCard = null;
+        this.roguePhoenixUsed = 0;
+        this.rogueTarget = null;
+        this.cardChoices = [];
+        let pendingChoices = [];
+        if (rogue) {
+          this.rogueBase = clamp(Number(savedRogue.base) || 0, 0, ROGUE_BASE_SCORE_CAP);
+          this.rogueDeck = Array.isArray(savedRogue.deck) ? savedRogue.deck.filter(id => ROGUE_CARD_BY_ID[id]) : [];
+          this.rogueShields = clamp(Math.trunc(Number(savedRogue.shields) || 0), 0, ROGUE_SHIELD_MAX);
+          this.rogueFreeSkillRolls = Math.max(0, Math.trunc(Number(savedRogue.freeSkillRolls) || 0));
+          this.rogueLegendarySeen = clamp(Math.trunc(Number(savedRogue.legendarySeen) || 0), 0, ROGUE_LEGENDARY_MAX);
+          this.cardProgress = Math.max(0, Math.trunc(Number(savedRogue.cardProgress) || 0));
+          this.leapReadyAt = now + Math.max(0, Number(savedRogue.leapCooldownMs) || 0);
+          this.aegisReadyAt = now + Math.max(0, Number(savedRogue.aegisCooldownMs) || 0);
+          const savedShrink = savedRogue.shrink && typeof savedRogue.shrink === 'object' ? savedRogue.shrink : {};
+          const tierPct = {};
+          if (savedShrink.tierPct && typeof savedShrink.tierPct === 'object') {
+            for (const [k, v] of Object.entries(savedShrink.tierPct)) {
+              const idx = Math.trunc(Number(k));
+              const pct = clamp(Number(v) || 0, 0, 200);
+              if (idx >= 0 && idx < this.emoteTypes.length && pct > 0) tierPct[String(idx)] = pct;
+            }
+          }
+          this.rogueShrink = { allPct: clamp(Number(savedShrink.allPct) || 0, 0, 200), tierPct };
+          this.roguePhoenixUsed = Math.max(0, Math.trunc(Number(savedRogue.phoenixUsed) || 0));
+          const savedActives = savedRogue.actives && typeof savedRogue.actives === 'object' ? savedRogue.actives : {};
+          for (const [id, rec] of Object.entries(savedActives)) {
+            const def = ROGUE_SKILL_DEFS[id];
+            if (!def || def.type !== 'active' || !rec) continue;
+            const liveRec = this.ensureRogueActive(id, rec.lv);
+            if (liveRec) liveRec.capBonus = Math.max(0, Math.trunc(Number(rec.capBonus) || 0));
+            this.addRogueActiveCharges(id, rec.lv, Number(rec.charges) || 0);
+          }
+          if (savedRogue.contract && typeof savedRogue.contract === 'object') {
+            const c = savedRogue.contract;
+            this.rogueContract = {
+              active: true,
+              remainingMs: Math.max(0, Number(c.remainingMs) || 0),
+              progress: Math.max(0, Math.trunc(Number(c.progress) || 0)),
+              need: Math.max(1, Math.trunc(Number(c.need) || ROGUE_CONTRACT_NEED)),
+              penalty: Math.max(0, Math.trunc(Number(c.penalty) || ROGUE_CONTRACT_PENALTY)),
+            };
+          }
+          if (Array.isArray(savedRogue.pendingCards)) {
+            pendingChoices = savedRogue.pendingCards.map(id => ROGUE_CARD_BY_ID[id]).filter(Boolean);
+          }
+        }
         const nfType = clamp(Math.trunc(Number(data.nextFruit.type)) || 0, 0, this.emoteTypes.length - 1);
         const nt = this.emoteTypes[nfType];
+        const nfRadius = this.effectiveRadius(nfType);
         const savedX = Number(data.nextFruit.x);
-        const nextX = Number.isFinite(savedX) ? clamp(savedX, nt.radius, this.containerWidth - nt.radius) : this.containerWidth / 2;
+        const nextX = Number.isFinite(savedX) ? clamp(savedX, nfRadius, this.containerWidth - nfRadius) : this.containerWidth / 2;
         this.nextFruitX = nextX;
-        this.nextFruit = { type: nfType, x: nextX, y: 54, vx: 0, vy: 0, radius: nt.radius, color: nt.color, pop: 0 };
-        const now = performance.now();
+        this.nextFruit = {
+          type: nfType, x: nextX, y: 54, vx: 0, vy: 0, radius: nfRadius, color: nt.color, pop: 0,
+          skills: rogue ? rogueSanitizeSkills(data.nextFruit.skills, this.rogueSkillSlots()) : [],
+        };
+        const savedNow = performance.now();
         this.fruits = data.fruits.map((f) => {
           if (!f || !Number.isFinite(Number(f.type))) return null;
           const ti = Math.trunc(Number(f.type));
           if (ti < 0 || ti >= this.emoteTypes.length) return null;
           const tt = this.emoteTypes[ti];
+          const scale = rogue ? clamp(Number(f.scale) || 1, 0.2, 1) : 1;
+          const fr = Math.max(6, this.effectiveRadius(ti) * scale);
           let x = Number(f.x);
           let y = Number(f.y);
           if (!Number.isFinite(x)) x = this.containerWidth / 2;
           if (!Number.isFinite(y)) y = this.containerHeight / 2;
-          x = clamp(x, tt.radius, this.containerWidth - tt.radius);
-          y = clamp(y, tt.radius, this.containerHeight - tt.radius);
+          x = clamp(x, fr, this.containerWidth - fr);
+          y = clamp(y, fr, this.containerHeight - fr);
           return {
             type: ti,
             x,
             y,
             vx: clamp(Number(f.vx) || 0, -this.maxSpeedX, this.maxSpeedX),
             vy: clamp(Number(f.vy) || 0, -this.maxSpeedY, this.maxSpeedY),
-            radius: tt.radius,
+            radius: fr,
             color: tt.color,
+            scale,
             pop: 0,
-            bornAt: now - 2000,
+            bornAt: savedNow - 2000,
+            skills: rogue ? rogueSanitizeSkills(f.skills, this.rogueSkillSlots()) : [],
           };
         }).filter(Boolean);
+        if (rogue) {
+          const seenBalls = [this.nextFruit, ...this.fruits];
+          for (const ball of seenBalls) {
+            for (const s of (ball && ball.skills) || []) {
+              const def = s && ROGUE_SKILL_DEFS[s.id];
+              if (def && def.type === 'active') this.ensureRogueActive(s.id, s.lv);
+            }
+          }
+          this.recalcRogueScore();
+        }
         this.gameOver = false;
         this.resultShown = false;
         this.newRecord = false;
@@ -764,14 +1700,17 @@
         if (this.resultModal) this.resultModal.hidden = true;
         if (this.chooseModal) this.chooseModal.hidden = true;
         if (this.lbModal) this.lbModal.hidden = true;
+        if (this.cardModal) this.cardModal.hidden = true;
         if (this.feedbackEl) { this.feedbackEl.hidden = true; this.feedbackEl.textContent = ''; }
         this.updateSkillBanner();
         this.updateEnergy();
         this.updateNextHud();
+        this.applyModeUi();
         this.updateHud();
         this.renderAtlas();
         this.savedAt = new Date();
         this.updateSaveStatus(true);
+        if (pendingChoices.length) this.openRogueCardModal(pendingChoices);
         this.showToast(this.score > 0 ? `已恢复上次进度（${this.score} 分）` : '已恢复上次进度');
         gameLogger.info('已恢复自动保存的进度');
       });
@@ -787,6 +1726,7 @@
     }
 
     getScoreMultiplier(extraType) {
+      if (this.isRogue()) return 1; // 肉鸽模式不享受经典“合成加成”
       let top = this.getBoardTopType();
       if (typeof extraType === 'number' && extraType > top) top = extraType;
       // 按当前场上拥有的最高阶豆沙计算：第 4 阶起 ×2，之后每高一阶再 ×2；删除高阶球会立刻降低倍率
@@ -795,6 +1735,23 @@
     }
 
     updateHud() {
+      if (this.isRogue()) {
+        this.recalcRogueScore();
+        this.setNum(this.scoreEl, this.score);
+        this.setNum(this.bestEl, Math.max(this.highScore, this.score));
+        if (this.mergesEl) this.setNum(this.mergesEl, this.merges);
+        if (this.highestEl) this.highestEl.textContent = (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '—';
+        if (this.multiplierEl) this.multiplierEl.textContent = `×${this.rogueMultiplier().toFixed(2)}`;
+        if (this.bonusOwnEl) {
+          const interval = this.rogueCardInterval();
+          const left = Math.max(0, interval - this.cardProgress);
+          const text = `卡组 ${this.rogueDeck.length} 张 · 下一张还差 ${left} 次合成`;
+          this.bonusOwnEl.textContent = text;
+          this.bonusOwnEl.title = text;
+        }
+        if (this.bonusRateEl) this.bonusRateEl.textContent = `基础分 ${this.rogueBase.toLocaleString('zh-CN')} / ${ROGUE_BASE_SCORE_CAP.toLocaleString('zh-CN')}`;
+        return;
+      }
       this.setNum(this.scoreEl, this.score);
       this.setNum(this.bestEl, Math.max(this.highScore, this.score));
       if (this.mergesEl) this.setNum(this.mergesEl, this.merges);
@@ -817,6 +1774,10 @@
     }
 
     updateEnergy() {
+      if (this.isRogue()) {
+        this.updateSkillBanner();
+        return;
+      }
       const full = clamp(this.energy, 0, this.MAX_ENERGY);
       if (this.energyTextEl) this.energyTextEl.textContent = `${full} / ${this.MAX_ENERGY} 费`;
       this.energySegs.forEach((seg, i) => {
@@ -842,7 +1803,25 @@
 
     updateSkillBanner() {
       if (!this.skillBanner) return;
-      if (!this.skillMode) {
+      if (this.rogueTarget) {
+        this.skillBanner.hidden = false;
+        const def = ROGUE_SKILL_DEFS[this.rogueTarget.id];
+        let text = '';
+        if (this.rogueTarget.id === 'swap') {
+          text = this.rogueTarget.first
+            ? '再点击另一只豆沙完成交换（消耗 1 次使用次数）'
+            : '点击第一只豆沙进行交换（消耗 1 次使用次数）';
+        } else if (this.rogueTarget.id === 'shrinkTierNow') {
+          text = '点击某阶级的一只豆沙，缩小当前场上该阶级全部豆沙（消耗 1 次使用次数）';
+        } else if (this.rogueTarget.id === 'eternalShrink') {
+          text = '点击某阶级的一只豆沙，使该阶级豆沙永久缩小（消耗 1 次使用次数）';
+        } else {
+          text = `点击一只豆沙释放「${def ? def.name : '技能'}」（消耗 1 次使用次数）`;
+        }
+        if (this.skillBannerText) this.skillBannerText.textContent = text;
+        return;
+      }
+      if (this.isRogue() || !this.skillMode) {
         this.skillBanner.hidden = true;
         return;
       }
@@ -862,14 +1841,15 @@
       this.queued = Math.floor(Math.random() * 3);
       this.updateNextHud();
       const type = this.emoteTypes[fruitIndex];
-      this.nextFruitX = clamp(this.nextFruitX, type.radius, this.containerWidth - type.radius);
+      const radius = this.effectiveRadius(fruitIndex);
+      this.nextFruitX = clamp(this.nextFruitX, radius, this.containerWidth - radius);
       this.nextFruit = {
         type: fruitIndex,
         x: this.nextFruitX,
         y: 54,
         vx: 0,
         vy: 0,
-        radius: type.radius,
+        radius,
         color: type.color,
         pop: 0,
       };
@@ -917,6 +1897,694 @@
       if (this.atlasCountEl) this.atlasCountEl.textContent = `${this.maxType + 1} / ${this.emoteTypes.length} 阶`;
     }
 
+    renderRoguePanel() {
+      if (!this.rogueCardEl) return;
+      if (!this.isRogue()) { this.hideRogueTooltip(); return; }
+      this.hideRogueTooltip();
+      if (this.rogueShieldsEl) this.rogueShieldsEl.textContent = `🛡 ${this.rogueShields}/${ROGUE_SHIELD_MAX}`;
+      if (this.rogueStatsEl) {
+        const interval = this.rogueCardInterval();
+        const left = Math.max(0, interval - this.cardProgress);
+        this.rogueStatsEl.textContent = `卡牌进度 ${Math.min(this.cardProgress, interval)}/${interval}（还差 ${left} 次合成） · 技能槽 ${this.rogueSkillSlots()} · 基础分 ${this.rogueBase.toLocaleString('zh-CN')}/${ROGUE_BASE_SCORE_CAP.toLocaleString('zh-CN')}`;
+      }
+      this.renderRogueActives();
+      this.renderRogueBonuses();
+      if (this.rogueDeckEl) {
+        const summary = this.deckSummary(0);
+        this.rogueDeckEl.textContent = `卡组（${this.rogueDeck.length}）：${summary || '尚未选牌'}`;
+        this.rogueDeckEl.title = summary || `每 ${this.rogueCardInterval()} 次合成触发三选一卡牌`;
+      }
+      this.updateRogueContractHud();
+    }
+
+    renderRogueBonuses() {
+      const el = this.rogueBonusListEl;
+      if (!el) return;
+      el.innerHTML = '';
+      const sum = {
+        multBp: 0, intervalDelta: 0, skillSlots: 0,
+        upgradePct: 0, skillChancePct: 0, flatEvery: 0, topPairBonus: 0, shield: 0,
+        chanceCards: 0, skillCarryBonus: 0, overlapFlat: 0, extraSkillRollPct: 0,
+        mergeProgress: 0, leapCount: 0, phoenixCount: 0,
+        shrunkBallBonus: 0, shrunkMergeDouble: 0,
+      };
+      const instantCounts = new Map();
+      for (const id of this.rogueDeck || []) {
+        const card = ROGUE_CARD_BY_ID[id];
+        const eff = card && card.effect;
+        if (!eff) continue;
+        if (eff.multBp) sum.multBp += eff.multBp;
+        if (eff.intervalDelta) sum.intervalDelta += eff.intervalDelta;
+        if (eff.skillSlots) sum.skillSlots += eff.skillSlots;
+        if (eff.upgradePct) sum.upgradePct += eff.upgradePct;
+        if (eff.skillChancePct) sum.skillChancePct += eff.skillChancePct;
+        if (eff.flatEvery) sum.flatEvery += eff.flatEvery;
+        if (eff.topPairBonus) sum.topPairBonus += eff.topPairBonus;
+        if (eff.shield) sum.shield += eff.shield;
+        if (eff.chanceFlat) sum.chanceCards++;
+        if (eff.skillCarryBonus) sum.skillCarryBonus += eff.skillCarryBonus;
+        if (eff.overlapFlat) sum.overlapFlat += eff.overlapFlat;
+        if (eff.extraSkillRollPct) sum.extraSkillRollPct += eff.extraSkillRollPct;
+        if (eff.mergeProgress) sum.mergeProgress += eff.mergeProgress;
+        if (eff.leap) sum.leapCount++;
+        if (eff.phoenix) sum.phoenixCount++;
+        if (eff.shrunkBallBonus) sum.shrunkBallBonus += eff.shrunkBallBonus;
+        if (eff.shrunkMergeDouble) sum.shrunkMergeDouble++;
+        if (eff.instant) instantCounts.set(id, (instantCounts.get(id) || 0) + 1);
+      }
+      const items = [];
+      const add = (text, title, tone = '') => items.push({ text, title, tone });
+      if (sum.multBp > 0) {
+        const capped = Math.min(ROGUE_CARD_MULT_CAP_BP, sum.multBp);
+        add(`倍率 +${Math.round(capped / 100)}%`, `当前卡牌倍率 ×${this.rogueMultiplier().toFixed(2)}，上限 +300%（×4.0）`, 'gold');
+      }
+      if (sum.intervalDelta > 0) {
+        const interval = this.rogueCardInterval();
+        add(`间隔 -${ROGUE_CARD_INTERVAL_BASE - interval}（每 ${interval} 次）`, `每 ${interval} 次合成触发三选一；基础 25 次，最低 10 次`, 'blue');
+      }
+      const slots = this.rogueSkillSlots();
+      if (slots > ROGUE_SKILL_SLOTS_BASE) add(`技能槽 +${slots - ROGUE_SKILL_SLOTS_BASE}（${slots}）`, `每球可携带技能槽 ${slots}/${ROGUE_SKILL_SLOTS_MAX}`, 'blue');
+      for (const [id, rec] of Object.entries(this.rogueActives || {})) {
+        const def = ROGUE_SKILL_DEFS[id];
+        if (!def || def.type !== 'active' || !rec) continue;
+        const capBonus = Math.max(0, Math.trunc(Number(rec.capBonus) || 0));
+        if (capBonus > 0) add(`${def.name} 次数上限 +${capBonus}（${this.rogueActiveChargeCap(id)}）`, `卡牌随机强化了「${def.name}」的使用次数上限 +${capBonus}`, 'pink');
+      }
+      if (sum.upgradePct > 0) add(`重复升级 +${sum.upgradePct}%`, `合成双方携带相同技能时，额外升级概率 +${sum.upgradePct}%`, 'pink');
+      if (sum.skillChancePct > 0) {
+        const percent = (tier) => Math.round(this.rogueSkillChance(tier) * 100);
+        add(`技能觉醒 +${sum.skillChancePct}%`, `6 阶及以上觉醒概率加算 +${sum.skillChancePct}%（最高 60%）\n当前：6阶 ${percent(6)}% / 7阶 ${percent(7)}% / 8阶 ${percent(8)}% / 9阶+ ${percent(9)}%`, 'violet');
+      }
+      const instantBp = this.rogueInstantScoreBonusBp();
+      if (instantBp > 0) add(`即时得分 +${Math.round(instantBp / 100)}%`, `立即得分卡获得的分数 +${Math.round(instantBp / 100)}%（最高 +150%）；直接得分流派加成`, 'gold');
+      const skillBp = this.rogueSkillScoreBonusBp();
+      if (skillBp > 0) add(`技能得分 +${Math.round(skillBp / 100)}%`, `所有主动技能直接获得的分数 +${Math.round(skillBp / 100)}%（仅传说卡「技能大师」提供，最高 +300%）；技能得分流派核心`, 'pink');
+      if (sum.flatEvery > 0) add(`每次合成 +${sum.flatEvery} 分`, `每次合成额外 +${sum.flatEvery} 基础分`, 'gold');
+      if (sum.topPairBonus > 0) add(`双沙合璧 +${sum.topPairBonus} 分`, `双沙合璧时额外 +${sum.topPairBonus} 基础分`, 'gold');
+      if (sum.chanceCards > 0) add(`概率加分 ×${sum.chanceCards}`, `每次合成按概率额外加分（幸运竹签 / 双份豆沙，可叠加）`, 'gold');
+      if (sum.skillCarryBonus > 0) add(`带技能球 +${sum.skillCarryBonus} 分`, `合成出的新球携带主动技能时额外 +${sum.skillCarryBonus} 基础分`, 'pink');
+      if (sum.overlapFlat > 0) add(`共鸣 +${sum.overlapFlat}/重复技能`, `双方拥有相同主动技能时，每个重复技能额外 +${sum.overlapFlat} 基础分`, 'pink');
+      if (sum.extraSkillRollPct > 0) add(`额外觉醒 +${Math.min(100, sum.extraSkillRollPct)}%`, `每次合成 ${Math.min(100, sum.extraSkillRollPct)}% 概率额外获得 1 次技能抽取`, 'violet');
+      if (sum.mergeProgress > 0) add(`卡牌进度 +${sum.mergeProgress}/次合成`, `每次合成额外推进 ${sum.mergeProgress} 次卡牌进度`, 'blue');
+      if (sum.leapCount > 0) add(`跃迁契约 ×${sum.leapCount}`, `同阶合成且 10 秒冷却就绪时新球直接升 2 阶`, 'pink');
+      if (sum.phoenixCount > 0) add(`涅槃 ×${sum.phoenixCount}（剩余 ${Math.max(0, sum.phoenixCount - (this.roguePhoenixUsed || 0))} 次）`, `即将溢出时清空最上方 3 只球免除失败（每张 1 次）`, 'gold');
+      if (sum.shield > 0) add(`护盾卡 +${sum.shield}（${this.rogueShields}/${ROGUE_SHIELD_MAX}）`, `防溢出护盾 ${this.rogueShields}/${ROGUE_SHIELD_MAX}`, 'blue');
+      const shrink = this.rogueShrink || {};
+      if ((Number(shrink.allPct) || 0) > 0) add(`全体缩小 -${Math.round(Number(shrink.allPct))}%`, `所有豆沙体型缩小 ${Math.round(Number(shrink.allPct))}%，最低保留 40%`, 'green');
+      for (const [key, pct] of Object.entries(shrink.tierPct || {})) {
+        const p = Math.round(Number(pct) || 0);
+        if (p <= 0) continue;
+        const idx = Number(key);
+        add(`${idx + 1}阶缩小 -${p}%`, `第 ${idx + 1} 阶豆沙体型缩小 ${p}%（可叠加，最低保留 40%）`, 'green');
+      }
+      const aliveNow = (this.fruits || []).filter(f => f && !f.toRemove);
+      const shrunkNow = aliveNow.filter(f => this.fruitIsShrunk(f)).length;
+      const miniNow = aliveNow.filter(f => this.fruitIsMini(f)).length;
+      if (sum.shrunkBallBonus > 0) add(`缩小联动 +${sum.shrunkBallBonus}/球（当前 ${shrunkNow} 球）`, `每有 1 只被缩小的豆沙（含迷你球），每次合成额外 +${sum.shrunkBallBonus} 基础分；按合成前场上数量，当前合计 +${sum.shrunkBallBonus * shrunkNow}`, 'green');
+      if (sum.shrunkMergeDouble > 0) add(`缩小球合成 ×2`, `被缩小的豆沙参与合成时，本次合成基础分 ×2（含卡牌合成加分）`, 'pink');
+      if (miniNow > 0) add(`迷你球 ×${miniNow}`, `缩小到极限体型的迷你球更轻更滑，会朝同阶豆沙滚动钻入缝隙`, 'gold');
+      if ((Number(this.rogueFreeSkillRolls) || 0) > 0) add(`免费觉醒 ×${this.rogueFreeSkillRolls}`, `接下来 ${this.rogueFreeSkillRolls} 次合成额外获得 1 次技能抽取`, 'violet');
+      for (const [id, count] of instantCounts) {
+        const card = ROGUE_CARD_BY_ID[id];
+        if (!card) continue;
+        const next = this.rogueInstantCardGain(card, count);
+        add(`${card.name} Lv.${count}（下次 +${next.toLocaleString('zh-CN')}）`, `重复选择升级：第 1 次 +${card.effect.instant.toLocaleString('zh-CN')}，之后每级 ×1.5；已持有 Lv.${count}，并受即时得分加成影响`, 'gold');
+      }
+      if (!items.length) {
+        if (this.rogueBonusCountEl) this.rogueBonusCountEl.textContent = '0 项';
+        const empty = document.createElement('div');
+        empty.className = 'merge-rogue-empty';
+        empty.textContent = '选牌获得的加成会实时汇总在这里，越叠越强！';
+        el.appendChild(empty);
+        return;
+      }
+      if (this.rogueBonusCountEl) this.rogueBonusCountEl.textContent = `${items.length} 项`;
+      for (const item of items) {
+        const chip = document.createElement('div');
+        chip.className = `merge-rogue-bonus-chip${item.tone ? ` tone-${item.tone}` : ''}`;
+        chip.textContent = item.text;
+        chip.title = item.title || item.text;
+        el.appendChild(chip);
+      }
+    }
+
+    bindRogueTooltip(anchor, buildContent, opts = {}) {
+      if (!anchor || typeof buildContent !== 'function') return;
+      const show = () => {
+        const data = buildContent();
+        if (data) this.showRogueTooltip(anchor, data);
+      };
+      const hide = () => { if (this.rogueTooltipAnchor === anchor) this.hideRogueTooltip(); };
+      anchor.addEventListener('mouseenter', show);
+      anchor.addEventListener('mouseleave', hide);
+      anchor.addEventListener('focus', show);
+      anchor.addEventListener('blur', hide);
+      if (opts.clickToggle) {
+        anchor.addEventListener('click', (e) => {
+          if (e && e.stopPropagation) e.stopPropagation();
+          if (this.rogueTooltipAnchor === anchor && this.rogueTooltipEl && !this.rogueTooltipEl.hidden) this.hideRogueTooltip();
+          else show();
+        });
+      }
+    }
+
+    showRogueTooltip(anchor, data) {
+      const tip = this.rogueTooltipEl;
+      if (!tip || !anchor || !data) return;
+      tip.innerHTML = '';
+      const head = document.createElement('div');
+      head.className = 'merge-rogue-tooltip-head';
+      const icon = document.createElement('span');
+      icon.className = `merge-rogue-tooltip-icon rarity-${data.rarity || 'normal'}`;
+      icon.textContent = data.char || '✨';
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'merge-rogue-tooltip-title-wrap';
+      const title = document.createElement('div');
+      title.className = 'merge-rogue-tooltip-title';
+      title.textContent = data.title || '';
+      const badge = document.createElement('div');
+      badge.className = 'merge-rogue-tooltip-badge';
+      badge.textContent = data.badge || '';
+      titleWrap.append(title, badge);
+      head.append(icon, titleWrap);
+      tip.appendChild(head);
+      for (const line of data.lines || []) {
+        const row = document.createElement('div');
+        row.className = 'merge-rogue-tooltip-line';
+        row.textContent = line;
+        tip.appendChild(row);
+      }
+      if (data.now) {
+        const now = document.createElement('div');
+        now.className = 'merge-rogue-tooltip-now';
+        now.textContent = `当前效果：${data.now}`;
+        tip.appendChild(now);
+      }
+      tip.hidden = false;
+      this.rogueTooltipAnchor = anchor;
+      this.positionRogueTooltip(anchor);
+    }
+
+    positionRogueTooltip(anchor) {
+      const tip = this.rogueTooltipEl;
+      if (!tip || !anchor) return;
+      const rect = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 0, top: 0, right: 0, width: 0, height: 0 };
+      const tr = tip.getBoundingClientRect ? tip.getBoundingClientRect() : { width: 260, height: 120 };
+      const vw = Number(window.innerWidth) || 1280;
+      const vh = Number(window.innerHeight) || 800;
+      const w = Number(tr.width) || 260;
+      const h = Number(tr.height) || 120;
+      const gap = 10;
+      let left = rect.right + gap;
+      if (left + w > vw - 8) left = rect.left - w - gap;
+      if (left < 8) left = clamp(rect.left, 8, Math.max(8, vw - w - 8));
+      let top = rect.top + ((rect.height || 0) - h) / 2;
+      top = clamp(top, 8, Math.max(8, vh - h - 8));
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    }
+
+    hideRogueTooltip() {
+      this.rogueTooltipAnchor = null;
+      if (this.rogueTooltipEl && !this.rogueTooltipEl.hidden) this.rogueTooltipEl.hidden = true;
+    }
+
+    renderRogueActives() {
+      const el = this.rogueActiveListEl;
+      if (!el) return;
+      el.innerHTML = '';
+      const order = { legend: 0, epic: 1, rare: 2, normal: 3 };
+      const records = Object.entries(this.rogueActives || {})
+        .map(([id, rec]) => ({ def: ROGUE_SKILL_DEFS[id], rec }))
+        .filter(item => item.def && item.def.type === 'active' && item.rec);
+      if (!records.length) {
+        const empty = document.createElement('div');
+        empty.className = 'merge-rogue-empty';
+        empty.textContent = '尚未学会主动技能：6 阶起合成有概率觉醒主动技能（首只掉落球也会带 1 个普通主动技能），在左侧手动释放并消耗使用次数；鼠标悬停可查看效果。传说永久类技能需最高合成达到 10 阶后才可解锁。';
+        el.appendChild(empty);
+        return;
+      }
+      records.sort((a, b) => (order[a.def.rarity] - order[b.def.rarity]) || (String(a.def.name).localeCompare(String(b.def.name))));
+      const blocked = this.gameOver || this.isPaused || !this.levelsReady;
+      for (const { def, rec } of records) {
+        const rarity = ROGUE_RARITY_META[def.rarity] || ROGUE_RARITY_META.normal;
+        const cap = this.rogueActiveChargeCap(def.id);
+        const charges = clamp(Math.trunc(Number(rec.charges) || 0), 0, cap);
+        const lv = clamp(Math.trunc(Number(rec.lv) || 1), 1, def.maxLv);
+        const targeting = !!(this.rogueTarget && this.rogueTarget.id === def.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `merge-rogue-active-btn rarity-${def.rarity}${charges <= 0 ? ' empty' : ''}${targeting ? ' targeting' : ''}`;
+        btn.dataset.active = def.id;
+        btn.disabled = blocked || charges <= 0;
+        btn.setAttribute('aria-pressed', String(targeting));
+        btn.setAttribute('aria-label', `${def.name} 主动技能 Lv.${lv}，${rarity.label}，剩余 ${charges}/${cap} 次。当前效果：${this.rogueSkillEffectText(def.id, lv)}`);
+        const icon = document.createElement('span');
+        icon.className = 'merge-rogue-active-icon';
+        icon.textContent = def.char;
+        const main = document.createElement('span');
+        main.className = 'merge-rogue-active-main';
+        const head = document.createElement('span');
+        head.className = 'merge-rogue-active-head';
+        const name = document.createElement('span');
+        name.className = 'merge-rogue-active-name';
+        name.textContent = `${def.name} Lv.${lv}`;
+        const tag = document.createElement('span');
+        tag.className = 'merge-rogue-active-tag';
+        tag.textContent = rarity.label;
+        head.append(name, tag);
+        const desc = document.createElement('span');
+        desc.className = 'merge-rogue-active-desc';
+        desc.textContent = def.desc;
+        main.append(head, desc);
+        const badge = document.createElement('span');
+        badge.className = 'merge-rogue-active-charges';
+        badge.textContent = `×${charges}`;
+        btn.append(icon, main, badge);
+        btn.addEventListener('click', () => this.useRogueActive(def.id));
+        this.bindRogueTooltip(btn, () => ({
+          title: `${def.name} Lv.${lv}`,
+          badge: `${rarity.label} · 主动 · 剩余 ${charges}/${cap}`,
+          char: def.char,
+          rarity: def.rarity,
+          lines: [`释放：${def.trigger}`, `效果：${def.desc}`],
+          now: this.rogueSkillEffectText(def.id, lv),
+        }));
+        el.appendChild(btn);
+      }
+    }
+
+    updateRogueContractHud() {
+      if (!this.rogueContractEl) return;
+      const c = this.rogueContract && this.rogueContract.active && this.isRogue() ? this.rogueContract : null;
+      let text = '';
+      let urgent = false;
+      if (c) {
+        const remainMs = Math.max(0, Number(c.remainingMs) || 0);
+        const left = Math.max(0, c.need - c.progress);
+        text = `跃迁契约：${(remainMs / 1000).toFixed(1)}s 内再合成 ${left} 次，否则 -${c.penalty} 基础分`;
+        urgent = left > 0 && remainMs <= 3500;
+      }
+      const key = text + '|' + (urgent ? '1' : '0');
+      if (key === this.lastContractHud) return;
+      this.lastContractHud = key;
+      this.rogueContractEl.hidden = !text;
+      this.rogueContractEl.textContent = text;
+      this.rogueContractEl.classList.toggle('urgent', urgent);
+    }
+
+    tickRogueContract(dt) {
+      const c = this.rogueContract;
+      if (!c || !c.active || !this.isRogue()) return;
+      c.remainingMs = Math.max(0, (Number(c.remainingMs) || 0) - (Number(dt) || 0));
+      if (c.remainingMs <= 0) {
+        if (c.progress < c.need) {
+          this.addRogueBase(-c.penalty);
+          this.playSound('cancel');
+          this.showToast(`跃迁契约违约：-${c.penalty} 基础分！`);
+          this.updateHud();
+        }
+        c.progress = 0;
+        c.remainingMs = ROGUE_CONTRACT_MS;
+        this.lastContractHud = '';
+        this.renderRoguePanel();
+      }
+      this.updateRogueContractHud();
+    }
+
+    makeSkill(id, lv = 1) {
+      const def = ROGUE_SKILL_DEFS[id];
+      if (!def) return null;
+      return { id, lv: clamp(Math.trunc(Number(lv) || 1), 1, def.maxLv) };
+    }
+
+    grantSkillToSet(skills, id, lv = 1) {
+      const def = ROGUE_SKILL_DEFS[id];
+      if (!def || !Array.isArray(skills)) return null;
+      const res = (() => {
+        const found = skills.find(s => s && s.id === id);
+        if (found) {
+          const before = found.lv;
+          found.lv = Math.min(def.maxLv, Math.max(1, found.lv) + 1);
+          return { id, lv: found.lv, added: false, upgraded: found.lv !== before };
+        }
+        if (skills.length < this.rogueSkillSlots()) {
+          const skill = { id, lv: clamp(Math.trunc(Number(lv) || 1), 1, def.maxLv) };
+          skills.push(skill);
+          return { id, lv: skill.lv, added: true, upgraded: false };
+        }
+        const target = skills.slice().sort((a, b) => {
+          const da = ROGUE_SKILL_DEFS[a.id], db = ROGUE_SKILL_DEFS[b.id];
+          const roomA = da ? da.maxLv - a.lv : 0, roomB = db ? db.maxLv - b.lv : 0;
+          return roomB - roomA;
+        })[0];
+        if (!target) return null;
+        const td = ROGUE_SKILL_DEFS[target.id];
+        const before = target.lv;
+        target.lv = Math.min(td ? td.maxLv : 1, target.lv + 1);
+        return { id: target.id, lv: target.lv, added: false, upgraded: target.lv !== before };
+      })();
+      if (!res) return null;
+      if (def.type === 'active' && res.id === id) {
+        // 新学会主动技能：立刻获得 2 次使用次数；重复觉醒则补充 1 次
+        this.addRogueActiveCharges(id, res.lv, res.added ? ROGUE_ACTIVE_LEARN_CHARGES : ROGUE_ACTIVE_MERGE_CHARGES);
+      }
+      return res;
+    }
+
+    pickRogueSkillDef(tier) {
+      const weights = rogueSkillRarityWeights(tier);
+      const unlockTier = Math.max(0, this.maxType + 1);
+      const eligible = (def) => !!(def && def.type === 'active' && (!def.minTier || unlockTier >= def.minTier));
+      const eligibleWeights = {};
+      for (const [rarity, weight] of Object.entries(weights)) {
+        const pool = (ROGUE_SKILL_BY_RARITY[rarity] || []).filter(eligible);
+        if (pool.length) eligibleWeights[rarity] = weight;
+      }
+      const rarity = roguePickWeighted(eligibleWeights) || 'normal';
+      const pool = (ROGUE_SKILL_BY_RARITY[rarity] || []).filter(eligible);
+      const fallbackPool = pool.length ? pool : Object.values(ROGUE_SKILL_DEFS).filter(eligible);
+      const picked = fallbackPool[Math.floor(Math.random() * fallbackPool.length)];
+      return picked || ROGUE_SKILL_DEFS.sprout;
+    }
+
+    rogueCardEligible(card) {
+      if (!card) return false;
+      if (card.minMaxTier && (this.maxType + 1) < card.minMaxTier) return false;
+      return true;
+    }
+
+    inheritRogueSkills(fruitA, fruitB) {
+      const map = new Map();
+      const collect = (skills, side) => {
+        for (const s of skills || []) {
+          if (!s) continue;
+          const def = ROGUE_SKILL_DEFS[s.id];
+          if (!def) continue;
+          const entry = map.get(s.id) || { id: s.id, levels: [], sides: new Set() };
+          entry.levels.push(clamp(Math.trunc(Number(s.lv) || 1), 1, def.maxLv));
+          entry.sides.add(side);
+          map.set(s.id, entry);
+        }
+      };
+      collect(fruitA && fruitA.skills, 'a');
+      collect(fruitB && fruitB.skills, 'b');
+      let overlap = 0;
+      const extraChance = this.rogueUpgradeChance();
+      const order = { legend: 0, epic: 1, rare: 2, normal: 3 };
+      const skills = [];
+      for (const entry of map.values()) {
+        const def = ROGUE_SKILL_DEFS[entry.id];
+        let lv = Math.max(...entry.levels);
+        if (entry.sides.size >= 2) {
+          overlap++;
+          lv = Math.min(def.maxLv, lv + 1);
+          if (extraChance > 0 && Math.random() < extraChance) lv = Math.min(def.maxLv, lv + 1);
+        }
+        skills.push({ id: entry.id, lv });
+      }
+      skills.sort((a, b) => {
+        const da = ROGUE_SKILL_DEFS[a.id], db = ROGUE_SKILL_DEFS[b.id];
+        return (order[da.rarity] - order[db.rarity]) || (b.lv - a.lv);
+      });
+      const slots = this.rogueSkillSlots();
+      if (skills.length > slots) skills.length = slots;
+      return { skills, overlap };
+    }
+
+    resolveRogueMergeType(fruitA, fruitB, now) {
+      const maxIndex = this.emoteTypes.length - 1;
+      const baseNewType = fruitA.type + 1;
+      const hasLeap = this.rogueDeckEffectCount('leap') > 0;
+      if (hasLeap && fruitA.type + 2 <= maxIndex && now >= (this.leapReadyAt || 0)) {
+        const newType = fruitA.type + 2;
+        this.leapReadyAt = now + ROGUE_LEAP_CD_MS;
+        if (!this.rogueContract || !this.rogueContract.active) {
+          this.rogueContract = {
+            active: true,
+            remainingMs: ROGUE_CONTRACT_MS,
+            progress: 0,
+            need: ROGUE_CONTRACT_NEED,
+            penalty: ROGUE_CONTRACT_PENALTY,
+          };
+        }
+        this.showToast(`跃迁契约触发：直接合成到 ${newType + 1} 阶！`);
+        return { newType, leaped: true };
+      }
+      return { newType: baseNewType, leaped: false };
+    }
+
+    rollRogueMergeSkill(newType, skills) {
+      const tier = newType + 1;
+      const draws = [];
+      if (this.rogueFreeSkillRolls > 0) {
+        this.rogueFreeSkillRolls--;
+        draws.push({ forced: true });
+      }
+      const chance = this.rogueSkillChance(tier);
+      if (chance > 0 && Math.random() < chance) draws.push({ forced: false });
+      const extraPct = this.rogueExtraSkillRollPct();
+      if (extraPct > 0 && Math.random() * 100 < extraPct) draws.push({ forced: false, extra: true });
+      const learned = [];
+      for (const draw of draws) {
+        const def = this.pickRogueSkillDef(tier);
+        if (!def) continue;
+        const res = this.grantSkillToSet(skills, def.id, 1);
+        if (res) learned.push({ def, res, forced: draw.forced, extra: !!draw.extra });
+      }
+      return learned;
+    }
+
+    rollRogueCardChoices() {
+      const choices = [];
+      const used = new Set();
+      let legendsThisOffer = 0;
+      for (let slot = 0; slot < 3; slot++) {
+        let card = null;
+        for (let attempt = 0; attempt < 16 && !card; attempt++) {
+          let rarity = roguePickRarity();
+          if (rarity === 'legend' && this.rogueLegendarySeen + legendsThisOffer >= ROGUE_LEGENDARY_MAX) rarity = 'epic';
+          const pool = ROGUE_CARDS.filter(c => c.rarity === rarity && !used.has(c.id) && this.rogueCardEligible(c));
+          if (pool.length) card = pool[Math.floor(Math.random() * pool.length)];
+        }
+        if (!card) {
+          const any = ROGUE_CARDS.filter(c => !used.has(c.id) && this.rogueCardEligible(c) && (c.rarity !== 'legend' || this.rogueLegendarySeen + legendsThisOffer < ROGUE_LEGENDARY_MAX));
+          if (!any.length) break;
+          card = any[Math.floor(Math.random() * any.length)];
+        }
+        if (!card) break;
+        used.add(card.id);
+        if (card.rarity === 'legend') {
+          legendsThisOffer++;
+          this.rogueLegendarySeen++;
+        }
+        choices.push(card);
+      }
+      return choices;
+    }
+
+    renderRogueCardModal() {
+      if (!this.cardModal || !this.cardChoicesEl) return;
+      this.cardChoicesEl.innerHTML = '';
+      this.cardChoices.forEach((card, index) => {
+        const rarity = ROGUE_RARITY_META[card.rarity] || ROGUE_RARITY_META.normal;
+        const instantOwned = card.effect && card.effect.instant ? this.rogueInstantOwnedCount(card.id) : 0;
+        const instantGain = card.effect && card.effect.instant ? this.rogueInstantCardGain(card, instantOwned) : 0;
+        const instantBp = this.rogueInstantScoreBonusBp();
+        const instantExtra = instantGain > 0 && instantBp > 0 ? `，含即时加成 +${Math.round(instantBp / 100)}%` : '';
+        const descText = instantGain > 0
+          ? `立即 +${instantGain.toLocaleString('zh-CN')} 基础分${instantOwned > 0 ? `（Lv.${instantOwned} → Lv.${instantOwned + 1}，每级 ×1.5${instantExtra}）` : `（重复选择升级，每级 ×1.5${instantExtra}）`}`
+          : card.desc;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `merge-card-choice rarity-${card.rarity}`;
+        btn.style.setProperty('--rarity-color', rarity.color);
+        btn.style.setProperty('--rarity-soft', rarity.soft);
+        btn.setAttribute('aria-label', `${rarity.label}卡牌 ${card.name}：${descText}`);
+        const top = document.createElement('span');
+        top.className = 'merge-card-choice-top';
+        const badge = document.createElement('span');
+        badge.className = 'merge-card-rarity';
+        badge.textContent = rarity.label;
+        const art = document.createElement('span');
+        art.className = 'merge-card-choice-art';
+        art.textContent = card.rarity === 'legend' ? '🌟' : card.rarity === 'epic' ? '💎' : card.rarity === 'rare' ? '✨' : '🍀';
+        top.append(badge, art);
+        const name = document.createElement('strong');
+        name.className = 'merge-card-choice-name';
+        name.textContent = card.name;
+        const desc = document.createElement('span');
+        desc.className = 'merge-card-choice-desc';
+        desc.textContent = descText;
+        const hint = document.createElement('span');
+        hint.className = 'merge-card-choice-hint';
+        if (instantGain > 0 && instantOwned > 0) {
+          hint.textContent = `点击升级 → Lv.${instantOwned + 1}`;
+          hint.classList.add('upgrade');
+        } else {
+          hint.textContent = '点击选择';
+        }
+        btn.append(top, name, desc, hint);
+        btn.addEventListener('click', () => this.pickRogueCard(index));
+        this.cardChoicesEl.appendChild(btn);
+      });
+      if (this.cardSubEl) {
+        const remain = Math.max(0, ROGUE_LEGENDARY_MAX - this.rogueLegendarySeen);
+        this.cardSubEl.textContent = `每 ${this.rogueCardInterval()} 次合成触发三选一 · 传说卡每局最多出现 ${ROGUE_LEGENDARY_MAX} 张（剩余 ${remain} 张）`;
+      }
+    }
+
+    openRogueCardModal(choices) {
+      if (this.rogueTarget) this.cancelRogueTargeting(true);
+      this.cardChoices = Array.isArray(choices) ? choices.filter(Boolean) : [];
+      this.pendingShrinkCard = null;
+      this.hideRogueTooltip();
+      if (!this.cardChoices.length) return;
+      this.renderRogueCardModal();
+      if (this.cardModal) this.cardModal.hidden = false;
+      this.playSound('energy');
+      this.updateHud();
+    }
+
+    maybeTriggerRogueCard() {
+      if (!this.isRogue() || this.gameOver) return false;
+      if (this.cardModal && !this.cardModal.hidden) return false;
+      const interval = this.rogueCardInterval();
+      if (this.cardProgress < interval) return false;
+      this.cardProgress -= interval;
+      this.openRogueCardModal(this.rollRogueCardChoices());
+      this.saveGame();
+      return true;
+    }
+
+    pickRogueCard(index) {
+      if (this.gameOver) return;
+      const card = this.cardChoices[index];
+      if (!card) return;
+      if (card.effect && card.effect.chooseTier) {
+        this.pendingShrinkCard = card;
+        this.renderShrinkTierPicker(card);
+        return;
+      }
+      this.finishPickRogueCard(card);
+    }
+
+    renderShrinkTierPicker(card) {
+      if (!this.cardModal || !this.cardChoicesEl || !card) return;
+      const maxIndex = clamp(this.maxType, 0, this.emoteTypes.length - 1);
+      const pct = Number(card.effect && card.effect.shrinkTierPct) || 30;
+      this.cardChoicesEl.innerHTML = '';
+      for (let i = 0; i <= maxIndex; i++) {
+        const t = this.emoteTypes[i];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'merge-card-choice merge-shrink-tier-choice rarity-legend';
+        btn.dataset.tier = String(i);
+        btn.setAttribute('aria-label', `缩小 ${i + 1} 阶豆沙体型`);
+        const top = document.createElement('span');
+        top.className = 'merge-card-choice-top';
+        const badge = document.createElement('span');
+        badge.className = 'merge-card-rarity';
+        badge.textContent = `第 ${i + 1} 阶`;
+        const art = document.createElement('span');
+        art.className = 'merge-card-choice-art';
+        art.textContent = '🔍';
+        top.append(badge, art);
+        const name = document.createElement('strong');
+        name.className = 'merge-card-choice-name';
+        name.textContent = `${(t && t.name) || `豆沙 ${i + 1}`} · ${i + 1} 阶`;
+        const desc = document.createElement('span');
+        desc.className = 'merge-card-choice-desc';
+        desc.textContent = `该阶所有豆沙体型 -${pct}%（含之后合成的该阶球）`;
+        const hint = document.createElement('span');
+        hint.className = 'merge-card-choice-hint';
+        hint.textContent = '点击选择该阶级';
+        btn.append(top, name, desc, hint);
+        btn.addEventListener('click', () => this.confirmShrinkTier(i));
+        this.cardChoicesEl.appendChild(btn);
+      }
+      if (this.cardSubEl) {
+        this.cardSubEl.textContent = `「${card.name}」：选择 1 个已解锁阶级（1~${maxIndex + 1} 阶），该阶豆沙体型 -${pct}%（可叠加，最低保留 40%）`;
+      }
+      this.playSound('click');
+    }
+
+    confirmShrinkTier(tierIndex) {
+      const card = this.pendingShrinkCard;
+      const idx = Math.trunc(Number(tierIndex));
+      const maxIndex = clamp(this.maxType, 0, this.emoteTypes.length - 1);
+      if (!card || !card.effect || !card.effect.chooseTier) return;
+      if (!Number.isFinite(idx) || idx < 0 || idx > maxIndex) {
+        this.showToast('请选择当前已解锁的阶级');
+        return;
+      }
+      this.pendingShrinkCard = null;
+      this.finishPickRogueCard(card, { tierIndex: idx });
+    }
+
+    finishPickRogueCard(card, opts = {}) {
+      if (!card) return;
+      const eff = card.effect || {};
+      const instantOwned = eff.instant ? this.rogueInstantOwnedCount(card.id) : 0;
+      const instantGain = eff.instant ? this.rogueInstantCardGain(card, instantOwned) : 0;
+      this.rogueDeck.push(card.id);
+      if (instantGain > 0) this.addRogueBase(instantGain);
+      if (eff.shield) this.rogueShields = Math.min(ROGUE_SHIELD_MAX, this.rogueShields + eff.shield);
+      if (eff.freeSkill) this.rogueFreeSkillRolls += eff.freeSkill;
+      if (eff.multBp) this.recalcRogueScore();
+      let chargeResult = null;
+      if (eff.randomActiveCap || eff.randomActiveRefill) chargeResult = this.applyRandomActiveChargeCard(card);
+      if (eff.shrinkAllPct || eff.shrinkTierPct) this.applyRogueShrinkCard(card, opts.tierIndex);
+      const extra = eff.shrinkTierPct && opts.tierIndex !== undefined ? `（${opts.tierIndex + 1} 阶）` : '';
+      const instantText = instantGain > 0 ? ` Lv.${instantOwned + 1}，立即 +${instantGain.toLocaleString('zh-CN')} 基础分` : '';
+      const chargeText = chargeResult ? `，${chargeResult.def.name} 次数上限 +${chargeResult.capBonus}${chargeResult.refill ? ` 并补充 ${chargeResult.refill} 次` : ''}` : '';
+      this.pendingShrinkCard = null;
+      this.cardChoices = [];
+      if (this.cardModal) this.cardModal.hidden = true;
+      this.playSound('victory');
+      this.showToast(`获得卡牌「${card.name}」${extra}${instantText}${chargeText}`);
+      this.updateHud();
+      this.renderRoguePanel();
+      this.saveGame();
+    }
+
+    tryRogueRevive() {
+      if (!this.isRogue()) return false;
+      const alive = this.fruits.filter(f => !f.toRemove);
+      const phoenixUses = this.rogueDeckEffectCount('phoenix');
+      if (this.roguePhoenixUsed < phoenixUses) {
+        this.roguePhoenixUsed++;
+        const removeSet = new Set(alive.sort((a, b) => a.y - b.y).slice(0, 3));
+        this.fruits = this.fruits.filter(f => !removeSet.has(f));
+        for (const f of removeSet) {
+          const target = this.emoteTypes[f.type];
+          if (target) this.addMergeEffect(f.x, f.y, target, '涅槃！', '#f59e0b');
+        }
+        for (const f of this.fruits) f.overFrames = 0;
+        this.playSound('victory');
+        this.showToast(`涅槃发动！清空最上方 3 只球（剩余 ${Math.max(0, phoenixUses - this.roguePhoenixUsed)} 次）`);
+        this.saveGame();
+        this.renderRoguePanel();
+        return true;
+      }
+      if (this.rogueShields > 0) {
+        this.rogueShields--;
+        const removeSet = new Set(alive.sort((a, b) => a.y - b.y).slice(0, 2));
+        this.fruits = this.fruits.filter(f => !removeSet.has(f));
+        for (const f of removeSet) {
+          const target = this.emoteTypes[f.type];
+          if (target) this.addMergeEffect(f.x, f.y, target, '护盾！', '#4f86f7');
+        }
+        for (const f of this.fruits) f.overFrames = 0;
+        this.playSound('skill');
+        this.showToast('防溢出护盾挡下溢出，清空最上方 2 只球');
+        this.saveGame();
+        this.renderRoguePanel();
+        return true;
+      }
+      return false;
+    }
+
     showToast(msg) {
       if (!this.toastEl) return;
       this.toastEl.textContent = msg;
@@ -933,18 +2601,28 @@
     }
 
     moveAim(dx) {
-      if (this.skillMode || !this.nextFruit || this.gameOver || this.isPaused) return;
+      if (this.skillMode || this.rogueTarget || !this.nextFruit || this.gameOver || this.isPaused) return;
       const r = this.nextFruit.radius;
       this.nextFruitX = clamp(this.nextFruitX + dx, r, this.containerWidth - r);
       this.nextFruit.x = this.nextFruitX;
     }
 
     dropFruit() {
-      if (this.gameOver || !this.nextFruit || this.isPaused || !this.levelsReady || this.skillMode) return;
+      if (this.gameOver || !this.nextFruit || this.isPaused || !this.levelsReady || this.skillMode || this.rogueTarget) return;
+      if (this.cardModal && !this.cardModal.hidden) return;
       const now = performance.now();
       if (now - this.lastDropTime < this.DROP_COOLDOWN) return;
       this.lastDropTime = now;
       const held = this.nextFruit;
+      let starterLearned = null;
+      if (this.isRogue() && this.drops === 0 && (!held.skills || !held.skills.length)) {
+        const pool = ROGUE_SKILL_BY_RARITY.normal;
+        const def = pool[Math.floor(Math.random() * pool.length)] || ROGUE_SKILL_DEFS.sprout;
+        held.skills = [this.makeSkill(def.id, 1)].filter(Boolean);
+        this.ensureRogueActive(def.id, 1);
+        this.addRogueActiveCharges(def.id, 1, ROGUE_ACTIVE_LEARN_CHARGES);
+        starterLearned = def;
+      }
       this.fruits.push({
         type: held.type,
         x: held.x,
@@ -955,34 +2633,37 @@
         color: held.color,
         pop: 0,
         bornAt: now,
+        skills: Array.isArray(held.skills) ? held.skills.map(s => ({ id: s.id, lv: s.lv })) : [],
       });
       this.createNextFruit();
       this.drops++;
-      if (this.drops % this.ENERGY_PER === 0 && this.energy < this.MAX_ENERGY) {
+      if (!this.isRogue() && this.drops % this.ENERGY_PER === 0 && this.energy < this.MAX_ENERGY) {
         this.energy = Math.min(this.MAX_ENERGY, this.energy + 1);
         this.playSound('energy');
         this.showToast('豆沙能量 +1！');
+      } else if (starterLearned) {
+        this.showToast(`起始主动技能「${starterLearned.name}」已挂在球上，可在左侧面板释放`);
       }
       this.playSound('drop');
       this.updateEnergy();
       this.updateHud();
+      if (this.isRogue()) this.renderRoguePanel();
       this.saveGame();
     }
 
     togglePause() {
       if (this.gameOver) return;
       this.isPaused = !this.isPaused;
-      if (this.isPaused && this.skillMode) {
-        this.skillMode = null;
-        this.swapFirst = null;
-        this.updateSkillBanner();
-        this.updateEnergy();
-      }
+      if (this.isPaused && (this.skillMode || this.rogueTarget)) this.cancelSkill();
       gameLogger.info(this.isPaused ? '游戏暂停' : '游戏继续');
     }
 
     // ---------- 技能 ----------
     useSkill(name) {
+      if (this.isRogue()) {
+        this.showToast('肉鸽模式的技能挂在球上，被动自动生效，主动技能请在左侧面板点击释放');
+        return;
+      }
       if (this.gameOver || !this.levelsReady || this.isPaused) return;
       const cost = this.skillCosts[name];
       if (!cost) return;
@@ -1019,13 +2700,441 @@
       }
     }
 
+    // ---------- 肉鸽 · 主动技能（左侧面板手动释放） ----------
+    useRogueActive(id) {
+      if (!this.isRogue()) return false;
+      if (this.gameOver || !this.levelsReady || this.isPaused) return false;
+      const chooseOpen = this.chooseModal && !this.chooseModal.hidden;
+      const lbOpen = this.lbModal && !this.lbModal.hidden;
+      const cardOpen = this.cardModal && !this.cardModal.hidden;
+      const sharedOverlay = window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.hasOverlay === 'function' && window.LidoushaLeaderboard.hasOverlay();
+      if (chooseOpen || lbOpen || cardOpen || sharedOverlay) return false;
+      const def = ROGUE_SKILL_DEFS[id];
+      if (!def || def.type !== 'active') return false;
+      const rec = this.rogueActives && this.rogueActives[id];
+      if (!rec || (Number(rec.charges) || 0) <= 0) {
+        this.showToast('使用次数不足：让携带该技能的球参与合成可补充次数');
+        this.playSound('cancel');
+        return false;
+      }
+      if (def.target) {
+        if (this.rogueTarget && this.rogueTarget.id === id) {
+          this.cancelSkill();
+          return false;
+        }
+        const alive = this.fruits.filter(f => !f.toRemove);
+        if (def.target === 'swap' && alive.length < 2) {
+          this.showToast('场上至少需要两只豆沙才能交换');
+          this.playSound('cancel');
+          return false;
+        }
+        if (!alive.length) {
+          this.showToast('场上还没有豆沙');
+          this.playSound('cancel');
+          return false;
+        }
+        if (this.rogueTarget) this.cancelRogueTargeting(true);
+        this.rogueTarget = { id, first: null };
+        this.playSound('click');
+        this.updateSkillBanner();
+        this.renderRoguePanel();
+        return true;
+      }
+      if (this.rogueTarget) this.cancelRogueTargeting(true);
+      const lv = clamp(Math.trunc(Number(rec.lv) || 1), 1, def.maxLv);
+      const outcome = this.applyRogueActiveEffect(def, lv);
+      if (!outcome || !outcome.ok) {
+        if (outcome && outcome.msg) this.showToast(outcome.msg);
+        this.playSound('cancel');
+        return false;
+      }
+      rec.charges = Math.max(0, rec.charges - 1);
+      if (outcome.msg) this.showToast(outcome.msg);
+      this.playSound('skill');
+      this.updateHud();
+      if (outcome.openCard) {
+        this.openRogueCardModal(this.rollRogueCardChoices());
+      } else if (outcome.checkCard) {
+        this.maybeTriggerRogueCard();
+      }
+      this.renderRoguePanel();
+      this.saveGame();
+      return true;
+    }
+
+    spawnRogueBonusFruit(typeIndex) {
+      const idx = clamp(Math.trunc(Number(typeIndex) || 0), 0, this.emoteTypes.length - 1);
+      const t = this.emoteTypes[idx];
+      const r = this.effectiveRadius(idx);
+      const b = this.randomPlaceBounds({ radius: r });
+      let bestX = (b.minX + b.maxX) / 2;
+      let bestY = (b.minY + b.maxY) / 2;
+      let bestGap = -Infinity;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const x = b.minX + Math.random() * Math.max(0, b.maxX - b.minX);
+        const y = b.minY + Math.random() * Math.max(0, b.maxY - b.minY);
+        let gap = Infinity;
+        for (const f of this.fruits) {
+          if (!f || f.toRemove) continue;
+          const d = Math.hypot(x - f.x, y - f.y) - (r + f.radius);
+          if (d < gap) gap = d;
+        }
+        if (gap > bestGap) { bestGap = gap; bestX = x; bestY = y; }
+        if (gap >= 6) break;
+      }
+      const fruit = {
+        type: idx,
+        x: clamp(bestX, this.containerLeft + r, this.containerRight - r),
+        y: clamp(bestY, r, this.containerBottom - r),
+        vx: 0,
+        vy: 0.5,
+        radius: r,
+        color: t.color,
+        pop: 0.4,
+        bornAt: performance.now() - 1000,
+        skills: [],
+      };
+      this.fruits.push(fruit);
+      return fruit;
+    }
+
+    applyRogueActiveEffect(def, lv) {
+      switch (def.id) {
+        case 'sprout': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          if (!alive.length) return { ok: false, msg: '场上还没有豆沙' };
+          const impulse = 5 + 2 * lv;
+          for (const f of alive) {
+            f.vy = clamp((f.vy || 0) - impulse, -this.maxSpeedY, this.maxSpeedY);
+            f.vx = clamp((f.vx || 0) + (Math.random() - 0.5) * 2, -this.maxSpeedX, this.maxSpeedX);
+            f.overFrames = 0;
+          }
+          this.shake = Math.max(this.shake || 0, 6);
+          return { ok: true, msg: `竹笋破土！全场豆沙向上弹起（冲力 ${impulse}）` };
+        }
+        case 'snackRain': {
+          const tierIndex = clamp(Math.min(3, lv) - 1, 0, this.emoteTypes.length - 1);
+          const spawned = this.spawnRogueBonusFruit(tierIndex);
+          if (!spawned) return { ok: false, msg: '罐子满了，无法再生成豆沙' };
+          const name = this.emoteTypes[tierIndex] && this.emoteTypes[tierIndex].name;
+          return { ok: true, msg: `天降小食！生成 1 只 ${tierIndex + 1} 阶${name ? '「' + name + '」' : '豆沙'}` };
+        }
+        case 'focus': {
+          const delta = 2 * lv;
+          this.cardProgress += delta;
+          return { ok: true, checkCard: true, msg: `静心竹露！卡牌进度 +${delta}` };
+        }
+        case 'shrinkTwo': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          if (!alive.length) return { ok: false, msg: '场上还没有豆沙' };
+          const pct = 20 + 4 * lv;
+          const shuffled = alive.slice();
+          for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = tmp;
+          }
+          const targets = shuffled.slice(0, 2);
+          this.applyFruitShrink(targets, 1 - pct / 100);
+          const bonus = 10 * lv;
+          this.addRogueSkillBase(bonus);
+          return { ok: true, msg: `双叶微缩！随机 ${targets.length} 只豆沙缩小 ${pct}%，额外 +${bonus} 技能分` };
+        }
+        case 'shake': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          if (!alive.length) return { ok: false, msg: '场上还没有豆沙' };
+          this.randomizeFruitPositions();
+          const bonus = 10 * lv;
+          this.addRogueSkillBase(bonus);
+          return { ok: true, msg: `竹篮轻摇！全场豆沙重新落位，额外 +${bonus} 技能分` };
+        }
+        case 'gather': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          if (!alive.length) return { ok: false, msg: '场上还没有豆沙' };
+          const cx = this.containerLeft + (this.containerRight - this.containerLeft) / 2;
+          const force = 2 + lv;
+          for (const f of alive) {
+            const dir = cx === f.x ? 0 : (cx > f.x ? 1 : -1);
+            const scale = 0.5 + Math.abs(cx - f.x) / Math.max(1, this.containerWidth);
+            f.vx = clamp((f.vx || 0) + dir * force * scale, -this.maxSpeedX, this.maxSpeedX);
+            f.overFrames = 0;
+          }
+          return { ok: true, msg: `竹风聚拢！全场豆沙被推向罐子中央（推力 ${force}）` };
+        }
+        case 'harvest': {
+          const top = this.getBoardTopType();
+          if (top < 0) return { ok: false, msg: '场上还没有豆沙' };
+          const tier = top + 1;
+          const bonus = 40 * lv * tier;
+          this.addRogueSkillBase(bonus);
+          return { ok: true, msg: `竹叶丰收！获得 ${bonus} 技能分` };
+        }
+        case 'bond': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          let pair = null;
+          for (let t = this.emoteTypes.length - 1; t >= 0 && !pair; t--) {
+            const same = alive.filter(f => f.type === t);
+            if (same.length >= 2) pair = [same[0], same[1]];
+          }
+          if (!pair) return { ok: false, msg: '场上没有两只同阶豆沙可定向合成' };
+          const [a, b] = pair;
+          const maxR = Math.max(a.radius, b.radius);
+          const x = clamp((a.x + b.x) / 2, this.containerLeft + maxR, this.containerRight - maxR);
+          const y = clamp((a.y + b.y) / 2, maxR, this.containerBottom - maxR);
+          a.x = b.x = x;
+          a.y = b.y = y;
+          a.vx = a.vy = b.vx = b.vy = 0;
+          a.overFrames = 0;
+          b.overFrames = 0;
+          const bonus = 25 * lv;
+          this.addRogueSkillBase(bonus);
+          const tierName = this.emoteTypes[a.type] && this.emoteTypes[a.type].name;
+          return { ok: true, msg: `定向合成！${tierName ? '「' + tierName + '」' : '最高阶豆沙'}自动合到一起，额外 +${bonus} 技能分` };
+        }
+        case 'skillSurge': {
+          this.rogueFreeSkillRolls += lv;
+          return { ok: true, msg: `灵光涌动！接下来 ${lv} 次合成各额外获得 1 次技能抽取` };
+        }
+        case 'feast': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          if (!alive.length) return { ok: false, msg: '场上还没有豆沙' };
+          const bonus = 20 * lv * alive.length;
+          this.addRogueSkillBase(bonus);
+          return { ok: true, msg: `豆沙盛宴！场上 ${alive.length} 只豆沙，获得 ${bonus} 技能分` };
+        }
+        case 'inspire': {
+          const progress = lv;
+          this.cardProgress += progress;
+          return { ok: true, openCard: true, msg: `天赐灵感！立即三选一，卡牌进度 +${progress}` };
+        }
+        case 'aegisBurst': {
+          this.rogueShields = Math.min(ROGUE_SHIELD_MAX, this.rogueShields + 2);
+          const delta = 2 * lv;
+          this.cardProgress += delta;
+          return { ok: true, checkCard: true, msg: `竹叶屏障！护盾 ${this.rogueShields}/${ROGUE_SHIELD_MAX}，卡牌进度 +${delta}` };
+        }
+        case 'snackStorm': {
+          const tierIndex = clamp(Math.min(4, lv + 1) - 1, 0, this.emoteTypes.length - 1);
+          this.spawnRogueBonusFruit(tierIndex);
+          this.spawnRogueBonusFruit(tierIndex);
+          const name = this.emoteTypes[tierIndex] && this.emoteTypes[tierIndex].name;
+          return { ok: true, msg: `天降大餐！生成 2 只 ${tierIndex + 1} 阶${name ? '「' + name + '」' : '豆沙'}` };
+        }
+        case 'shrinkAllNow': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          if (!alive.length) return { ok: false, msg: '场上还没有豆沙' };
+          const pct = 15 + 5 * lv;
+          this.applyFruitShrink(alive, 1 - pct / 100);
+          const bonus = 30 * lv;
+          this.addRogueSkillBase(bonus);
+          return { ok: true, msg: `万象凝缩！当前场上 ${alive.length} 只豆沙缩小 ${pct}%，额外 +${bonus} 技能分` };
+        }
+        case 'shrinkTopTier': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          const top = this.getBoardTopType();
+          if (!alive.length || top < 0) return { ok: false, msg: '场上还没有豆沙' };
+          const pct = 30 + 5 * lv;
+          const targets = alive.filter(f => f.type === top);
+          this.applyFruitShrink(targets, 1 - pct / 100);
+          const bonus = 40 * lv;
+          this.addRogueSkillBase(bonus);
+          return { ok: true, msg: `巅峰微缩！最高阶（${top + 1} 阶）${targets.length} 只豆沙缩小 ${pct}%，额外 +${bonus} 技能分` };
+        }
+        case 'eternalAll': {
+          const pct = 10 + 5 * lv;
+          if (!this.rogueShrink || typeof this.rogueShrink !== 'object') this.rogueShrink = { allPct: 0, tierPct: {} };
+          this.rogueShrink.allPct = clamp((Number(this.rogueShrink.allPct) || 0) + pct, 0, 200);
+          this.refreshRogueRadii();
+          const bonus = 60 * lv;
+          this.addRogueSkillBase(bonus);
+          return { ok: true, msg: `万物归微！所有豆沙永久缩小 ${pct}%，额外 +${bonus} 技能分` };
+        }
+        case 'ascend': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          if (!alive.length) return { ok: false, msg: '场上还没有豆沙' };
+          const highest = Math.max(...alive.map(f => f.type));
+          const maxIndex = this.emoteTypes.length - 1;
+          const delta = clamp(lv, 1, 2);
+          let changed = 0;
+          for (const f of alive) {
+            if (f.type > highest - 2 || f.type >= maxIndex) continue;
+            const newType = Math.min(maxIndex, f.type + delta);
+            if (newType <= f.type) continue;
+            f.type = newType;
+            f.color = this.emoteTypes[newType].color;
+            this.refreshFruitRadius(f);
+            f.pop = Math.max(f.pop || 0, 0.55);
+            f.overFrames = 0;
+            changed++;
+          }
+          if (!changed) return { ok: false, msg: '没有低于最高阶 2 阶的豆沙可拔节' };
+          return { ok: true, msg: `万象拔节！${changed} 只豆沙提升了 ${delta} 阶` };
+        }
+        case 'spawnMax': {
+          const alive = this.fruits.filter(f => !f.toRemove);
+          const maxIndex = this.emoteTypes.length - 1;
+          const top = alive.length ? Math.max(...alive.map(f => f.type)) : clamp(this.maxType || 0, 0, maxIndex);
+          const spawned = this.spawnRogueBonusFruit(top);
+          if (!spawned) return { ok: false, msg: '罐子满了，无法再生成豆沙' };
+          const bonus = 150 * lv;
+          this.addRogueSkillBase(bonus);
+          const name = this.emoteTypes[top] && this.emoteTypes[top].name;
+          return { ok: true, msg: `天降巨沙！生成 1 只 ${top + 1} 阶${name ? '「' + name + '」' : '豆沙'}，额外 +${bonus} 技能分` };
+        }
+        default:
+          return { ok: false, msg: '未知的主动技能' };
+      }
+    }
+
+    cancelRogueTargeting(silent = false) {
+      if (!this.rogueTarget) return;
+      this.rogueTarget = null;
+      if (!silent) this.playSound('cancel');
+      this.updateSkillBanner();
+      if (this.isRogue() && this.rogueCardEl) this.renderRoguePanel();
+    }
+
+    promoteRogueFruitTier(fruit, delta) {
+      if (!fruit) return 0;
+      const maxIndex = this.emoteTypes.length - 1;
+      const oldType = fruit.type;
+      const newType = Math.min(maxIndex, oldType + delta);
+      if (newType <= oldType) return 0;
+      fruit.type = newType;
+      fruit.color = this.emoteTypes[newType].color;
+      this.refreshFruitRadius(fruit);
+      fruit.pop = Math.max(fruit.pop || 0, 0.6);
+      fruit.overFrames = 0;
+      if (newType > this.maxType) {
+        this.maxType = newType;
+        this.renderAtlas();
+      }
+      return newType - oldType;
+    }
+
+    finishRogueTargetSkill(def, rec, msg, bonus = 0) {
+      if (!def || !rec) return false;
+      rec.charges = Math.max(0, rec.charges - 1);
+      if (bonus > 0) this.addRogueSkillBase(bonus);
+      this.rogueTarget = null;
+      this.playSound('skill');
+      this.showToast(msg);
+      this.updateHud();
+      this.updateSkillBanner();
+      this.renderRoguePanel();
+      this.saveGame();
+      return true;
+    }
+
+    handleRogueTargetClick(pos) {
+      if (!this.rogueTarget) return;
+      if (!this.isRogue() || this.gameOver || !this.levelsReady || this.isPaused) {
+        this.cancelSkill();
+        return;
+      }
+      const target = this.rogueTarget;
+      const def = ROGUE_SKILL_DEFS[target.id];
+      const rec = this.rogueActives && this.rogueActives[target.id];
+      if (!def || !rec || (Number(rec.charges) || 0) <= 0) {
+        this.showToast('使用次数不足：让携带该技能的球参与合成可补充次数');
+        this.cancelSkill();
+        return;
+      }
+      if (target.first && (target.first.toRemove || !this.fruits.includes(target.first))) {
+        this.showToast('目标豆沙已合成，请重新释放技能');
+        this.cancelRogueTargeting(true);
+        return;
+      }
+      const idx = this.hitFruit(pos.x, pos.y);
+      if (idx < 0) { this.showToast('请点击场上的豆沙'); return; }
+      const fruit = this.fruits[idx];
+      const lv = clamp(Math.trunc(Number(rec.lv) || 1), 1, def.maxLv);
+
+      if (target.id === 'swap') {
+        if (!target.first) {
+          target.first = fruit;
+          fruit.pop = Math.max(fruit.pop || 0, 0.5);
+          this.playSound('click');
+          this.updateSkillBanner();
+          return;
+        }
+        if (target.first === fruit) { this.showToast('要选两只不同的豆沙哦'); return; }
+        const a = target.first;
+        const b = fruit;
+        const ax = a.x, ay = a.y, bx = b.x, by = b.y;
+        this.placeFruitInBounds(a, bx, by, true);
+        this.placeFruitInBounds(b, ax, ay, true);
+        a.vx = a.vy = b.vx = b.vy = 0;
+        a.pop = Math.max(a.pop || 0, 0.45);
+        b.pop = Math.max(b.pop || 0, 0.45);
+        this.settleSwapOverlaps(a, b);
+        const bonus = 15 * lv;
+        this.finishRogueTargetSkill(def, rec, `豆沙交换！两只豆沙互换位置，额外 +${bonus} 技能分`, bonus);
+        return;
+      }
+
+      if (target.id === 'promote' || target.id === 'targetRise') {
+        const delta = target.id === 'promote' ? 1 : 2;
+        const gained = this.promoteRogueFruitTier(fruit, delta);
+        if (!gained) { this.showToast('这只豆沙已经是最高阶啦'); return; }
+        const bonus = (target.id === 'promote' ? 15 : 40) * lv;
+        const name = (this.emoteTypes[fruit.type] && this.emoteTypes[fruit.type].name) || '豆沙';
+        this.finishRogueTargetSkill(def, rec, `${def.name}！一只豆沙提升 ${gained} 阶为「${name}」，额外 +${bonus} 技能分`, bonus);
+        return;
+      }
+
+      if (target.id === 'shrinkBall') {
+        const pct = 25 + 5 * lv;
+        const before = fruit.radius;
+        this.applyFruitShrink([fruit], 1 - pct / 100);
+        const bonus = 15 * lv;
+        this.finishRogueTargetSkill(def, rec, `竹叶微缩！该豆沙缩小 ${pct}%（${Math.round(before)}→${Math.round(fruit.radius)}），额外 +${bonus} 技能分`, bonus);
+        return;
+      }
+
+      if (target.id === 'shrinkDeep') {
+        const pct = 40 + 5 * lv;
+        const before = fruit.radius;
+        this.applyFruitShrink([fruit], 1 - pct / 100);
+        const bonus = 20 * lv;
+        this.finishRogueTargetSkill(def, rec, `重压凝缩！该豆沙大幅缩小 ${pct}%（${Math.round(before)}→${Math.round(fruit.radius)}），额外 +${bonus} 技能分`, bonus);
+        return;
+      }
+
+      if (target.id === 'shrinkTierNow') {
+        const pct = 25 + 5 * lv;
+        const tierIndex = fruit.type;
+        const targets = this.fruits.filter(f => !f.toRemove && f.type === tierIndex);
+        this.applyFruitShrink(targets, 1 - pct / 100);
+        const bonus = 20 * lv;
+        this.finishRogueTargetSkill(def, rec, `阶层凝缩！${tierIndex + 1} 阶场上 ${targets.length} 只豆沙缩小 ${pct}%，额外 +${bonus} 技能分`, bonus);
+        return;
+      }
+
+      if (target.id === 'eternalShrink') {
+        const pct = 20 + 5 * lv;
+        const tierIndex = fruit.type;
+        if (!this.rogueShrink || typeof this.rogueShrink !== 'object') this.rogueShrink = { allPct: 0, tierPct: {} };
+        if (!this.rogueShrink.tierPct || typeof this.rogueShrink.tierPct !== 'object') this.rogueShrink.tierPct = {};
+        const key = String(tierIndex);
+        this.rogueShrink.tierPct[key] = clamp((Number(this.rogueShrink.tierPct[key]) || 0) + pct, 0, 200);
+        this.refreshRogueRadii();
+        const bonus = 40 * lv;
+        this.finishRogueTargetSkill(def, rec, `永恒凝缩！${tierIndex + 1} 阶豆沙永久缩小 ${pct}%，额外 +${bonus} 技能分`, bonus);
+        return;
+      }
+      this.cancelSkill();
+    }
+
     cancelSkill() {
-      if (!this.skillMode) return;
+      if (!this.skillMode && !this.rogueTarget) return;
+      const hadRogue = !!this.rogueTarget;
       this.skillMode = null;
       this.swapFirst = null;
+      this.rogueTarget = null;
       this.playSound('cancel');
       this.updateSkillBanner();
       this.updateEnergy();
+      if (hadRogue && this.isRogue()) this.renderRoguePanel();
     }
 
     openChoose() {
@@ -1166,6 +3275,12 @@
     finishGame() {
       if (this.resultShown) return;
       this.resultShown = true;
+      this.hideRogueTooltip();
+      this.skillMode = null;
+      this.swapFirst = null;
+      this.rogueTarget = null;
+      this.updateSkillBanner();
+      if (this.isRogue()) this.recalcRogueScore();
       this.clearSavedGame();
       this.savedAt = null;
       if (this.saveStatusEl) {
@@ -1175,17 +3290,20 @@
       if (this.score > this.highScore) {
         this.highScore = this.score;
         this.newRecord = true;
-        try { localStorage.setItem('panda_merge_high_score', String(this.highScore)); } catch (e) {}
+        try { localStorage.setItem(this.highKey(), String(this.highScore)); } catch (e) {}
       } else {
         this.newRecord = false;
       }
       this.skillMode = null;
       this.swapFirst = null;
+      this.cardChoices = [];
+      if (this.cardModal) this.cardModal.hidden = true;
       this.updateSkillBanner();
       this.playSound('gameover');
       if (window.__gameModal && window.__gameModal.refreshBest) window.__gameModal.refreshBest();
       this.updateHud();
       this.updateEnergy();
+      this.renderRoguePanel();
       this.showResult();
       gameLogger.warning('游戏结束');
     }
@@ -1193,10 +3311,22 @@
     showResult() {
       if (!this.resultModal) return;
       const tier = this.emoteTypes[this.maxType];
+      const titleEl = document.getElementById('merge-result-title');
+      if (titleEl) titleEl.textContent = this.isRogue() ? '豆沙报告 · 肉鸽结算' : '豆沙报告 · 本局结算';
       if (this.resultScoreEl) this.resultScoreEl.textContent = String(this.score);
       if (this.resultMergesEl) this.resultMergesEl.textContent = String(this.merges);
       if (this.resultBestEl) this.resultBestEl.textContent = String(this.highScore);
       if (this.resultTierEl) this.resultTierEl.textContent = (tier && tier.name) || '—';
+      if (this.resultDeckEl) {
+        if (this.isRogue()) {
+          const summary = this.deckSummary(0);
+          this.resultDeckEl.hidden = false;
+          this.resultDeckEl.textContent = `🎴 肉鸽卡组（${this.rogueDeck.length} 张）：${summary || '尚未选牌'}`;
+        } else {
+          this.resultDeckEl.hidden = true;
+          this.resultDeckEl.textContent = '';
+        }
+      }
       if (this.resultImgEl) {
         if (tier && tier.img && tier.img.src) {
           this.resultImgEl.src = tier.img.src;
@@ -1255,11 +3385,18 @@
       this.setFeedback('正在提交…', 'info');
       let res;
       try {
-        res = await LB.submit('merge', {
-          name: clean,
-          score: this.score,
-          extra: { tier: (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '', merges: this.merges },
-        });
+        const game = this.leaderboardGame();
+        const extra = this.isRogue()
+          ? {
+              mode: 'roguelike',
+              label: '肉鸽',
+              tier: (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '',
+              merges: this.merges,
+              cards: this.rogueDeck.length,
+              deck: this.deckSummary(240),
+            }
+          : { tier: (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '', merges: this.merges };
+        res = await LB.submit(game, { name: clean, score: this.score, extra });
       } catch (e) {
         res = { ok: false, error: String(e && e.message ? e.message : e) };
       }
@@ -1295,7 +3432,7 @@
     openLeaderboard() {
       const LB = window.LidoushaLeaderboard;
       if (LB && typeof LB.openLeaderboard === 'function') {
-        LB.openLeaderboard('merge');
+        LB.openLeaderboard(this.leaderboardGame());
         return;
       }
       if (!this.lbModal) return;
@@ -1314,7 +3451,7 @@
       const LB = window.LidoushaLeaderboard;
       let result;
       try {
-        result = LB ? await LB.list('merge', this.lbScope) : { entries: [], remote: false, error: '排行榜组件未加载' };
+        result = LB ? await LB.list(this.leaderboardGame(), this.lbScope) : { entries: [], remote: false, error: '排行榜组件未加载' };
       } catch (e) {
         result = { entries: [], remote: false, error: String(e && e.message ? e.message : e) };
       }
@@ -1499,6 +3636,7 @@
 
     update() {
       const now = performance.now();
+      if (this.isRogue()) this.tickRogueContract(this.STEP);
       if (this.shake > 0.2) this.shake *= 0.86;
       else this.shake = 0;
       this.mergeEffects = this.mergeEffects.filter(effect => {
@@ -1521,29 +3659,50 @@
           fruit.pop *= 0.82;
           if (fruit.pop < 0.01) fruit.pop = 0;
         }
-        fruit.vx = clamp(fruit.vx * 0.992, -this.maxSpeedX, this.maxSpeedX);
-        fruit.vy = clamp(fruit.vy + this.gravity, -this.maxSpeedY, this.maxSpeedY);
+        const mini = this.isRogue() && !fruit.toRemove && this.fruitIsMini(fruit);
+        if (mini) {
+          // 极限迷你球：更轻更滑，并主动朝最近同阶豆沙滚动，容易钻入缝隙触发连锁合成
+          let target = null;
+          let bestDist = Infinity;
+          for (const other of this.fruits) {
+            if (!other || other === fruit || other.toRemove || other.type !== fruit.type) continue;
+            const d = Math.abs(other.x - fruit.x) + Math.abs(other.y - fruit.y);
+            if (d < bestDist) { bestDist = d; target = other; }
+          }
+          if (target) {
+            fruit.vx = clamp(fruit.vx + clamp((target.x - fruit.x) * 0.015, -0.35, 0.35), -this.maxSpeedX, this.maxSpeedX);
+          } else {
+            const cx = this.containerLeft + (this.containerRight - this.containerLeft) / 2;
+            fruit.vx = clamp(fruit.vx + clamp((cx - fruit.x) * 0.002, -0.12, 0.12), -this.maxSpeedX, this.maxSpeedX);
+          }
+          fruit.vx = clamp(fruit.vx * 0.996, -this.maxSpeedX, this.maxSpeedX);
+          fruit.vy = clamp(fruit.vy + this.gravity * 0.9, -this.maxSpeedY, this.maxSpeedY);
+        } else {
+          fruit.vx = clamp(fruit.vx * 0.992, -this.maxSpeedX, this.maxSpeedX);
+          fruit.vy = clamp(fruit.vy + this.gravity, -this.maxSpeedY, this.maxSpeedY);
+        }
         fruit.x += fruit.vx;
         fruit.y += fruit.vy;
+        const wallRest = mini ? this.friction * 0.6 : this.friction;
 
         if (fruit.x - fruit.radius < this.containerLeft) {
           fruit.x = this.containerLeft + fruit.radius;
-          fruit.vx *= -this.friction;
+          fruit.vx *= -wallRest;
         } else if (fruit.x + fruit.radius > this.containerRight) {
           fruit.x = this.containerRight - fruit.radius;
-          fruit.vx *= -this.friction;
+          fruit.vx *= -wallRest;
         }
 
         // 封顶：顶部也作为边界，避免球被挤到画布外
         if (fruit.y - fruit.radius < 0) {
           fruit.y = fruit.radius;
-          if (fruit.vy < 0) fruit.vy *= -this.friction;
+          if (fruit.vy < 0) fruit.vy *= -wallRest;
         }
 
         if (fruit.y + fruit.radius > this.containerBottom) {
           fruit.y = this.containerBottom - fruit.radius;
-          fruit.vy *= -this.friction;
-          fruit.vx *= this.friction;
+          fruit.vy *= -wallRest;
+          fruit.vx *= mini ? 0.985 : this.friction;
         }
       }
 
@@ -1579,58 +3738,137 @@
             if (fruitA.type === fruitB.type) {
               const newX = (fruitA.x + fruitB.x) / 2;
               const newY = (fruitA.y + fruitB.y) / 2;
+              const rogue = this.isRogue();
 
               if (fruitA.type < this.emoteTypes.length - 1) {
-                const newType = fruitA.type + 1;
+                let newType = fruitA.type + 1;
+                let parentSkills = [];
+                let inherited = { skills: [], overlap: 0 };
+                let leaped = false;
+                if (rogue) {
+                  parentSkills = [...(fruitA.skills || []), ...(fruitB.skills || [])].map(s => ({ id: s.id, lv: s.lv }));
+                  const resolved = this.resolveRogueMergeType(fruitA, fruitB, now);
+                  newType = resolved.newType;
+                  leaped = resolved.leaped;
+                  inherited = this.inheritRogueSkills(fruitA, fruitB);
+                }
                 const target = this.emoteTypes[newType];
                 fruitA.toRemove = true;
                 fruitB.toRemove = true;
-                this.fruits.push({
-                  type: newType,
-                  x: newX,
-                  y: newY,
-                  vx: (fruitA.vx + fruitB.vx) / 2 * 0.35,
-                  vy: (fruitA.vy + fruitB.vy) / 2 * 0.35,
-                  radius: target.radius,
-                  color: target.color,
-                  pop: 1,
-                  bornAt: now - 300,
-                });
 
-                const multiplier = this.getScoreMultiplier();
-                const gained = Math.round(target.points * multiplier);
-                this.addMergeEffect(newX, newY, target, `+${gained}`);
-                this.score += gained;
-                this.merges++;
-                if (newType > this.maxType) {
-                  this.maxType = newType;
-                  this.renderAtlas();
+                if (rogue) {
+                  const newSkills = inherited.skills;
+                  this.syncRogueActivesFromMerge(parentSkills, newSkills);
+                  const learned = this.rollRogueMergeSkill(newType, newSkills);
+                  const cardBonus = this.rogueCardMergeBonus(newType, false, {
+                    overlap: inherited.overlap,
+                    hasSkill: newSkills.length > 0,
+                    fruitA,
+                    fruitB,
+                  });
+                  this.fruits.push({
+                    type: newType,
+                    x: newX,
+                    y: newY,
+                    vx: (fruitA.vx + fruitB.vx) / 2 * 0.35,
+                    vy: (fruitA.vy + fruitB.vy) / 2 * 0.35,
+                    radius: this.effectiveRadius(newType),
+                    color: target.color,
+                    pop: 1,
+                    bornAt: now - 300,
+                    skills: newSkills,
+                  });
+                  const shrunkDouble = this.rogueShrunkMergeDoubleActive() && (this.fruitIsShrunk(fruitA) || this.fruitIsShrunk(fruitB));
+                  const gained = this.addRogueBase((target.points + cardBonus) * (shrunkDouble ? 2 : 1));
+                  this.addMergeEffect(newX, newY, target, `${leaped ? '跃迁 ' : ''}${shrunkDouble ? '×2 ' : ''}+${Math.max(0, gained)}`);
+                  this.merges++;
+                  this.cardProgress += 1 + this.rogueCardMergeProgress();
+                  if (this.rogueContract && this.rogueContract.active) this.rogueContract.progress += 1;
+                  if (newType > this.maxType) {
+                    this.maxType = newType;
+                    this.renderAtlas();
+                  }
+                  this.playSound(newType >= 6 ? 'max' : 'merge', newType);
+                  if (newType >= 8) this.shake = Math.min(12, 3 + (newType - 7) * 2);
+                  if (learned.length) {
+                    const names = learned.map(item => `${item.def.name}${item.res && item.res.upgraded ? '·升级' : ''}`).join('、');
+                    this.showToast(`技能觉醒：${names}`);
+                  } else if (newType === this.emoteTypes.length - 1) {
+                    this.shake = 12;
+                    this.playSound('victory');
+                    this.showToast(`合成了「${target.name || '豆沙'}」！`);
+                  }
+                  this.updateHud();
+                  this.renderRoguePanel();
+                  this.maybeTriggerRogueCard();
+                  this.saveGame();
+                } else {
+                  this.fruits.push({
+                    type: newType,
+                    x: newX,
+                    y: newY,
+                    vx: (fruitA.vx + fruitB.vx) / 2 * 0.35,
+                    vy: (fruitA.vy + fruitB.vy) / 2 * 0.35,
+                    radius: target.radius,
+                    color: target.color,
+                    pop: 1,
+                    bornAt: now - 300,
+                  });
+
+                  const multiplier = this.getScoreMultiplier();
+                  const gained = Math.round(target.points * multiplier);
+                  this.addMergeEffect(newX, newY, target, `+${gained}`);
+                  this.score += gained;
+                  this.merges++;
+                  if (newType > this.maxType) {
+                    this.maxType = newType;
+                    this.renderAtlas();
+                  }
+                  this.playSound(newType >= 6 ? 'max' : 'merge', newType);
+                  if (newType >= 8) this.shake = Math.min(12, 3 + (newType - 7) * 2);
+                  if (newType === this.emoteTypes.length - 1) {
+                    this.shake = 12;
+                    this.playSound('victory');
+                    this.showToast(`合成了「${target.name || '豆沙'}」！`);
+                  }
+                  this.updateHud();
+                  this.saveGame();
                 }
-                this.playSound(newType >= 6 ? 'max' : 'merge', newType);
-                if (newType >= 8) this.shake = Math.min(12, 3 + (newType - 7) * 2);
-                if (newType === this.emoteTypes.length - 1) {
-                  this.shake = 12;
-                  this.playSound('victory');
-                  this.showToast(`合成了「${target.name || '豆沙'}」！`);
-                }
-                this.updateHud();
-                this.saveGame();
               } else {
                 // 两只终极形态相遇：双沙合璧，直接消失并加分
                 const target = this.emoteTypes[fruitA.type];
-                const topBefore = this.getBoardTopType();
                 fruitA.toRemove = true;
                 fruitB.toRemove = true;
-                const multiplier = Math.pow(2, Math.max(0, topBefore - 2));
-                const gained = Math.round(500 * multiplier);
-                this.addMergeEffect(newX, newY, target, `双沙合璧 +${gained}`, '#ff5c93');
-                this.score += gained;
-                this.merges++;
-                this.shake = 14;
-                this.playSound('victory');
-                this.showToast(`双沙合璧！额外 +${gained}`);
-                this.updateHud();
-                this.saveGame();
+                if (rogue) {
+                  const parentSkills = [...(fruitA.skills || []), ...(fruitB.skills || [])].map(s => ({ id: s.id, lv: s.lv }));
+                  this.syncRogueActivesFromMerge(parentSkills, []);
+                  const cardBonus = this.rogueCardMergeBonus(fruitA.type, true, { fruitA, fruitB });
+                  const shrunkDouble = this.rogueShrunkMergeDoubleActive() && (this.fruitIsShrunk(fruitA) || this.fruitIsShrunk(fruitB));
+                  const gained = this.addRogueBase((500 + cardBonus) * (shrunkDouble ? 2 : 1));
+                  this.addMergeEffect(newX, newY, target, `双沙合璧 ${shrunkDouble ? '×2 ' : ''}+${Math.max(0, gained)}`, '#ff5c93');
+                  this.merges++;
+                  this.cardProgress += 1 + this.rogueCardMergeProgress();
+                  if (this.rogueContract && this.rogueContract.active) this.rogueContract.progress += 1;
+                  this.shake = 14;
+                  this.playSound('victory');
+                  this.showToast(`双沙合璧！额外 +${Math.max(0, gained)}`);
+                  this.updateHud();
+                  this.renderRoguePanel();
+                  this.maybeTriggerRogueCard();
+                  this.saveGame();
+                } else {
+                  const topBefore = this.getBoardTopType();
+                  const multiplier = Math.pow(2, Math.max(0, topBefore - 2));
+                  const gained = Math.round(500 * multiplier);
+                  this.addMergeEffect(newX, newY, target, `双沙合璧 +${gained}`, '#ff5c93');
+                  this.score += gained;
+                  this.merges++;
+                  this.shake = 14;
+                  this.playSound('victory');
+                  this.showToast(`双沙合璧！额外 +${gained}`);
+                  this.updateHud();
+                  this.saveGame();
+                }
               }
             }
           }
@@ -1658,6 +3896,10 @@
         }
         danger = Math.max(danger, fruit.overFrames / this.OVER_FRAMES);
         if (fruit.overFrames > this.OVER_FRAMES && !this.gameOver) {
+          if (this.isRogue() && this.tryRogueRevive()) {
+            this.danger = 0;
+            return;
+          }
           this.danger = 1;
           this.gameOver = true;
           this.finishGame();
@@ -1769,6 +4011,7 @@
           radius: this.nextFruit.radius,
           color: this.nextFruit.color,
           pop: 0,
+          skills: this.nextFruit.skills,
         };
         const ready = now - this.lastDropTime >= this.DROP_COOLDOWN;
         ctx.save();
@@ -1897,6 +4140,63 @@
       } else {
         this.drawDefaultFruit(fruit, r);
       }
+
+      // 肉鸽模式：球携带的技能以彩色圆徽章环绕在球身上（颜色=稀有度）
+      if (this.isRogue() && Array.isArray(fruit.skills) && fruit.skills.length) {
+        const skills = fruit.skills.slice(0, ROGUE_SKILL_SLOTS_MAX);
+        const n = skills.length;
+        const chipR = clamp(r * (n > 4 ? 0.17 : 0.2), 5.5, 10);
+        const arcR = Math.max(r - chipR * 0.9, r * 0.5);
+        for (let i = 0; i < n; i++) {
+          const skill = skills[i];
+          const def = ROGUE_SKILL_DEFS[skill && skill.id];
+          if (!def) continue;
+          const ang = -Math.PI / 2 + (i * Math.PI * 2) / n;
+          const bx = fruit.x + Math.cos(ang) * arcR;
+          const by = fruit.y + Math.sin(ang) * arcR;
+          const meta = ROGUE_RARITY_META[def.rarity] || ROGUE_RARITY_META.normal;
+          ctx.beginPath();
+          ctx.arc(bx, by, chipR, 0, Math.PI * 2);
+          ctx.fillStyle = meta.color;
+          ctx.fill();
+          ctx.lineWidth = Math.max(1.2, chipR * 0.2);
+          ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+          ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.font = `700 ${Math.max(7, chipR * 1.15)}px ${this.FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(def.char, bx, by + 0.5);
+        }
+      }
+
+      // 肉鸽模式：缩小到极限的迷你球带金色虚线圈与「迷」标记
+      if (this.isRogue() && this.fruitIsMini(fruit)) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(fruit.x, fruit.y, r + 2.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 208, 80, 0.95)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const badgeR = clamp(r * 0.34, 5, 8);
+        const bx = fruit.x + r * 0.68;
+        const by = fruit.y - r * 0.68;
+        ctx.beginPath();
+        ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+        ctx.fillStyle = '#f0a500';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.font = `700 ${Math.max(7, badgeR * 1.15)}px ${this.FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('迷', bx, by + 0.5);
+        ctx.restore();
+      }
     }
 
     drawDefaultFruit(fruit, r) {
@@ -1934,7 +4234,7 @@
         }
       }
       const sharedOverlay = window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.hasOverlay === 'function' && window.LidoushaLeaderboard.hasOverlay();
-      const blocked = (this.chooseModal && !this.chooseModal.hidden) || (this.lbModal && !this.lbModal.hidden) || sharedOverlay;
+      const blocked = (this.chooseModal && !this.chooseModal.hidden) || (this.lbModal && !this.lbModal.hidden) || (this.cardModal && !this.cardModal.hidden) || sharedOverlay;
       if (!this.isPaused && !this.gameOver && !blocked) {
         this.acc += dt;
         let steps = 0;

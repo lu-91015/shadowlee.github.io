@@ -28,7 +28,7 @@
     };
     const best = (n) => (n > 0 ? `最高分<b>${n}</b>` : '');
     set('breakout', best(readNum('breakout-best')));
-    set('merge', best(readNum('panda_merge_high_score')));
+    set('merge', best(Math.max(readNum('panda_merge_high_score'), readNum('panda_merge_rogue_high_score'))));
     set('flappy', best(readNum('flappy_best')));
     set('jump', best(readNum('jump_best')));
     set('bamboo', best(readNum('bamboo_best')));

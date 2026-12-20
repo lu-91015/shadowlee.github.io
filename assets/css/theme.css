@@ -709,6 +709,7 @@ html { scroll-behavior: smooth; }
 }
 .merge-shell {
     --merge-side-w: clamp(214px, 20vw, 282px);
+    position: relative;
     flex: 1;
     width: 100%;
     max-width: 1480px;
@@ -991,6 +992,387 @@ html { scroll-behavior: smooth; }
     box-shadow: 0 14px 26px rgba(2, 6, 20, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 .merge-lb-btn:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 2px; }
+
+/* ---------- 任务 5：合成天下 · Roguelike 模式 ---------- */
+.merge-card[hidden] { display: none; }
+.merge-mode-toggle {
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+    z-index: 7;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 9px 14px;
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.78em;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #3b2d63;
+    background: linear-gradient(135deg, #fff6d8, #ffe2ef 58%, #e5dcff);
+    box-shadow: 0 8px 20px rgba(2, 6, 20, 0.32), inset 0 1px 0 #fff;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.merge-mode-toggle:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(2, 6, 20, 0.38), inset 0 1px 0 #fff;
+}
+.merge-mode-toggle:focus-visible { outline: 3px solid var(--primary-light); outline-offset: 2px; }
+.merge-mode-toggle.rogue {
+    color: #fff;
+    background: linear-gradient(135deg, #5b3fd6, #b34ee8 58%, #ff6fa8);
+    border-color: rgba(255, 255, 255, 0.6);
+    box-shadow: 0 8px 22px rgba(124, 92, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.merge-right { padding-bottom: 44px; }
+
+.merge-rogue-card {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    background: linear-gradient(180deg, #fbf8ff 0%, #eef2ff 100%);
+    border-color: #e3dcff;
+}
+.merge-rogue-shields {
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-family: var(--game-num);
+    font-size: 0.72em;
+    font-weight: 600;
+    color: #1c6a8a;
+    background: #dff4ff;
+}
+.merge-rogue-stats {
+    font-size: 0.68em;
+    line-height: 1.45;
+    color: #6a78a0;
+}
+.merge-rogue-deck {
+    padding: 6px 8px;
+    border-radius: 10px;
+    font-size: 0.7em;
+    line-height: 1.45;
+    font-weight: 600;
+    color: #5a3d8f;
+    background: #f0e9ff;
+    border: 1px dashed #d3c2ff;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.merge-rogue-contract {
+    padding: 6px 9px;
+    border-radius: 10px;
+    font-size: 0.7em;
+    line-height: 1.4;
+    font-weight: 700;
+    color: #8a5200;
+    background: #fff1cf;
+    border: 1px solid #ffd88a;
+}
+.merge-rogue-contract.urgent {
+    color: #fff;
+    background: #e64980;
+    border-color: #ff9cc2;
+    animation: contract-flash 0.5s ease-in-out infinite alternate;
+}
+.merge-rogue-contract[hidden] { display: none; }
+.merge-rogue-bonus-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+    background: linear-gradient(180deg, #fbf8ff 0%, #eef2ff 100%);
+    border-color: #e3dcff;
+}
+.merge-rogue-bonus-card[hidden] { display: none; }
+.merge-rogue-bonus-card .merge-rogue-bonus-list { max-height: 280px; }
+@keyframes contract-flash {
+    from { box-shadow: 0 0 0 0 rgba(230, 73, 128, 0.0); }
+    to { box-shadow: 0 0 0 4px rgba(230, 73, 128, 0.25); }
+}
+.merge-rogue-skill-title {
+    margin-top: 2px;
+    font-size: 0.68em;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #6f7fa4;
+}
+.merge-rogue-skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-height: 190px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.merge-rogue-empty {
+    font-size: 0.68em;
+    line-height: 1.5;
+    color: #7a88a9;
+}
+.merge-rogue-skill-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px 3px 4px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    background: var(--r-soft, #eef3ff);
+    box-shadow: 0 2px 6px rgba(40, 50, 110, 0.1);
+    font-size: 0.66em;
+    font-weight: 700;
+    color: #2c3960;
+    cursor: help;
+    transition: transform 0.13s ease, box-shadow 0.13s ease;
+}
+.merge-rogue-skill-chip:hover,
+.merge-rogue-skill-chip:focus-visible {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(40, 50, 120, 0.22);
+    outline: none;
+}
+.merge-rogue-skill-chip:focus-visible {
+    box-shadow: 0 0 0 2px var(--primary-light), 0 6px 14px rgba(40, 50, 120, 0.22);
+}
+.merge-rogue-skill-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    font-size: 0.86em;
+    font-weight: 700;
+    color: #fff;
+    background: var(--r-color, #4f86f7);
+}
+.merge-rogue-skill-text { white-space: nowrap; }
+.merge-rogue-freeze {
+    padding: 6px 9px;
+    border-radius: 10px;
+    font-size: 0.7em;
+    line-height: 1.4;
+    font-weight: 700;
+    color: #1f5f8f;
+    background: #e3f5ff;
+    border: 1px solid #9fd8ff;
+}
+.merge-rogue-freeze[hidden] { display: none; }
+.merge-rogue-active-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.merge-rogue-active-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 8px;
+    border-radius: 12px;
+    border: 2px solid var(--r-color, #4f86f7);
+    background: linear-gradient(180deg, var(--r-soft, #eef3ff) 0%, #ffffff 92%);
+    font: inherit;
+    color: #22325e;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 3px 9px rgba(40, 50, 110, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    transition: transform 0.13s ease, box-shadow 0.13s ease, opacity 0.13s ease;
+}
+.merge-rogue-active-btn.rarity-legend {
+    box-shadow: 0 4px 14px rgba(224, 138, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.merge-rogue-active-btn.targeting {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 0 5px var(--r-color, #4f86f7), 0 7px 16px rgba(40, 50, 120, 0.24);
+    transform: translateY(-1px);
+}
+.merge-rogue-active-btn:hover:not(:disabled),
+.merge-rogue-active-btn:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 7px 16px rgba(40, 50, 120, 0.2);
+    outline: none;
+}
+.merge-rogue-active-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+    filter: grayscale(0.35);
+}
+.merge-rogue-active-btn.empty {
+    border-style: dashed;
+}
+.merge-rogue-active-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    font-size: 0.78em;
+    font-weight: 700;
+    color: #fff;
+    background: var(--r-color, #4f86f7);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.merge-rogue-active-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+.merge-rogue-active-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.merge-rogue-active-name {
+    font-size: 0.72em;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #1f2e5a;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: break-word;
+}
+.merge-rogue-active-tag {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.56em;
+    font-weight: 700;
+    line-height: 1.5;
+    color: #fff;
+    background: var(--r-color, #4f86f7);
+    box-shadow: 0 2px 5px rgba(40, 50, 110, 0.16);
+}
+.merge-rogue-active-desc {
+    font-size: 0.62em;
+    line-height: 1.4;
+    color: #5f6f95;
+    white-space: normal;
+    overflow: visible;
+    display: block;
+}
+.merge-rogue-active-charges {
+    flex: none;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-family: var(--game-num);
+    font-size: 0.68em;
+    font-weight: 700;
+    color: #fff;
+    background: var(--r-color, #4f86f7);
+}
+.merge-rogue-bonus-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-height: 280px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.merge-rogue-bonus-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 0.64em;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #5a3d8f;
+    background: linear-gradient(135deg, #f1ebff, #e7deff);
+    border: 1px solid #d2c2ff;
+    cursor: default;
+    box-shadow: 0 2px 5px rgba(40, 50, 110, 0.08);
+}
+.merge-rogue-bonus-chip.tone-gold {
+    color: #8a5200;
+    background: linear-gradient(135deg, #fff5d4, #ffe3ae);
+    border-color: #ffd27a;
+}
+.merge-rogue-bonus-chip.tone-blue {
+    color: #1f5f8f;
+    background: linear-gradient(135deg, #e5f6ff, #d5ebff);
+    border-color: #a8d8ff;
+}
+.merge-rogue-bonus-chip.tone-pink {
+    color: #a0256f;
+    background: linear-gradient(135deg, #ffeaf5, #ffe0ee);
+    border-color: #ffb8da;
+}
+.merge-rogue-bonus-chip.tone-violet {
+    color: #5a3d8f;
+    background: linear-gradient(135deg, #f1ebff, #e2d8ff);
+    border-color: #c7b4ff;
+}
+.merge-rogue-bonus-chip.tone-green {
+    color: #1f6b4a;
+    background: linear-gradient(135deg, #e4f9ee, #d3f3e1);
+    border-color: #9fe0bd;
+}
+
+/* 肉鸽技能悬停提示 */
+.merge-rogue-tooltip {
+    position: fixed;
+    z-index: 90;
+    width: max-content;
+    max-width: min(300px, calc(100vw - 20px));
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #2a3560 0%, #1a2342 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 16px 36px rgba(5, 10, 30, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    color: #eef2ff;
+    font-size: 12px;
+    line-height: 1.55;
+    text-align: left;
+    pointer-events: none;
+}
+.merge-rogue-tooltip[hidden] { display: none; }
+.merge-rogue-tooltip-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.merge-rogue-tooltip-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--r-color, #4f86f7);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.merge-rogue-tooltip-title-wrap { min-width: 0; }
+.merge-rogue-tooltip-title { font-size: 13px; font-weight: 700; line-height: 1.3; color: #fff; }
+.merge-rogue-tooltip-badge { margin-top: 2px; font-size: 10px; color: #b7c6ec; }
+.merge-rogue-tooltip-line { font-size: 11.5px; color: #dbe4ff; }
+.merge-rogue-tooltip-line + .merge-rogue-tooltip-line { margin-top: 2px; }
+.merge-rogue-tooltip-now {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.22);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #ffe28a;
+}
+
+/* 稀有度配色（卡牌 / 技能共用） */
+.rarity-normal { --r-color: #4f86f7; --r-soft: #e8f0ff; }
+.rarity-rare { --r-color: #7c5cff; --r-soft: #efeaff; }
+.rarity-epic { --r-color: #d63fa0; --r-soft: #ffe9f6; }
+.rarity-legend { --r-color: #e08a00; --r-soft: #fff4d6; }
 
 .merge-next-card {
     display: flex;
@@ -1281,6 +1663,12 @@ html { scroll-behavior: smooth; }
     color: #6f7fa4;
 }
 .merge-modal-sub strong { color: #e64980; }
+.merge-modal-tip {
+    margin-top: 12px;
+    font-size: 0.72em;
+    line-height: 1.5;
+    color: #8a93ad;
+}
 
 .merge-choose-grid {
     display: grid;
@@ -1327,6 +1715,91 @@ html { scroll-behavior: smooth; }
     border-radius: 50%;
 }
 .merge-choose-name { font-size: 0.78em; font-weight: 700; }
+
+/* 肉鸽卡牌三选一 */
+.merge-card-pick-card {
+    width: min(600px, 100%);
+    padding-bottom: 22px;
+}
+.merge-card-choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+    text-align: left;
+}
+.merge-card-choice {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 168px;
+    padding: 12px 11px 10px;
+    border-radius: 16px;
+    border: 2px solid var(--rarity-color, #4f86f7);
+    background: linear-gradient(180deg, var(--rarity-soft, #e8f0ff) 0%, #ffffff 78%);
+    font: inherit;
+    color: #22325e;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 8px 18px rgba(30, 40, 100, 0.12);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.merge-card-choice:hover,
+.merge-card-choice:focus-visible {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 28px rgba(40, 50, 120, 0.22);
+    outline: none;
+}
+.merge-card-choice:focus-visible { box-shadow: 0 0 0 3px var(--primary-light), 0 16px 28px rgba(40, 50, 120, 0.22); }
+.merge-card-choice-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.merge-card-rarity {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.66em;
+    font-weight: 700;
+    color: #fff;
+    background: var(--rarity-color, #4f86f7);
+}
+.merge-card-choice-art { font-size: 1.4em; line-height: 1; }
+.merge-card-choice-name { font-size: 0.88em; font-weight: 700; line-height: 1.3; color: #1f2e5a; }
+.merge-card-choice-desc { flex: 1; font-size: 0.72em; line-height: 1.5; color: #5f6f95; }
+.merge-card-choice-hint {
+    align-self: flex-start;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.64em;
+    font-weight: 700;
+    color: var(--rarity-color, #4f86f7);
+    background: rgba(255, 255, 255, 0.75);
+}
+.merge-card-choice-hint.upgrade {
+    color: #fff;
+    background: linear-gradient(135deg, #f59f00, #f76707);
+    box-shadow: 0 3px 8px rgba(247, 103, 7, 0.28);
+}
+.merge-shrink-tier-choice {
+    min-height: 118px;
+}
+.merge-result-deck {
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    font-size: 0.74em;
+    line-height: 1.5;
+    font-weight: 600;
+    color: #5a3d8f;
+    background: #f0e9ff;
+    border: 1px dashed #d3c2ff;
+    text-align: left;
+    word-break: break-word;
+}
+.merge-result-deck[hidden] { display: none; }
 
 .merge-result-hero {
     display: flex;
@@ -1638,6 +2111,15 @@ html { scroll-behavior: smooth; }
     font-size: 0.68em;
     color: #ff6f9c;
 }
+.lb-deck {
+    margin-top: 1px;
+    font-size: 0.66em;
+    line-height: 1.35;
+    color: #6a5ab0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 .lb-score {
     font-family: var(--game-num);
     font-size: 1.02em;
@@ -1719,8 +2201,16 @@ html { scroll-behavior: smooth; }
     .merge-stage { order: 1; }
     .merge-left { order: 2; display: grid; grid-template-columns: 1fr 1fr; align-items: start; overflow: visible; padding: 10px 0 0; }
     .merge-right { order: 3; display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: start; overflow: visible; padding: 0 0 6px; }
+    .merge-rogue-bonus-card { grid-column: 1 / -1; margin-top: 0; }
     .merge-lb-btn { grid-column: 1 / -1; }
     .merge-bonus-card { margin-top: 0; grid-column: 1 / -1; }
+    .merge-right { padding-bottom: 0; }
+    .merge-mode-toggle {
+        position: static;
+        order: 4;
+        align-self: flex-end;
+        margin-top: 2px;
+    }
     .merge-stage-frame {
         width: min(100%, calc((100dvh - 140px) * (2 / 3)));
         max-height: none;
@@ -1791,6 +2281,12 @@ html { scroll-behavior: smooth; }
     .tab-btn { padding: 8px 16px; font-size: 0.86em; gap: 5px; }
     .games-grid { gap: 12px; }
     .merge-result-stats { gap: 6px; }
+    .merge-card-choices { grid-template-columns: 1fr; }
+    .merge-card-choice { min-height: 0; }
+    .merge-rogue-skill-list { max-height: none; }
+    .merge-rogue-active-list { max-height: none; }
+    .merge-rogue-bonus-list,
+    .merge-rogue-bonus-card .merge-rogue-bonus-list { max-height: none; }
     .merge-submit-row { flex-direction: column; }
     .merge-submit-btn { width: 100%; }
     .merge-modal { padding: 12px; }

@@ -1,8 +1,10 @@
 /**
  * 全站排行榜客户端（所有小游戏共用）
- * - 云端：复用 Cloudflare Worker（window.LEADERBOARD_WORKER_URL / window.UPLOAD_WORKER_URL）
- *   动作 leaderboard-submit / leaderboard-list，数据存 Worker 的 KV 绑定 LEADERBOARD
- * - 本地降级：Worker 未部署新版、未绑定 KV 或网络失败时，把成绩保存在 localStorage
+ * - 数据源：同源本地接口（默认 `${SITE_BASE}/api/leaderboard`，可用 window.LEADERBOARD_API_URL 覆盖）
+ *   不再依赖 Cloudflare Worker 等外部链接
+ * - 本地缓存：每次成功拉取总榜/周榜后写入 localStorage（lidousha_lb_cache_v1:<game>:<scope>），
+ *   服务异常或断网时优先显示上次缓存的榜单
+ * - 本地降级：完全没有缓存时，把成绩保存在 localStorage（lidousha_lb_v1:<game>）
  * - 通用 UI：showResult() 结算提交弹窗、openLeaderboard() 总榜/周榜弹窗
  */
 (function () {
@@ -12,23 +14,26 @@
   const MAX_SCORE = 100000000; // 需容纳大胃王通关数字 22966160
   const FETCH_TIMEOUT = 8000;
   const localKey = (game) => `lidousha_lb_v1:${game}`;
+  const cacheKey = (game, scope) => `lidousha_lb_cache_v1:${game}:${scope}`;
 
   const GAME_META = {
     merge: { title: '豆沙合成榜', heading: '合成天下', short: '合成天下', icon: '🐼' },
+    merge_rogue: { title: '肉鸽合成榜', heading: '合成天下 · 肉鸽模式', short: '肉鸽合成', icon: '🎲' },
     slot: { title: '老虎机榜', heading: '熊猫老虎机', short: '老虎机', icon: '🎰' },
     breakout: { title: '打砖块榜', heading: '熊猫打砖块', short: '打砖块', icon: '🧱' },
     flappy: { title: 'Flappy 榜', heading: '李豆沙 Flappy', short: 'Flappy', icon: '🕊️' },
     jump: { title: '跳一跳榜', heading: '熊猫跳一跳', short: '跳一跳', icon: '🐾' },
     number: { title: '大胃王榜', heading: '熊猫大胃王', short: '大胃王', icon: '🍙' },
   };
-  const GAME_ORDER = ['merge', 'slot', 'breakout', 'flappy', 'jump', 'number'];
+  const GAME_ORDER = ['merge', 'merge_rogue', 'slot', 'breakout', 'flappy', 'jump', 'number'];
 
   function gameMeta(game) {
     return GAME_META[game] || { title: '小游戏榜', heading: '小游戏', icon: '🐼' };
   }
 
   function apiBase() {
-    const raw = window.LEADERBOARD_WORKER_URL || window.UPLOAD_WORKER_URL || '';
+    const base = String(window.SITE_BASE || '/').replace(/\/+$/, '');
+    const raw = window.LEADERBOARD_API_URL || `${base}/api/leaderboard`;
     return String(raw).replace(/\/+$/, '');
   }
 
@@ -77,6 +82,30 @@
 
   function writeLocal(game, entries) {
     try { localStorage.setItem(localKey(game), JSON.stringify(entries)); } catch (e) {}
+  }
+
+  // ---------- 拉取到的榜单缓存（localStorage） ----------
+  function readCache(game, scope) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(cacheKey(game, scope)) || 'null');
+      if (!raw || !Array.isArray(raw.entries)) return null;
+      const entries = raw.entries.map(normalizeEntry).filter(Boolean).map((e, i) => ({ ...e, rank: i + 1 }));
+      if (!entries.length) return null;
+      return { entries, at: Number(raw.at) || 0 };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeCache(game, scope, entries) {
+    try {
+      const slim = (entries || []).map(e => {
+        const o = { name: e.name, score: e.score, ts: e.ts };
+        if (e.extra && typeof e.extra === 'object') o.extra = e.extra;
+        return o;
+      });
+      localStorage.setItem(cacheKey(game, scope), JSON.stringify({ at: Date.now(), entries: slim }));
+    } catch (e) {}
   }
 
   function rankAndDedupe(entries, scope) {
@@ -145,7 +174,7 @@
   function isRemoteUnavailable(r) {
     if (!r) return true;
     if (!r.data || typeof r.data !== 'object') return true;
-    if (r.status === 404 || r.status === 405 || r.status === 500 || r.status === 502 || r.status === 503) return true;
+    if (r.status === 404 || r.status === 405 || r.status === 500 || r.status === 502 || r.status === 503 || r.status === 504) return true;
     return false;
   }
 
@@ -182,16 +211,20 @@
 
   async function list(game, scope) {
     const sc = scope === 'week' ? 'week' : 'all';
-    if (apiBase()) {
+    const base = apiBase();
+    if (base) {
       try {
         const r = await postRemote({ action: 'leaderboard-list', game, scope: sc });
-        if (r.ok && r.data.ok) {
+        if (r.ok && r.data && r.data.ok) {
           const entries = Array.isArray(r.data.entries)
             ? r.data.entries.map(normalizeEntry).filter(Boolean).map((e, i) => ({ ...e, rank: i + 1 }))
             : [];
-          return { ok: true, remote: true, local: false, entries };
+          writeCache(game, sc, entries);
+          return { ok: true, remote: true, local: false, cached: false, entries };
         }
         if (!isRemoteUnavailable(r)) {
+          const cached = readCache(game, sc);
+          if (cached) return { ok: true, remote: false, local: false, cached: true, cachedAt: cached.at, entries: cached.entries };
           return {
             ok: false,
             remote: false,
@@ -201,9 +234,11 @@
           };
         }
       } catch (e) {
-        // 网络失败：显示本地榜
+        // 网络失败：优先显示上次缓存的榜单
       }
     }
+    const cached = readCache(game, sc);
+    if (cached) return { ok: true, remote: false, local: false, cached: true, cachedAt: cached.at, entries: cached.entries };
     return { ok: true, remote: false, local: true, entries: listLocal(game, sc) };
   }
 
@@ -516,10 +551,19 @@
     if (!ui.lb) return;
     const refs = ui.lb._refs;
     const token = ++ui.lbToken;
-    refs.status.hidden = false;
-    refs.status.textContent = '加载中…';
-    refs.list.innerHTML = '';
-    refs.note.hidden = true;
+    const cachedNow = readCache(ui.lbGame, ui.lbScope);
+    if (cachedNow) {
+      // 先用本地缓存秒开，再请求本地服务刷新
+      refs.status.hidden = true;
+      renderLeaderboard({ ok: true, remote: false, cached: true, entries: cachedNow.entries });
+      refs.note.hidden = false;
+      refs.note.textContent = '已显示上次缓存的榜单，正在同步最新数据…';
+    } else {
+      refs.status.hidden = false;
+      refs.status.textContent = '加载中…';
+      refs.list.innerHTML = '';
+      refs.note.hidden = true;
+    }
     let result;
     try {
       result = await list(ui.lbGame, ui.lbScope);
@@ -548,6 +592,11 @@
         const extra = entry.extra || {};
         const tag = extra.label || extra.tier || extra.mode;
         if (tag) nameWrap.appendChild(el('span', 'lb-tier', String(tag)));
+        if (extra.deck) {
+          const deckEl = el('span', 'lb-deck', `🃏 卡组：${String(extra.deck)}`);
+          deckEl.title = String(extra.deck);
+          nameWrap.appendChild(deckEl);
+        }
         const scoreEl = el('span', 'lb-score', Number(entry.score || 0).toLocaleString('zh-CN'));
         row.append(rankEl, nameWrap, scoreEl);
         refs.list.appendChild(row);
@@ -555,9 +604,12 @@
     }
     if (result && result.remote) {
       refs.note.hidden = true;
+    } else if (result && result.cached) {
+      refs.note.hidden = false;
+      refs.note.textContent = '当前未连接排行榜服务，显示的是上次缓存的榜单。';
     } else {
       refs.note.hidden = false;
-      refs.note.textContent = '当前未连接云端排行榜，显示的是本机保存的成绩。部署新版 Cloudflare Worker 后即可全站同步。';
+      refs.note.textContent = '当前未连接排行榜服务，显示的是本机保存的成绩。';
     }
   }
 

@@ -24,7 +24,8 @@
     let birdImg = null;
     if (birdItem) {
       birdImg = new Image();
-      birdImg.src = `${base}/assets/images/emotes/${birdItem.file}`;
+      const a = ((window.EMOTE_MERGE_META || {}).assets || {})[birdItem.file];
+      birdImg.src = `${base}/assets/images/emotes/${a && a.m ? a.m : birdItem.file}`;
     }
 
     const GROUND_H = 60;

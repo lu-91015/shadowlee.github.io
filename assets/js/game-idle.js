@@ -501,8 +501,10 @@ window.addEventListener('load', () => {
     d.className = 'idle-dm' + (S.event > 0 ? ' hot' : '');
     const useEmote = EMOTES.length && Math.random() < 0.3;
     if (useEmote) {
+      const item = pick(EMOTES);
+      const a = ((window.EMOTE_MERGE_META || {}).assets || {})[item.file];
       const img = document.createElement('img');
-      img.src = `${base}/assets/images/emotes/${pick(EMOTES).file}`;
+      img.src = `${base}/assets/images/emotes/${a && a.t ? a.t : item.file}`;
       img.alt = '';
       d.appendChild(img);
     } else {

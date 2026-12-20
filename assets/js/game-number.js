@@ -26,7 +26,10 @@
     // 玩家形象：“咬Kmx”表情（找不到就退回画熊猫脸）
     const meItem = ((window.EMOTE_META || {}).items || []).find(i => i.name === '咬Kmx' || /咬kmx/i.test(i.file || ''));
     const meImg = new Image();
-    if (meItem) meImg.src = `${base}/assets/images/emotes/${meItem.file}`;
+    if (meItem) {
+      const a = ((window.EMOTE_MERGE_META || {}).assets || {})[meItem.file];
+      meImg.src = `${base}/assets/images/emotes/${a && a.m ? a.m : meItem.file}`;
+    }
 
     // 桌布：粉色格子图案（一格 80 单位，两条半透明色带交叉）
     const gingham = (() => {
@@ -58,8 +61,19 @@
     const PLAYER_SPEED = 2.7;
     const GOAL = 22966160;        // 胜利数字
 
+    // 随机道具（竹笋/团子等）：短时增益，增加随机性与翻盘机会
+    const PICKUP_DEFS = {
+      speed: { icon: '⚡', color: '#ffb84d', name: '迅捷', dur: 8 * 60 },
+      shield: { icon: '🛡', color: '#6fb4ff', name: '护盾', dur: 6 * 60 },
+      magnet: { icon: '🧲', color: '#ff7aa8', name: '磁吸', dur: 7 * 60 },
+      frenzy: { icon: '✦', color: '#8ce07a', name: '暴食', dur: 6 * 60 },
+    };
+    const PICKUP_KEYS = Object.keys(PICKUP_DEFS);
+
     let player, npcs, phase, best, eaten, effects, toasts, view, decos = [], keys = {}, pointer = null;
     let winT = 0, confetti = [], spawnGrace = 0, round = 0;
+    let pickups = [], pickupsT = 0, buffs = { speed: 0, shield: 0, magnet: 0, frenzy: 0 };
+    let bossT = 0, starveT = 0;
     try { best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0; } catch (e) { best = 0; }
 
     const radiusOf = (n) => 13 + Math.log2(n + 1) * 5.5;
@@ -71,13 +85,22 @@
     };
     const rand = (a, b) => a + Math.random() * (b - a);
 
-    // 按玩家当前数字生成一只 NPC：开局约 62% 比你小（能吃），长到 30 以后变成 58%（危险的多一点）
+    // 按玩家当前数字生成一只 NPC：开局约 58% 比你小（能吃），长到 30 以后危险比例逐步上升（最低约 46%）
     function npcNumber(n) {
-      if (Math.random() < (n < 30 ? 0.62 : 0.58)) {
+      const smallChance = n < 30 ? 0.58 : Math.max(0.46, 0.58 - Math.log10(Math.max(10, n)) * 0.015);
+      if (Math.random() < smallChance) {
         // 比你小：[n×0.15, n) 之间，至少为 1，且一定 < n
         return Math.min(n - 1, Math.max(1, Math.floor(rand(Math.max(1, n * 0.15), n))));
       }
       return Math.max(n + 1, Math.floor(rand(n * 1.15, n * 2.8)));
+    }
+
+    // 给 NPC 随机性格：比你大的有概率成为“猎手”（追得更快更远），比你小的有概率成为“灵巧”（逃跑更快）
+    function assignTraits(npc) {
+      npc.trait = npc.trait || 'normal';
+      npc.speedMul = npc.speedMul || 1;
+      npc.aggro = npc.aggro || 1;
+      return npc;
     }
 
     function spawnNpc(far) {
@@ -90,7 +113,47 @@
         // 新生成的要离玩家足够远（在镜头外），避免一出生就撞脸
       } while (tries < 30 && Math.hypot(x - player.x, y - player.y) < (far ? 420 / view.scale : 260));
       const a = Math.random() * Math.PI * 2;
-      return { x, y, n, r: radiusOf(n), dir: a, wanderT: rand(30, 120), hue: Math.floor(Math.random() * 4) };
+      const npc = { x, y, n, r: radiusOf(n), dir: a, wanderT: rand(30, 120), hue: Math.floor(Math.random() * 4) };
+      assignTraits(npc);
+      const roll = Math.random();
+      if (n > player.n && player.n >= 30 && roll < 0.18) {
+        npc.trait = 'hunter'; npc.speedMul = 1.18; npc.aggro = 1.25;
+      } else if (n < player.n && player.n >= 15 && roll < 0.30) {
+        npc.trait = 'nimble'; npc.speedMul = 0.96;
+      }
+      return npc;
+    }
+
+    // 每隔一段时间（玩家数字 ≥ 100 后）出现一只暴走熊猫：比玩家大、追踪范围更远
+    function spawnBoss() {
+      const n = Math.max(player.n + 20, Math.floor(player.n * rand(2.2, 3.0)));
+      let x = player.x, y = player.y, tries = 0;
+      do {
+        const a = Math.random() * Math.PI * 2;
+        const d = rand(420 / view.scale, 620 / view.scale);
+        x = Math.max(-hw + 50, Math.min(hw - 50, player.x + Math.cos(a) * d));
+        y = Math.max(-hw + 50, Math.min(hw - 50, player.y + Math.sin(a) * d));
+        tries++;
+      } while (tries < 25 && Math.hypot(x - player.x, y - player.y) < 300 / view.scale);
+      npcs.push({
+        x, y, n, r: radiusOf(n), dir: 0, wanderT: 120,
+        hue: 3, trait: 'boss', speedMul: 1.12, aggro: 1.6,
+      });
+      toasts.push({ text: '暴走熊猫出现！快躲开', t: 0 });
+    }
+
+    function spawnPickup() {
+      if (pickups.length >= 3) return;
+      const type = PICKUP_KEYS[Math.floor(Math.random() * PICKUP_KEYS.length)];
+      const a = Math.random() * Math.PI * 2;
+      const d = rand(140 / view.scale, 360 / view.scale);
+      pickups.push({
+        x: Math.max(-hw + 40, Math.min(hw - 40, player.x + Math.cos(a) * d)),
+        y: Math.max(-hw + 40, Math.min(hw - 40, player.y + Math.sin(a) * d)),
+        type,
+        life: 14 * 60,
+        phase: Math.random() * Math.PI * 2,
+      });
     }
 
     function reset() {
@@ -100,6 +163,11 @@
       player = { x: 0, y: 0, n: 3, r: radiusOf(3), vx: 0, vy: 0, face: 1 };
       view = { scale: 1, x: player.x, y: player.y };
       npcs = [];
+      pickups = [];
+      pickupsT = 60 * 5;
+      buffs = { speed: 0, shield: 0, magnet: 0, frenzy: 0 };
+      bossT = 60 * 30;
+      starveT = 0;
       // 开局多放一些 1 和 2，保证有东西吃
       for (let i = 0; i < NPC_BASE; i++) {
         const npc = spawnNpc(false);
@@ -107,10 +175,14 @@
         if (i < 16) {
           npc.n = i < 10 ? 1 : 2;
           npc.r = radiusOf(npc.n);
+          npc.trait = 'normal'; npc.speedMul = 1; npc.aggro = 1;
           const a = Math.random() * Math.PI * 2, d = rand(110, 420); // 能吃的放近一点
           npc.x = player.x + Math.cos(a) * d; npc.y = player.y + Math.sin(a) * d;
         }
-        else if (Math.hypot(npc.x - player.x, npc.y - player.y) < 450) { npc.x = (npc.x > 0 ? -1 : 1) * rand(500, hw - 60); npc.y = rand(-hw + 60, hw - 60); }
+        else {
+          assignTraits(npc);
+          if (Math.hypot(npc.x - player.x, npc.y - player.y) < 450) { npc.x = (npc.x > 0 ? -1 : 1) * rand(500, hw - 60); npc.y = rand(-hw + 60, hw - 60); }
+        }
         npcs.push(npc);
       }
       eaten = 0;
@@ -200,7 +272,9 @@
 
     function eat(npc) {
       const before = player.n;
-      player.n = Math.min(GOAL, player.n + npc.n);   // 封顶：不会超过胜利数字
+      const gain = buffs.frenzy > 0 ? Math.ceil(npc.n * 1.25) : npc.n;
+      player.n = Math.min(GOAL, player.n + gain);   // 封顶：不会超过胜利数字
+      starveT = 0;
       player.r = radiusOf(player.n);
       hwTarget = Math.max(hwTarget, halfFor(player.n));
       if (hwTarget - hwAnnounced > 350) {
@@ -208,7 +282,7 @@
         toasts.push({ text: '桌布变大了', t: 0 });
       }
       eaten++;
-      effects.push({ x: npc.x, y: npc.y, r: npc.r, t: 0, text: '+' + fmt(npc.n) });
+      effects.push({ x: npc.x, y: npc.y, r: npc.r, t: 0, text: '+' + fmt(gain) });
       // 里程碑提示
       for (const m of [10, 50, 100, 500, 1000, 5000, 1e4, 1e5, 1e6, 1e7]) {
         if (before < m && player.n >= m) toasts.push({ text: `突破 ${fmt(m)}！`, t: 0 });
@@ -325,29 +399,72 @@
         if (Math.hypot(dx, dy) < player.r * 0.5) { dx = 0; dy = 0; }
       }
       const len = Math.hypot(dx, dy);
-      const speed = PLAYER_SPEED * (1 - Math.min(0.25, Math.log2(player.n) * 0.015));
-      const tvx = len ? (dx / len) * speed : 0, tvy = len ? (dy / len) * speed : 0;
+      const baseSpeed = PLAYER_SPEED * (1 - Math.min(0.25, Math.log2(player.n) * 0.015));
+      const pSpeed = baseSpeed * (buffs.speed > 0 ? 1.35 : 1);
+      const tvx = len ? (dx / len) * pSpeed : 0, tvy = len ? (dy / len) * pSpeed : 0;
       player.vx += (tvx - player.vx) * 0.25;
       player.vy += (tvy - player.vy) * 0.25;
       player.x += player.vx; player.y += player.vy;
       if (Math.abs(player.vx) > 0.2) player.face = Math.sign(player.vx);
       clampToWorld(player);
 
-      // NPC：比你大的会追（比你慢一点），比你小的会躲（更慢），其余随便逛。
+      // 随机事件：场上道具、暴走熊猫、饥饿流失
+      pickupsT--;
+      if (pickupsT <= 0) {
+        spawnPickup();
+        pickupsT = Math.floor(rand(7 * 60, 12 * 60));
+      }
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const p = pickups[i];
+        p.life--; p.phase += 0.05;
+        if (p.life <= 0) { pickups.splice(i, 1); continue; }
+        const reach = player.r + 20 / Math.max(0.55, view.scale);
+        if (Math.hypot(p.x - player.x, p.y - player.y) <= reach) {
+          const def = PICKUP_DEFS[p.type];
+          buffs[p.type] = Math.max(buffs[p.type], def.dur);
+          toasts.push({ text: `获得 ${def.icon} ${def.name}！`, t: 0 });
+          effects.push({ x: p.x, y: p.y, r: 18, t: 0, text: '' });
+          pickups.splice(i, 1);
+        }
+      }
+      for (const k of PICKUP_KEYS) { if (buffs[k] > 0) buffs[k]--; }
+      bossT--;
+      if (bossT <= 0) {
+        if (player.n >= 100) { spawnBoss(); bossT = 60 * 45; }
+        else bossT = 60 * 10;
+      }
+      starveT++;
+      if (starveT > 600 && player.n > 20 && starveT % 30 === 0) {
+        const beforeN = player.n;
+        player.n = Math.max(3, Math.floor(player.n * 0.996));
+        if (player.n < beforeN) {
+          player.r = radiusOf(player.n);
+          if (starveT === 631) toasts.push({ text: '饥饿：数字开始流失，快吃东西', t: 0 });
+          updateHud();
+        }
+      }
+
+      // NPC：比你大的会追（猎手更快更远），比你小的会躲（灵巧更快）；磁吸时小 NPC 被吸过来
       // 发现距离随镜头拉远而变大，保证在屏幕上看起来差不多远就会开始追 / 逃
       const zoomK = Math.pow(1 / view.scale, 0.7);
       const chaseR = 260 * zoomK, fleeR = 175 * zoomK;
       for (const npc of npcs) {
         const ddx = player.x - npc.x, ddy = player.y - npc.y;
         const dist = Math.hypot(ddx, ddy);
+        const nx = dist ? ddx / dist : 0, ny = dist ? ddy / dist : 0;
         let vx, vy;
-        if (npc.n > player.n && dist < chaseR) {
-          vx = (ddx / dist) * speed * 0.84; vy = (ddy / dist) * speed * 0.84;
+        const spMul = npc.speedMul || 1;
+        const chaseMul = npc.trait === 'boss' ? 0.96 : 0.84;
+        const fleeMul = npc.trait === 'nimble' ? 0.96 : 0.66;
+        if (npc.n > player.n && dist < chaseR * (npc.aggro || 1)) {
+          vx = nx * baseSpeed * chaseMul * spMul; vy = ny * baseSpeed * chaseMul * spMul;
+        } else if (npc.n < player.n && buffs.magnet > 0 && dist < 360 * zoomK && dist > 0) {
+          vx = nx * baseSpeed * 0.95; vy = ny * baseSpeed * 0.95;
         } else if (npc.n < player.n && dist < fleeR) {
-          vx = (-ddx / dist) * speed * 0.66; vy = (-ddy / dist) * speed * 0.66;
+          vx = -nx * baseSpeed * fleeMul * spMul; vy = -ny * baseSpeed * fleeMul * spMul;
         } else {
           if (--npc.wanderT <= 0) { npc.dir += rand(-1.5, 1.5); npc.wanderT = rand(40, 140); }
-          vx = Math.cos(npc.dir) * speed * 0.35; vy = Math.sin(npc.dir) * speed * 0.35;
+          vx = Math.cos(npc.dir) * baseSpeed * 0.35 * spMul; vy = Math.sin(npc.dir) * baseSpeed * 0.35 * spMul;
         }
         npc.x += vx; npc.y += vy;
         if (Math.abs(vx) > 0.15) npc.face = Math.sign(vx);
@@ -367,11 +484,21 @@
           eat(npc);
           npcs.splice(i, 1);
         } else if (npc.n > player.n && d <= R * 0.7 && spawnGrace === 0) {
-          phase = 'over';
-          effects.push({ x: player.x, y: player.y, r: player.r, t: 0, text: '' });
-          saveBest();
-          showResultModal(false);
-          return;
+          if (buffs.shield > 0) {
+            // 护盾：把危险 NPC 弹开
+            const ang = Math.atan2(npc.y - player.y, npc.x - player.x) || 0;
+            npc.x = player.x + Math.cos(ang) * (R + 26);
+            npc.y = player.y + Math.sin(ang) * (R + 26);
+            clampToWorld(npc);
+            npc.dir = ang + Math.PI;
+            npc.wanderT = 30;
+          } else {
+            phase = 'over';
+            effects.push({ x: player.x, y: player.y, r: player.r, t: 0, text: '' });
+            saveBest();
+            showResultModal(false);
+            return;
+          }
         }
       }
 
@@ -469,6 +596,36 @@
       ctx.fillStyle = 'rgba(255, 143, 179, 0.7)';
       ctx.beginPath(); ctx.arc(-r * 0.58, r * 0.34, r * 0.11, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(r * 0.58, r * 0.34, r * 0.11, 0, Math.PI * 2); ctx.fill();
+      // 危险性格外圈：猎手橙色细圈，暴走熊猫红色粗圈
+      if (!isPlayer && (o.trait === 'hunter' || o.trait === 'boss')) {
+        ctx.strokeStyle = o.trait === 'boss' ? 'rgba(230, 73, 128, 0.95)' : 'rgba(255, 154, 96, 0.9)';
+        ctx.lineWidth = Math.max(2.2, r * (o.trait === 'boss' ? 0.13 : 0.09));
+        ctx.beginPath(); ctx.arc(0, 0, r + ctx.lineWidth + 2, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawPickup(p) {
+      const def = PICKUP_DEFS[p.type];
+      const r = 15 / Math.max(0.55, view.scale);
+      const bob = Math.sin(p.phase) * r * 0.16;
+      ctx.save();
+      ctx.translate(p.x, p.y + bob);
+      ctx.globalAlpha = p.life < 120 ? 0.35 + 0.65 * Math.abs(Math.sin(p.life * 0.18)) : 1;
+      ctx.fillStyle = 'rgba(19, 32, 74, 0.22)';
+      ctx.beginPath(); ctx.ellipse(0, r * 0.95, r * 0.75, r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = def.color;
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(1.5, r * 0.12);
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${Math.round(r * 1.1)}px ${FONT}`;
+      ctx.fillText(def.icon, 0, 1);
+      ctx.textBaseline = 'alphabetic';
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
 
@@ -483,7 +640,7 @@
       let bg;
       if (isPlayer) bg = '#2f6fed';
       else if (o.n < player.n) bg = '#2f9e5a';
-      else if (o.n > player.n) bg = '#e64980';
+      else if (o.n > player.n) bg = o.trait === 'boss' ? '#b3123f' : o.trait === 'hunter' ? '#d9480f' : '#e64980';
       else bg = '#8fa3cc';
       ctx.fillStyle = bg;
       ctx.beginPath(); ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2); ctx.fill();
@@ -512,6 +669,60 @@
         ctx.fillStyle = '#aebfe6';
         ctx.fillText(hint, W / 2, ty + 102);
       }
+    }
+
+    function drawRadar() {
+      const cx = W - 54, cy = H - 54, rad = 42;
+      ctx.save();
+      ctx.fillStyle = 'rgba(19, 32, 74, 0.42)';
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      ctx.beginPath(); ctx.arc(cx, cy, rad * 0.5, 0, Math.PI * 2); ctx.stroke();
+      const mapR = Math.max(1, hw);
+      const put = (x, y, r, color) => {
+        const px = cx + Math.max(-1, Math.min(1, x / mapR)) * (rad - 4);
+        const py = cy + Math.max(-1, Math.min(1, y / mapR)) * (rad - 4);
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      };
+      for (const p of pickups) put(p.x, p.y, 2.2, PICKUP_DEFS[p.type].color);
+      for (const n of npcs) {
+        put(n.x, n.y, n.trait === 'boss' ? 3.6 : 2, n.n < player.n ? 'rgba(90,220,130,0.85)' : 'rgba(255,100,130,0.9)');
+      }
+      put(player.x, player.y, 3.2, '#6fa8ff');
+      ctx.restore();
+    }
+
+    function drawBuffs() {
+      const list = [];
+      for (const k of PICKUP_KEYS) {
+        if (buffs[k] > 0) list.push({ def: PICKUP_DEFS[k], sec: Math.ceil(buffs[k] / 60) });
+      }
+      if (starveT > 600) list.push({ def: { icon: '!', color: '#e64980', name: '饥饿' }, sec: null });
+      if (!list.length) return;
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 12px ${FONT}`;
+      let x = 12, y = H - 24;
+      for (const it of list) {
+        const text = `${it.def.icon} ${it.def.name}${it.sec != null ? ' ' + it.sec + 's' : ''}`;
+        const w = ctx.measureText(text).width + 16;
+        if (x + w > W - 110) { x = 12; y -= 26; }
+        ctx.fillStyle = 'rgba(19, 32, 74, 0.55)';
+        ctx.beginPath(); ctx.roundRect(x, y - 11, w, 22, 11); ctx.fill();
+        ctx.strokeStyle = it.def.color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(text, x + 8, y + 1);
+        x += w + 6;
+      }
+      ctx.restore();
+      ctx.textBaseline = 'alphabetic';
     }
 
     function draw() {
@@ -556,6 +767,7 @@
       const all = npcs.slice().sort((a, b) => a.n - b.n);
       for (const npc of all) drawPanda(npc, false);
       if (phase !== 'over') drawMe(player);
+      for (const p of pickups) drawPickup(p);
       for (const npc of all) drawTag(npc, false);
       if (phase !== 'over') drawTag(player, true);
 
@@ -576,6 +788,11 @@
       }
       ctx.restore();
 
+      // 右下角小地图（帮助在拉远的大场地里判断危险方向）
+      if (phase === 'playing') drawRadar();
+      // 生效中的道具倒计时 / 饥饿提示
+      drawBuffs();
+
       // 里程碑提示
       for (const t of toasts) {
         const a = t.t < 10 ? t.t / 10 : t.t > 70 ? (90 - t.t) / 20 : 1;
@@ -590,7 +807,7 @@
       if (phase === 'won') {
         drawWin();
       } else if (phase === 'ready') {
-        overlay('熊猫大胃王', '头顶绿色数字的能吃，红色的快躲开\n长到 22966160 就赢了', '点击画面开始，鼠标 / 手指指哪走哪');
+        overlay('熊猫大胃王', '绿色数字能吃，红色快躲开；场上有随机道具与暴走熊猫\n长到 22966160 就赢了', '点击画面开始，鼠标 / 手指指哪走哪');
       } else if (phase === 'over') {
         overlay('被吃掉了', `这局长到 ${fmt(player.n)}，吃了 ${eaten} 只\n最高纪录 ${fmt(best)}`, '点击画面再来一局');
       }

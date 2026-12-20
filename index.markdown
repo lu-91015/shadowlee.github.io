@@ -84,9 +84,11 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
     <div class="emotes-grid" id="emotes-grid">
       {% if meta and meta.items and meta.items.size > 0 %}
         {% for item in meta.items %}
-          <div class="emote-card" data-categories="{% if item.categories and item.categories.size > 0 %}{{ item.categories | join: ',' }}{% else %}other{% endif %}" data-name="{{ item.name }}" data-src="{{ '/assets/images/emotes/' | append: item.file | relative_url }}">
+          {% assign ea = site.data.emote_assets[item.file] %}
+          {% if ea %}{% assign em_media = ea.media %}{% assign em_thumb = ea.thumb %}{% else %}{% assign em_media = item.file %}{% assign em_thumb = item.file %}{% endif %}
+          <div class="emote-card" data-categories="{% if item.categories and item.categories.size > 0 %}{{ item.categories | join: ',' }}{% else %}other{% endif %}" data-name="{{ item.name }}" data-src="{{ '/assets/images/emotes/' | append: em_media | relative_url }}">
             <div class="emote-thumb">
-              <img src="{{ '/assets/images/emotes/' | append: item.file | relative_url }}" alt="{{ item.name }}" loading="lazy">
+              <img src="{{ '/assets/images/emotes/' | append: em_thumb | relative_url }}" alt="{{ item.name }}" loading="lazy">
             </div>
             <div class="emote-name">{{ item.name }}</div>
           </div>
@@ -376,7 +378,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
           <div class="game-screen" style="--ratio: 420 / 620;">
             <canvas id="breakout-canvas" width="420" height="620"></canvas>
           </div>
-          <p class="game-tip">移动鼠标或手指控制竹子挡板，也可以用 ← →；🐼 熊猫砖 30 分</p>
+          <p class="game-tip">移动鼠标或手指控制竹子挡板，也可以用 ← →；🐼 熊猫砖 30 分，硬砖两击 25 分，💣 炸弹砖会炸开周围并触发连锁；接住 ↔ 加宽 / ×3 多球 / ❄ 减速 / ♥ 加命</p>
         </div>
 
         <div class="game-instance" id="game-merge" data-game="merge" data-title="合成天下" style="display:none;">
@@ -431,6 +433,17 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                   </button>
                 </div>
               </div>
+              <div class="merge-card merge-rogue-card" id="merge-rogue-card" hidden>
+                <div class="merge-card-head">
+                  <span class="merge-card-title">🎲 肉鸽卡组</span>
+                  <span class="merge-rogue-shields" id="merge-rogue-shields">🛡 0/3</span>
+                </div>
+                <div class="merge-rogue-stats" id="merge-rogue-stats">卡牌进度 0/25 · 技能槽 4 · 基础分 0</div>
+                <div class="merge-rogue-deck" id="merge-rogue-deck">卡组（0）：尚未选牌</div>
+                <div class="merge-rogue-contract" id="merge-rogue-contract" hidden></div>
+                <div class="merge-rogue-skill-title">主动技能（手动释放，消耗使用次数 · 悬停查看效果）</div>
+                <div class="merge-rogue-active-list" id="merge-rogue-active-list"></div>
+              </div>
               <button type="button" class="merge-lb-btn" id="merge-lb-open">🏆 查看排行榜</button>
               <div class="merge-card merge-bonus-card" id="merge-bonus-card" title="当前场上最高阶豆沙达到第 4 阶起，每高一阶所有合成得分 ×2；删除高阶球倍率会下降">
                 <div class="merge-bonus-label">当前合成加成</div>
@@ -457,7 +470,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 </div>
                 <div class="merge-toast" id="merge-toast" hidden></div>
               </div>
-              <p class="game-tip">左右移动选位置，点击 / 空格掉落 · ← → 瞄准 · P 暂停 · R 重开</p>
+              <p class="game-tip">左右移动选位置，点击 / 空格掉落 · ← → 瞄准 · P 暂停 · R 重开 · 右下角切换 🎲 肉鸽模式（球载主动技能在左侧点击释放 / 25 次合成三选一卡牌 / 独立榜单）</p>
             </div>
 
             <aside class="merge-side merge-right">
@@ -473,8 +486,19 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 </div>
                 <div class="merge-atlas" id="merge-atlas"></div>
               </div>
+              <div class="merge-card merge-rogue-bonus-card" id="merge-rogue-bonus-card" hidden>
+                <div class="merge-card-head">
+                  <span class="merge-card-title">✨ 当前加成</span>
+                  <span class="merge-atlas-count" id="merge-rogue-bonus-count">0 项</span>
+                </div>
+                <div class="merge-rogue-bonus-list" id="merge-rogue-bonus-list"></div>
+              </div>
             </aside>
+            <button type="button" class="merge-mode-toggle" id="merge-mode-toggle" aria-pressed="false" title="当前为经典模式：点击切换到 Roguelike 模式（独立榜单）">🎲 肉鸽模式</button>
           </div>
+
+          <!-- 肉鸽技能悬停提示 -->
+          <div class="merge-rogue-tooltip" id="merge-rogue-tooltip" role="tooltip" hidden></div>
 
           <!-- 指定下一个 -->
           <div class="merge-modal" id="merge-choose-modal" hidden>
@@ -483,6 +507,17 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
               <p class="merge-modal-sub">消耗 <strong>1 费</strong>，指定下一个掉落的表情</p>
               <div class="merge-choose-grid" id="merge-choose-grid"></div>
               <button type="button" class="game-btn" id="merge-choose-cancel">算了</button>
+            </div>
+          </div>
+
+          <!-- 肉鸽三选一卡牌 -->
+          <div class="merge-modal merge-card-modal" id="merge-card-modal" hidden>
+            <div class="merge-modal-card merge-card-pick-card" role="dialog" aria-modal="true" aria-label="肉鸽卡牌三选一">
+              <div class="merge-modal-clip" aria-hidden="true"></div>
+              <h3>🎴 三选一 · 肉鸽卡牌</h3>
+              <p class="merge-modal-sub" id="merge-card-sub"></p>
+              <div class="merge-card-choices" id="merge-card-choices"></div>
+              <div class="merge-modal-tip">卡牌从普通/稀有/史诗/传说中抽取；抽到传说「阶层微缩」后再选择要缩小的阶级。立即得分卡重复选择可升级，每级 ×1.5，每张卡独立计算。</div>
             </div>
           </div>
 
@@ -500,6 +535,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 <div class="merge-stat-box"><span>合成次数</span><strong id="merge-result-merges">0</strong></div>
                 <div class="merge-stat-box"><span>历史最高</span><strong id="merge-result-best">0</strong></div>
               </div>
+              <div class="merge-result-deck" id="merge-result-deck" hidden></div>
               <div class="merge-new-record" id="merge-new-record" hidden>★ 刷新历史最高分！</div>
               <div class="merge-submit-box">
                 <div class="merge-submit-row">
@@ -582,7 +618,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
           <div class="game-screen" style="--ratio: 400 / 600;">
             <canvas id="number-canvas" width="400" height="600"></canvas>
           </div>
-          <p class="game-tip">鼠标或手指指向哪里就往哪里走，也可以用方向键 / WASD</p>
+          <p class="game-tip">鼠标或手指指向哪里就往哪里走，也可以用方向键 / WASD；场上有随机道具（⚡迅捷 / 🛡护盾 / 🧲磁吸 / ✦暴食），后期会出现暴走熊猫，长时间不吃东西数字会流失</p>
         </div>
       </div>
     </div>
@@ -593,23 +629,25 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
-<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=7">
+<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=10">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
   window.UPLOAD_WORKER_URL = "https://shadowlee.1557852185.workers.dev";
-  window.LEADERBOARD_WORKER_URL = window.UPLOAD_WORKER_URL;
+  // 排行榜已改为同源本地接口（PostgreSQL + 本地服务），不再依赖外部 Cloudflare Worker
+  window.LEADERBOARD_API_URL = "{{ '/api/leaderboard' | relative_url }}";
   // 表情元数据（构建时注入），用于分类管理与多分类渲染
   window.EMOTE_META = {{ site.data.emotes_meta | jsonify }};
 </script>
-<script src="{{ '/assets/js/player.js' | relative_url }}?v=13" defer></script>
-<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=20" defer></script>
-<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=4" defer></script>
-<script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=14" defer></script>
-<script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=15" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=27" defer></script>
-<script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=15" defer></script>
+<script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
+<script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
+<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=21" defer></script>
+<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=6" defer></script>
+<script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
+<script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=35" defer></script>
+<script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=16" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
-<script src="{{ '/assets/js/game-number.js' | relative_url }}?v=18" defer></script>
+<script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
-<script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=3" defer></script>
+<script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>

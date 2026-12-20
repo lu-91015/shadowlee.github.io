@@ -368,7 +368,10 @@ document.addEventListener('DOMContentLoaded', () => {
             row._file = item.file;
             row._origName = item.name;
             row._origCats = (item.categories || []).join(',');
-            const imgSrc = `${base}/assets/images/emotes/${encodeURIComponent(item.file)}`;
+            const asset = ((window.EMOTE_MERGE_META || {}).assets || {})[item.file];
+            const imgSrc = asset && asset.t
+                ? `${base}/assets/images/emotes/${asset.t.split('/').map(encodeURIComponent).join('/')}`
+                : `${base}/assets/images/emotes/${encodeURIComponent(item.file)}`;
             row.innerHTML = `
                 <img class="manage-thumb" src="${imgSrc}" alt="${item.name}" loading="lazy">
                 <input type="text" class="manage-name-input" value="${item.name}" placeholder="名字">

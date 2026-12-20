@@ -20,6 +20,7 @@ plugins:
 exclude:
   - .jekyll-cache
   - _site
+  - _site_fan
   - vendor
   - Gemfile
   - Gemfile.lock
