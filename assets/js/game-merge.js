@@ -443,6 +443,9 @@
       this.resultTimeEl = document.getElementById('merge-result-time');
       this.resultCapTimeEl = document.getElementById('merge-result-captime');
       this.resultTopMergesEl = document.getElementById('merge-result-topmerges');
+      this.endRunBtn = document.getElementById('merge-end-btn');
+      this.endRunArmedUntil = 0;
+      this.endRunConfirmTimer = null;
       this.newRecordEl = document.getElementById('merge-new-record');
       this.nicknameInput = document.getElementById('merge-nickname');
       this.submitBtn = document.getElementById('merge-submit');
@@ -1247,6 +1250,12 @@
           this.toggleMode();
         });
       }
+      if (this.endRunBtn) {
+        this.endRunBtn.addEventListener('click', () => {
+          clickSound();
+          this.requestEndRun();
+        });
+      }
       this.skillBtns.forEach(btn => {
         btn.addEventListener('click', () => {
           clickSound();
@@ -1423,6 +1432,7 @@
     onClose() {
       this.saveGame();
       this.hideRogueTooltip();
+      this.resetEndRunButton();
       this.skillMode = null;
       this.rogueTarget = null;
       this.swapFirst = null;
@@ -1483,6 +1493,7 @@
       this.runTimeMs = 0;
       this.capTimeMs = 0;
       this.topTierMerges = 0;
+      this.resetEndRunButton();
       this.nextFruitX = this.containerWidth / 2;
       if (this.resultModal) this.resultModal.hidden = true;
       if (this.chooseModal) this.chooseModal.hidden = true;
@@ -1679,6 +1690,7 @@
         this.runTimeMs = 0;
         this.capTimeMs = 0;
         this.topTierMerges = 0;
+        this.resetEndRunButton();
         this.cardChoices = [];
         let pendingChoices = [];
         if (rogue) {
@@ -1828,6 +1840,7 @@
     }
 
     updateHud() {
+      if (this.endRunBtn) this.endRunBtn.disabled = !this.levelsReady || this.gameOver || this.resultShown;
       if (this.isRogue()) {
         this.recalcRogueScore();
         this.setNum(this.scoreEl, this.score);
@@ -3364,9 +3377,49 @@
       });
     }
 
+    resetEndRunButton() {
+      this.endRunArmedUntil = 0;
+      if (this.endRunConfirmTimer) {
+        clearTimeout(this.endRunConfirmTimer);
+        this.endRunConfirmTimer = null;
+      }
+      if (this.endRunBtn) {
+        this.endRunBtn.classList.remove('confirm');
+        this.endRunBtn.textContent = '🏁 结束本局';
+      }
+    }
+
+    requestEndRun() {
+      if (!this.levelsReady || this.gameOver || this.resultShown) return;
+      const now = performance.now();
+      if (this.endRunArmedUntil && now < this.endRunArmedUntil) {
+        this.endRunNow();
+        return;
+      }
+      this.endRunArmedUntil = now + 3500;
+      if (this.endRunBtn) {
+        this.endRunBtn.classList.add('confirm');
+        this.endRunBtn.textContent = '⚠ 再点一次确认结束';
+      }
+      this.showToast('再点一次「结束本局」立即结算');
+      if (this.endRunConfirmTimer) clearTimeout(this.endRunConfirmTimer);
+      this.endRunConfirmTimer = setTimeout(() => {
+        if (this.endRunArmedUntil) this.resetEndRunButton();
+      }, 3600);
+    }
+
+    endRunNow() {
+      if (!this.levelsReady || this.gameOver || this.resultShown) return;
+      this.resetEndRunButton();
+      this.isPaused = false;
+      this.gameOver = true;
+      this.finishGame();
+    }
+
     finishGame() {
       if (this.resultShown) return;
       this.resultShown = true;
+      this.resetEndRunButton();
       this.hideRogueTooltip();
       this.skillMode = null;
       this.swapFirst = null;

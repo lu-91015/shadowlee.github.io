@@ -493,6 +493,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
                 </div>
                 <div class="merge-rogue-bonus-list" id="merge-rogue-bonus-list"></div>
               </div>
+              <button type="button" class="merge-end-btn" id="merge-end-btn" title="主动结束本局并结算（需再点一次确认）">🏁 结束本局</button>
             </aside>
             <button type="button" class="merge-mode-toggle" id="merge-mode-toggle" aria-pressed="false" title="当前为经典模式：点击切换到 Roguelike 模式（独立榜单）">🎲 肉鸽模式</button>
           </div>
@@ -632,7 +633,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
-<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=11">
+<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=12">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
@@ -648,7 +649,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=7" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=39" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=40" defer></script>
 <script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=16" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>
