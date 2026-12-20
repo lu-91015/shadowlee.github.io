@@ -656,11 +656,11 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 </script>
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
-<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=22" defer></script>
+<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=23" defer></script>
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=7" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=43" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=44" defer></script>
 <script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=16" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>

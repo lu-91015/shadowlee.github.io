@@ -11,6 +11,7 @@
 
   let openGame = null;
   let lastFocus = null;
+  let hookOpenedFor = null;
   if (content) content.setAttribute('tabindex', '-1');
 
   // ---- 卡片上显示本机最高分 ----
@@ -43,6 +44,14 @@
     set('slot', clears.length ? `已通关<b>${clears.map(m => SLOT_NAMES[m]).join(' / ')}</b>` : '');
   }
 
+  function triggerOpenHook(name) {
+    if (hookOpenedFor === name) return true;
+    if (typeof window.__gameHooks[name] !== 'function') return false;
+    hookOpenedFor = name;
+    window.__gameHooks[name]('open');
+    return true;
+  }
+
   function showGame(name) {
     instances.forEach(inst => {
       const on = inst.getAttribute('data-game') === name;
@@ -51,9 +60,15 @@
     });
     modal.dataset.game = name;
     openGame = name;
-    // 通知对应游戏开始（如果定义了）
-    if (typeof window.__gameHooks[name] === 'function') {
-      window.__gameHooks[name]('open');
+    hookOpenedFor = null;
+    // 通知对应游戏开始；首次访问时游戏脚本可能还没注册钩子（例如要等 window.load），
+    // 此时等 load 再补发一次，避免弹窗打开却停在初始化前的空状态。
+    if (!triggerOpenHook(name)) {
+      const retry = () => {
+        if (openGame === name) triggerOpenHook(name);
+      };
+      document.addEventListener('DOMContentLoaded', retry, { once: true });
+      window.addEventListener('load', retry, { once: true });
     }
   }
 
@@ -115,6 +130,11 @@
 
   // 当前打开的游戏名（没打开时为 null）
   function current() { return openGame; }
+
+  // 若游戏脚本比点击更晚就绪，脚本注册好钩子后调用此函数补发一次 open
+  window.__gameHookReady = function (name) {
+    if (openGame === name) triggerOpenHook(name);
+  };
 
   // 键盘事件是否应交给游戏：弹窗里打开的是 name，焦点不在输入框 / 按钮上
   function wantsKeys(name, e) {

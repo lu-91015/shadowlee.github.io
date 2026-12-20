@@ -4473,7 +4473,12 @@
     }
   }
 
-  window.addEventListener('load', () => {
+  // 注意：不能等到 window.load 才注册钩子。首次访问时页面图片/字体还没缓存完，
+  // 用户可能在 load 之前就点击游戏卡片，弹窗已打开但 open() 从未被调用，
+  // 会停留在未挑图的空面板（所有表情名为「—」），只能刷新。defer 脚本执行时 DOM 已就绪，
+  // 这里立即初始化并注册钩子；若弹窗已经提前打开，再补通知一次。
+  function bootMergeGame() {
+    if (window.__mergeGame) return;
     const game = new PandaMergeGame();
     window.__mergeGame = game;
     window.__gameHooks = window.__gameHooks || {};
@@ -4481,5 +4486,12 @@
       if (action === 'open') game.open();
       else if (action === 'close') game.onClose();
     };
-  });
+    if (typeof window.__gameHookReady === 'function') {
+      window.__gameHookReady('merge');
+    } else if (window.__gameModal && typeof window.__gameModal.current === 'function' && window.__gameModal.current() === 'merge') {
+      game.open();
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootMergeGame, { once: true });
+  else bootMergeGame();
 })();
