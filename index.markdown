@@ -517,7 +517,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
               <h3>🎴 三选一 · 肉鸽卡牌</h3>
               <p class="merge-modal-sub" id="merge-card-sub"></p>
               <div class="merge-card-choices" id="merge-card-choices"></div>
-              <div class="merge-modal-tip">卡牌从普通/稀有/史诗/传说中抽取；抽到传说「阶层微缩」后再选择要缩小的阶级。立即得分卡重复选择可升级，每级 ×1.5，每张卡独立计算。</div>
+              <div class="merge-modal-tip">卡牌从普通/稀有/史诗/传说中抽取；抽到传说「阶层微缩」后再选择要缩小的阶级。固定加分卡重复选择可升级（每级 ×2），立即得分卡每级 ×1.5；卡牌倍率、即时/技能得分加成、技能槽与护盾等均可无限叠加，不设上限。</div>
             </div>
           </div>
 
@@ -648,7 +648,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=7" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
-<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=36" defer></script>
+<script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=37" defer></script>
 <script src="{{ '/assets/js/game-flappy.js' | relative_url }}?v=16" defer></script>
 <script type="module" src="{{ '/assets/js/game-jump.js' | relative_url }}?v=15"></script>
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>

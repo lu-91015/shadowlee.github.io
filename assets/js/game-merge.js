@@ -20,6 +20,7 @@
   // 分数上限 = 基础分上限 × 卡牌倍率上限 = 5,741,540 × 4.0 = 22,966,160
   // 卡牌倍率按加法叠加（+300% 封顶），不再享受经典模式“合成加成”。
   // ============================================================
+  // 卡牌数值不设上限：倍率、即时得分、技能得分、技能槽、护盾、间隔、技能概率均可无限叠加
   const ROGUE_MAX_SCORE = 22966160;
   const ROGUE_BASE_SCORE_CAP = 5741540;
   const ROGUE_CARD_MULT_CAP_BP = 30000;       // 卡牌倍率加成上限 +300%
@@ -72,44 +73,44 @@
     { id: 'n_instant_2', rarity: 'normal', name: '蜂蜜蘸料', desc: '立即 +100 基础分（重复选择每级 ×1.5）', effect: { instant: 100 } },
     { id: 'n_up_1', rarity: 'normal', name: '熟能生巧', desc: '重复技能额外升级概率 +8%', effect: { upgradePct: 8 } },
     { id: 'n_up_2', rarity: 'normal', name: '默契搭档', desc: '重复技能额外升级概率 +10%', effect: { upgradePct: 10 } },
-    { id: 'n_slot_1', rarity: 'normal', name: '小口袋', desc: '每球技能槽 +1（上限 6）', effect: { skillSlots: 1 } },
+    { id: 'n_slot_1', rarity: 'normal', name: '小口袋', desc: '每球技能槽 +1（可叠加）', effect: { skillSlots: 1 } },
     { id: 'n_mid_3', rarity: 'normal', name: '回甘', desc: '合成 2~4 阶时额外 +4 基础分', effect: { flatTier: { min: 2, max: 4, value: 4 } } },
     { id: 'n_free_1', rarity: 'normal', name: '灵光一现', desc: '接下来 1 次合成额外获得 1 次技能抽取', effect: { freeSkill: 1 } },
     { id: 'n_tier_hi', rarity: 'normal', name: '高处风景', desc: '合成 6 阶及以上时额外 +12 基础分', effect: { flatTier: { min: 6, max: 12, value: 12 } } },
     { id: 'n_top_1', rarity: 'normal', name: '顶层礼花', desc: '双沙合璧时额外 +80 基础分', effect: { topPairBonus: 80 } },
-    { id: 'n_skill_1', rarity: 'normal', name: '竹叶启示', desc: '6 阶及以上合成时技能觉醒概率 +1%（加算，最高 60%）', effect: { skillChancePct: 1 } },
+    { id: 'n_skill_1', rarity: 'normal', name: '竹叶启示', desc: '6 阶及以上合成时技能觉醒概率 +1%（可叠加）', effect: { skillChancePct: 1 } },
     // ---- 稀有 16 ----
     { id: 'r_snack', rarity: 'rare', name: '大份豆沙', desc: '每次合成额外 +12 基础分', effect: { flatEvery: 12 } },
     { id: 'r_mult_1', rarity: 'rare', name: '琥珀糖', desc: '卡牌倍率 +10%', effect: { multBp: 1000 } },
     { id: 'r_mult_2', rarity: 'rare', name: '金边竹叶', desc: '卡牌倍率 +12%', effect: { multBp: 1200 } },
     { id: 'r_tier_hi', rarity: 'rare', name: '竹海回响', desc: '合成 7 阶及以上时额外 +30 基础分', effect: { flatTier: { min: 7, max: 12, value: 30 } } },
     { id: 'r_instant', rarity: 'rare', name: '蜂蜜罐', desc: '立即 +500 基础分（重复选择每级 ×1.5）', effect: { instant: 500 } },
-    { id: 'r_cooldown', rarity: 'rare', name: '连锁反应', desc: '卡牌触发间隔 -1 次（最低 10 次）', effect: { intervalDelta: 1 } },
+    { id: 'r_cooldown', rarity: 'rare', name: '连锁反应', desc: '卡牌触发间隔 -1 次', effect: { intervalDelta: 1 } },
     { id: 'r_upgrade', rarity: 'rare', name: '熟练工', desc: '重复技能额外升级概率 +15%', effect: { upgradePct: 15 } },
-    { id: 'r_slot', rarity: 'rare', name: '技能扩容', desc: '每球技能槽 +1（上限 6）', effect: { skillSlots: 1 } },
+    { id: 'r_slot', rarity: 'rare', name: '技能扩容', desc: '每球技能槽 +1（可叠加）', effect: { skillSlots: 1 } },
     { id: 'r_bamboo_drum', rarity: 'rare', name: '竹筒蓄能', desc: '随机 1 个已学会的主动技能使用次数上限 +1，并补充 2 次次数（需达到 6 阶后解锁）', minMaxTier: 6, effect: { randomActiveCap: 1, randomActiveRefill: 2 } },
-    { id: 'r_skill_1', rarity: 'rare', name: '灵光乍现', desc: '6 阶及以上合成时技能觉醒概率 +2%（加算，最高 60%）', effect: { skillChancePct: 2 } },
+    { id: 'r_skill_1', rarity: 'rare', name: '灵光乍现', desc: '6 阶及以上合成时技能觉醒概率 +2%（可叠加）', effect: { skillChancePct: 2 } },
     { id: 'r_top', rarity: 'rare', name: '双喜临门', desc: '双沙合璧时额外 +150 基础分', effect: { topPairBonus: 150 } },
     { id: 'r_lucky', rarity: 'rare', name: '幸运竹签', desc: '每次合成 25% 概率额外 +30 基础分（可叠加）', effect: { chanceFlat: { chancePct: 25, value: 30 } } },
     { id: 'r_tidy', rarity: 'rare', name: '整理达人', desc: '合成出的新球携带主动技能时额外 +20 基础分', effect: { skillCarryBonus: 20 } },
     { id: 'r_double', rarity: 'rare', name: '双份豆沙', desc: '每次合成 30% 概率额外 +60 基础分（可叠加）', effect: { chanceFlat: { chancePct: 30, value: 60 } } },
-    { id: 'r_instant_master', rarity: 'rare', name: '甜品细品', desc: '立即得分卡获得的分数 +20%（可叠加，最高 +150%）；直接得分流派加成', effect: { instantBp: 2000 } },
+    { id: 'r_instant_master', rarity: 'rare', name: '甜品细品', desc: '立即得分卡获得的分数 +20%（可叠加，无上限）；直接得分流派加成', effect: { instantBp: 2000 } },
     { id: 'r_shrink_link', rarity: 'rare', name: '玲珑心', desc: '场上每有 1 只被缩小的豆沙（含迷你球），每次合成额外 +8 基础分（按合成前场上数量）', effect: { shrunkBallBonus: 8 } },
     // ---- 史诗 16（防溢出护盾从史诗起） ----
     { id: 'e_snack', rarity: 'epic', name: '竹林盛宴', desc: '每次合成额外 +25 基础分', effect: { flatEvery: 25 } },
     { id: 'e_mult', rarity: 'epic', name: '黄金熊掌', desc: '卡牌倍率 +20%', effect: { multBp: 2000 } },
     { id: 'e_instant', rarity: 'epic', name: '星光祝福', desc: '立即 +2000 基础分（重复选择每级 ×1.5）', effect: { instant: 2000 } },
     { id: 'e_upgrade', rarity: 'epic', name: '大师手感', desc: '重复技能额外升级概率 +25%', effect: { upgradePct: 25 } },
-    { id: 'e_cooldown', rarity: 'epic', name: '时间沙漏', desc: '卡牌触发间隔 -2 次（最低 10 次）', effect: { intervalDelta: 2 } },
+    { id: 'e_cooldown', rarity: 'epic', name: '时间沙漏', desc: '卡牌触发间隔 -2 次', effect: { intervalDelta: 2 } },
     { id: 'e_free', rarity: 'epic', name: '天赋觉醒', desc: '接下来 3 次合成各额外获得 1 次技能抽取', effect: { freeSkill: 3 } },
-    { id: 'e_shield', rarity: 'epic', name: '厚玻璃', desc: '防溢出护盾 +1（上限 3）', effect: { shield: 1 } },
+    { id: 'e_shield', rarity: 'epic', name: '厚玻璃', desc: '防溢出护盾 +1（可叠加）', effect: { shield: 1 } },
     { id: 'e_focus', rarity: 'epic', name: '竹简心法', desc: '随机 1 个已学会的主动技能使用次数上限 +2（需达到 8 阶后解锁）', minMaxTier: 8, effect: { randomActiveCap: 2 } },
-    { id: 'e_skill_1', rarity: 'epic', name: '顿悟', desc: '6 阶及以上合成时技能觉醒概率 +5%（加算，最高 60%）', effect: { skillChancePct: 5 } },
+    { id: 'e_skill_1', rarity: 'epic', name: '顿悟', desc: '6 阶及以上合成时技能觉醒概率 +5%（可叠加）', effect: { skillChancePct: 5 } },
     { id: 'e_resonance', rarity: 'epic', name: '共鸣', desc: '合成双方拥有相同主动技能时，每个重复技能额外 +25 基础分', effect: { overlapFlat: 25 } },
     { id: 'e_absorb', rarity: 'epic', name: '拾荒', desc: '每次合成 20% 概率额外获得 1 次技能抽取（可叠加，最高 100%）', effect: { extraSkillRollPct: 20 } },
     { id: 'e_scholar', rarity: 'epic', name: '博学', desc: '每次合成额外推进 1 次卡牌进度', effect: { mergeProgress: 1 } },
     { id: 'e_leap', rarity: 'epic', name: '跃迁契约', desc: '同阶合成且 10 秒冷却就绪时新球直接升 2 阶；激活后每 10 秒须合成 3 次，否则扣 200 基础分', effect: { leap: 1 } },
-    { id: 'e_instant_master', rarity: 'epic', name: '蜜糖风暴', desc: '立即得分卡获得的分数 +35%（可叠加，最高 +150%）；直接得分流派加成', effect: { instantBp: 3500 } },
+    { id: 'e_instant_master', rarity: 'epic', name: '蜜糖风暴', desc: '立即得分卡获得的分数 +35%（可叠加，无上限）；直接得分流派加成', effect: { instantBp: 3500 } },
     { id: 'e_shrink_field', rarity: 'epic', name: '缩小领域', desc: '场上每有 1 只被缩小的豆沙（含迷你球），每次合成额外 +20 基础分（按合成前场上数量）', effect: { shrunkBallBonus: 20 } },
     { id: 'e_shrink_burst', rarity: 'epic', name: '微缩爆裂', desc: '当被缩小的豆沙参与合成时，本次合成基础分 ×2（含卡牌合成加分）', effect: { shrunkMergeDouble: 1 } },
     // ---- 传说 7 ----
@@ -119,9 +120,15 @@
     { id: 'l_shrink_all', rarity: 'legend', name: '微缩豆沙', desc: '所有豆沙体型 -12%（含之后合成的球，可叠加，最低保留 40%）', effect: { shrinkAllPct: 12 } },
     { id: 'l_shrink_tier', rarity: 'legend', name: '阶层微缩', desc: '选择一个已解锁阶级，该阶豆沙体型 -30%（含之后合成的该阶球，可叠加，最低保留 40%）', effect: { shrinkTierPct: 30, chooseTier: true } },
     { id: 'l_phoenix', rarity: 'legend', name: '涅槃', desc: '即将溢出判负时清空最上方 3 只球并免除失败（每张 1 次，可叠加）', effect: { phoenix: 1 } },
-    { id: 'l_skill_master', rarity: 'legend', name: '技能大师', desc: '所有主动技能直接获得的分数 +100%（可叠加，最高 +300%；仅传说卡）；技能得分流派核心', effect: { skillScoreBp: 10000 } },
+    { id: 'l_skill_master', rarity: 'legend', name: '技能大师', desc: '所有主动技能直接获得的分数 +100%（可叠加，无上限；仅传说卡）；技能得分流派核心', effect: { skillScoreBp: 10000 } },
   ];
   const ROGUE_CARD_BY_ID = Object.fromEntries(ROGUE_CARDS.map(c => [c.id, c]));
+
+  function isRogueFlatUpgradeCard(card) {
+    const eff = (card && card.effect) || {};
+    return !!(eff.flatEvery || eff.flatTier || eff.topPairBonus || eff.chanceFlat
+      || eff.skillCarryBonus || eff.overlapFlat || eff.shrunkBallBonus);
+  }
 
   // 技能表：全部为主动技能，共 25 个；挂在球上，可同时持有多个
   // 被动效果已转移到卡牌；技能在左侧面板手动释放，消耗「使用次数」。
@@ -194,7 +201,7 @@
   function rogueSanitizeSkills(raw, slots) {
     if (!Array.isArray(raw)) return [];
     const out = [];
-    const maxSlots = Math.max(1, Math.min(ROGUE_SKILL_SLOTS_MAX, Number(slots) || ROGUE_SKILL_SLOTS_BASE));
+    const maxSlots = Math.max(1, Math.trunc(Number(slots)) || ROGUE_SKILL_SLOTS_BASE);
     for (const entry of raw) {
       if (!entry) continue;
       const id = typeof entry === 'string' ? entry : entry.id;
@@ -744,17 +751,17 @@
         const card = ROGUE_CARD_BY_ID[id];
         if (card && card.effect && card.effect.multBp) total += card.effect.multBp;
       }
-      return Math.min(ROGUE_CARD_MULT_CAP_BP, total);
+      return total;
     }
 
     rogueMultiplier() {
       return (10000 + this.rogueCardBonusBp()) / 10000;
     }
 
-    // 肉鸽阶位成长：最高解锁阶级越高，所有基础分获取越快（1 阶 ×1，每高 1 阶 +300%）
+    // 肉鸽阶位成长：最高解锁阶级越高，所有基础分获取越快（1 阶 ×1，每高 1 阶 +800%）
     rogueGrowthMultiplier() {
       const idx = clamp(Math.trunc(Number(this.maxType) || 0), 0, this.emoteTypes.length - 1);
-      return 1 + idx * 3;
+      return 1 + idx * 8;
     }
 
     addRogueScoreGain(raw) {
@@ -778,7 +785,7 @@
         const card = ROGUE_CARD_BY_ID[id];
         if (card && card.effect && card.effect.skillSlots) bonus += card.effect.skillSlots;
       }
-      return Math.min(ROGUE_SKILL_SLOTS_MAX, ROGUE_SKILL_SLOTS_BASE + bonus);
+      return ROGUE_SKILL_SLOTS_BASE + bonus;
     }
 
     rogueCardInterval() {
@@ -787,7 +794,7 @@
         const card = ROGUE_CARD_BY_ID[id];
         if (card && card.effect && card.effect.intervalDelta) delta += card.effect.intervalDelta;
       }
-      return Math.max(ROGUE_CARD_INTERVAL_MIN, ROGUE_CARD_INTERVAL_BASE - delta);
+      return Math.max(1, ROGUE_CARD_INTERVAL_BASE - delta);
     }
 
     rogueUpgradeChance() {
@@ -812,7 +819,7 @@
     rogueSkillChance(tier) {
       const base = rogueSkillCarryChance(tier);
       if (base <= 0) return 0;
-      return Math.min(ROGUE_SKILL_CHANCE_MAX, base + this.rogueSkillChanceBonusPct() / 100);
+      return base + this.rogueSkillChanceBonusPct() / 100;
     }
 
     // 立即得分卡：每张卡独立计算重复选择等级，第一次原值，之后每次 ×1.5；同时受即时得分卡加成
@@ -830,7 +837,7 @@
         const card = ROGUE_CARD_BY_ID[id];
         if (card && card.effect && card.effect.instantBp) bp += card.effect.instantBp;
       }
-      return Math.min(ROGUE_INSTANT_SCORE_CAP_BP, bp);
+      return bp;
     }
 
     rogueInstantCardGain(cardOrId, ownedCount = 0) {
@@ -846,7 +853,7 @@
         const card = ROGUE_CARD_BY_ID[id];
         if (card && card.effect && card.effect.skillScoreBp) bp += card.effect.skillScoreBp;
       }
-      return Math.min(ROGUE_SKILL_SCORE_CAP_BP, bp);
+      return bp;
     }
 
     addRogueSkillBase(delta) {
@@ -1105,22 +1112,66 @@
         if (f && this.fruitIsShrunk(f)) shrunkSet.add(f);
       }
       const shrunkCount = shrunkSet.size;
-      for (const id of this.rogueDeck || []) {
+      const counts = this.rogueDeckCounts();
+      for (const [id, count] of counts) {
         const card = ROGUE_CARD_BY_ID[id];
         const effect = card && card.effect;
         if (!effect) continue;
-        if (effect.flatEvery) bonus += effect.flatEvery;
-        if (effect.flatTier && tier >= effect.flatTier.min && tier <= effect.flatTier.max) bonus += effect.flatTier.value;
-        if (isTopPair && effect.topPairBonus) bonus += effect.topPairBonus;
+        const flatScale = isRogueFlatUpgradeCard(card) ? Math.pow(2, Math.max(0, count - 1)) : count;
+        if (effect.flatEvery) bonus += effect.flatEvery * flatScale;
+        if (effect.flatTier && tier >= effect.flatTier.min && tier <= effect.flatTier.max) bonus += effect.flatTier.value * flatScale;
+        if (isTopPair && effect.topPairBonus) bonus += effect.topPairBonus * flatScale;
         if (effect.chanceFlat) {
           const chance = clamp(Number(effect.chanceFlat.chancePct) || 0, 0, 100);
-          if (chance > 0 && Math.random() * 100 < chance) bonus += Number(effect.chanceFlat.value) || 0;
+          if (chance > 0 && Math.random() * 100 < chance) bonus += (Number(effect.chanceFlat.value) || 0) * flatScale;
         }
-        if (effect.skillCarryBonus && ctx && ctx.hasSkill) bonus += effect.skillCarryBonus;
-        if (effect.overlapFlat && ctx && Number(ctx.overlap) > 0) bonus += effect.overlapFlat * Number(ctx.overlap);
-        if (effect.shrunkBallBonus) bonus += effect.shrunkBallBonus * shrunkCount;
+        if (effect.skillCarryBonus && ctx && ctx.hasSkill) bonus += effect.skillCarryBonus * flatScale;
+        if (effect.overlapFlat && ctx && Number(ctx.overlap) > 0) bonus += effect.overlapFlat * flatScale * Number(ctx.overlap);
+        if (effect.shrunkBallBonus) bonus += effect.shrunkBallBonus * flatScale * shrunkCount;
       }
       return bonus;
+    }
+
+    flatCardDescAtLevel(card, levelCount = 1) {
+      const eff = (card && card.effect) || {};
+      const scale = Math.pow(2, Math.max(0, Math.trunc(Number(levelCount) || 1) - 1));
+      const parts = [];
+      if (eff.flatEvery) parts.push(`每次合成额外 +${eff.flatEvery * scale} 基础分`);
+      if (eff.flatTier) parts.push(`合成 ${eff.flatTier.min}~${eff.flatTier.max} 阶时额外 +${eff.flatTier.value * scale} 基础分`);
+      if (eff.topPairBonus) parts.push(`双沙合璧时额外 +${eff.topPairBonus * scale} 基础分`);
+      if (eff.chanceFlat) parts.push(`每次合成 ${eff.chanceFlat.chancePct}% 概率额外 +${eff.chanceFlat.value * scale} 基础分`);
+      if (eff.skillCarryBonus) parts.push(`合成出的新球携带主动技能时额外 +${eff.skillCarryBonus * scale} 基础分`);
+      if (eff.overlapFlat) parts.push(`每个重复主动技能额外 +${eff.overlapFlat * scale} 基础分`);
+      if (eff.shrunkBallBonus) parts.push(`场上每有 1 只被缩小的豆沙，每次合成额外 +${eff.shrunkBallBonus * scale} 基础分`);
+      return parts.join('；');
+    }
+
+    rogueCardOfferPreview(card) {
+      const owned = this.rogueInstantOwnedCount(card.id);
+      const eff = (card && card.effect) || {};
+      if (eff.instant) {
+        const gain = this.rogueInstantCardGain(card, owned);
+        const bp = this.rogueInstantScoreBonusBp();
+        const extra = bp > 0 ? `，含即时加成 +${Math.round(bp / 100)}%` : '';
+        return {
+          text: `立即 +${gain.toLocaleString('zh-CN')} 基础分${owned > 0
+            ? `（Lv.${owned} → Lv.${owned + 1}，每级 ×1.5${extra}）`
+            : `（重复选择升级，每级 ×1.5${extra}）`}`,
+          upgrade: owned > 0,
+          nextLv: owned + 1,
+        };
+      }
+      if (isRogueFlatUpgradeCard(card)) {
+        const txt = this.flatCardDescAtLevel(card, owned + 1);
+        return {
+          text: `${txt}${owned > 0
+            ? `（Lv.${owned} → Lv.${owned + 1}，每级 ×2）`
+            : '（重复选择升级，每级 ×2）'}`,
+          upgrade: owned > 0,
+          nextLv: owned + 1,
+        };
+      }
+      return { text: card.desc, upgrade: false, nextLv: owned + 1 };
     }
 
     rogueShrunkMergeDoubleActive() {
@@ -1137,8 +1188,8 @@
         const card = ROGUE_CARD_BY_ID[id];
         if (!card) continue;
         if (count > 1) {
-          const isInstant = !!(card.effect && card.effect.instant);
-          parts.push(isInstant ? `${card.name} Lv.${count}` : `${card.name}×${count}`);
+          const upgradeable = !!(card.effect && (card.effect.instant || isRogueFlatUpgradeCard(card)));
+          parts.push(upgradeable ? `${card.name} Lv.${count}` : `${card.name}×${count}`);
         } else {
           parts.push(card.name);
         }
@@ -1633,9 +1684,9 @@
         if (rogue) {
           this.rogueBase = clamp(Number(savedRogue.base) || 0, 0, ROGUE_BASE_SCORE_CAP);
           this.rogueDeck = Array.isArray(savedRogue.deck) ? savedRogue.deck.filter(id => ROGUE_CARD_BY_ID[id]) : [];
-          this.rogueShields = clamp(Math.trunc(Number(savedRogue.shields) || 0), 0, ROGUE_SHIELD_MAX);
+          this.rogueShields = Math.max(0, Math.trunc(Number(savedRogue.shields) || 0));
           this.rogueFreeSkillRolls = Math.max(0, Math.trunc(Number(savedRogue.freeSkillRolls) || 0));
-          this.rogueLegendarySeen = clamp(Math.trunc(Number(savedRogue.legendarySeen) || 0), 0, ROGUE_LEGENDARY_MAX);
+          this.rogueLegendarySeen = Math.max(0, Math.trunc(Number(savedRogue.legendarySeen) || 0));
           this.cardProgress = Math.max(0, Math.trunc(Number(savedRogue.cardProgress) || 0));
           this.leapReadyAt = now + Math.max(0, Number(savedRogue.leapCooldownMs) || 0);
           this.aegisReadyAt = now + Math.max(0, Number(savedRogue.aegisCooldownMs) || 0);
@@ -1943,7 +1994,7 @@
       if (!this.rogueCardEl) return;
       if (!this.isRogue()) { this.hideRogueTooltip(); return; }
       this.hideRogueTooltip();
-      if (this.rogueShieldsEl) this.rogueShieldsEl.textContent = `🛡 ${this.rogueShields}/${ROGUE_SHIELD_MAX}`;
+      if (this.rogueShieldsEl) this.rogueShieldsEl.textContent = `🛡 ${this.rogueShields}`;
       if (this.rogueStatsEl) {
         const interval = this.rogueCardInterval();
         const left = Math.max(0, interval - this.cardProgress);
@@ -1971,43 +2022,43 @@
         shrunkBallBonus: 0, shrunkMergeDouble: 0,
       };
       const instantCounts = new Map();
-      for (const id of this.rogueDeck || []) {
+      for (const [id, count] of this.rogueDeckCounts()) {
         const card = ROGUE_CARD_BY_ID[id];
         const eff = card && card.effect;
         if (!eff) continue;
-        if (eff.multBp) sum.multBp += eff.multBp;
-        if (eff.intervalDelta) sum.intervalDelta += eff.intervalDelta;
-        if (eff.skillSlots) sum.skillSlots += eff.skillSlots;
-        if (eff.upgradePct) sum.upgradePct += eff.upgradePct;
-        if (eff.skillChancePct) sum.skillChancePct += eff.skillChancePct;
-        if (eff.flatEvery) sum.flatEvery += eff.flatEvery;
-        if (eff.topPairBonus) sum.topPairBonus += eff.topPairBonus;
-        if (eff.shield) sum.shield += eff.shield;
-        if (eff.chanceFlat) sum.chanceCards++;
-        if (eff.skillCarryBonus) sum.skillCarryBonus += eff.skillCarryBonus;
-        if (eff.overlapFlat) sum.overlapFlat += eff.overlapFlat;
-        if (eff.extraSkillRollPct) sum.extraSkillRollPct += eff.extraSkillRollPct;
-        if (eff.mergeProgress) sum.mergeProgress += eff.mergeProgress;
-        if (eff.leap) sum.leapCount++;
-        if (eff.phoenix) sum.phoenixCount++;
-        if (eff.shrunkBallBonus) sum.shrunkBallBonus += eff.shrunkBallBonus;
-        if (eff.shrunkMergeDouble) sum.shrunkMergeDouble++;
-        if (eff.instant) instantCounts.set(id, (instantCounts.get(id) || 0) + 1);
+        const flatScale = isRogueFlatUpgradeCard(card) ? Math.pow(2, Math.max(0, count - 1)) : count;
+        if (eff.multBp) sum.multBp += eff.multBp * count;
+        if (eff.intervalDelta) sum.intervalDelta += eff.intervalDelta * count;
+        if (eff.skillSlots) sum.skillSlots += eff.skillSlots * count;
+        if (eff.upgradePct) sum.upgradePct += eff.upgradePct * count;
+        if (eff.skillChancePct) sum.skillChancePct += eff.skillChancePct * count;
+        if (eff.flatEvery) sum.flatEvery += eff.flatEvery * flatScale;
+        if (eff.topPairBonus) sum.topPairBonus += eff.topPairBonus * flatScale;
+        if (eff.shield) sum.shield += eff.shield * count;
+        if (eff.chanceFlat) sum.chanceCards += count;
+        if (eff.skillCarryBonus) sum.skillCarryBonus += eff.skillCarryBonus * flatScale;
+        if (eff.overlapFlat) sum.overlapFlat += eff.overlapFlat * flatScale;
+        if (eff.extraSkillRollPct) sum.extraSkillRollPct += eff.extraSkillRollPct * count;
+        if (eff.mergeProgress) sum.mergeProgress += eff.mergeProgress * count;
+        if (eff.leap) sum.leapCount += count;
+        if (eff.phoenix) sum.phoenixCount += count;
+        if (eff.shrunkBallBonus) sum.shrunkBallBonus += eff.shrunkBallBonus * flatScale;
+        if (eff.shrunkMergeDouble) sum.shrunkMergeDouble += count;
+        if (eff.instant) instantCounts.set(id, count);
       }
       const items = [];
       const add = (text, title, tone = '') => items.push({ text, title, tone });
       if (sum.multBp > 0) {
-        const capped = Math.min(ROGUE_CARD_MULT_CAP_BP, sum.multBp);
-        add(`倍率 +${Math.round(capped / 100)}%`, `当前卡牌倍率 ×${this.rogueMultiplier().toFixed(2)}，上限 +300%（×4.0）`, 'gold');
+        add(`倍率 +${Math.round(sum.multBp / 100)}%`, `当前卡牌倍率 ×${this.rogueMultiplier().toFixed(2)}（无上限叠加）`, 'gold');
       }
       const growth = this.rogueGrowthMultiplier();
-      if (growth > 1) add(`阶位成长 ×${growth}`, `当前最高解锁第 ${this.maxType + 1} 阶：所有基础分获取 ×${growth}（每高 1 阶 +300%，1 阶 ×1，12 阶 ×34）`, 'gold');
+      if (growth > 1) add(`阶位成长 ×${growth}`, `当前最高解锁第 ${this.maxType + 1} 阶：所有基础分获取 ×${growth}（每高 1 阶 +800%，1 阶 ×1，12 阶 ×89）`, 'gold');
       if (sum.intervalDelta > 0) {
         const interval = this.rogueCardInterval();
         add(`间隔 -${ROGUE_CARD_INTERVAL_BASE - interval}（每 ${interval} 次）`, `每 ${interval} 次合成触发三选一；基础 25 次，最低 10 次`, 'blue');
       }
       const slots = this.rogueSkillSlots();
-      if (slots > ROGUE_SKILL_SLOTS_BASE) add(`技能槽 +${slots - ROGUE_SKILL_SLOTS_BASE}（${slots}）`, `每球可携带技能槽 ${slots}/${ROGUE_SKILL_SLOTS_MAX}`, 'blue');
+      if (slots > ROGUE_SKILL_SLOTS_BASE) add(`技能槽 +${slots - ROGUE_SKILL_SLOTS_BASE}（${slots}）`, `每球可携带技能槽 ${slots}（无上限叠加）`, 'blue');
       for (const [id, rec] of Object.entries(this.rogueActives || {})) {
         const def = ROGUE_SKILL_DEFS[id];
         if (!def || def.type !== 'active' || !rec) continue;
@@ -2017,12 +2068,12 @@
       if (sum.upgradePct > 0) add(`重复升级 +${sum.upgradePct}%`, `合成双方携带相同技能时，额外升级概率 +${sum.upgradePct}%`, 'pink');
       if (sum.skillChancePct > 0) {
         const percent = (tier) => Math.round(this.rogueSkillChance(tier) * 100);
-        add(`技能觉醒 +${sum.skillChancePct}%`, `6 阶及以上觉醒概率加算 +${sum.skillChancePct}%（最高 60%）\n当前：6阶 ${percent(6)}% / 7阶 ${percent(7)}% / 8阶 ${percent(8)}% / 9阶+ ${percent(9)}%`, 'violet');
+        add(`技能觉醒 +${sum.skillChancePct}%`, `6 阶及以上觉醒概率加算 +${sum.skillChancePct}%（可无限叠加）\n当前：6阶 ${percent(6)}% / 7阶 ${percent(7)}% / 8阶 ${percent(8)}% / 9阶+ ${percent(9)}%`, 'violet');
       }
       const instantBp = this.rogueInstantScoreBonusBp();
-      if (instantBp > 0) add(`即时得分 +${Math.round(instantBp / 100)}%`, `立即得分卡获得的分数 +${Math.round(instantBp / 100)}%（最高 +150%）；直接得分流派加成`, 'gold');
+      if (instantBp > 0) add(`即时得分 +${Math.round(instantBp / 100)}%`, `立即得分卡获得的分数 +${Math.round(instantBp / 100)}%（可无限叠加）；直接得分流派加成`, 'gold');
       const skillBp = this.rogueSkillScoreBonusBp();
-      if (skillBp > 0) add(`技能得分 +${Math.round(skillBp / 100)}%`, `所有主动技能直接获得的分数 +${Math.round(skillBp / 100)}%（仅传说卡「技能大师」提供，最高 +300%）；技能得分流派核心`, 'pink');
+      if (skillBp > 0) add(`技能得分 +${Math.round(skillBp / 100)}%`, `所有主动技能直接获得的分数 +${Math.round(skillBp / 100)}%（仅传说卡「技能大师」提供，可无限叠加）；技能得分流派核心`, 'pink');
       if (sum.flatEvery > 0) add(`每次合成 +${sum.flatEvery} 分`, `每次合成额外 +${sum.flatEvery} 基础分`, 'gold');
       if (sum.topPairBonus > 0) add(`双沙合璧 +${sum.topPairBonus} 分`, `双沙合璧时额外 +${sum.topPairBonus} 基础分`, 'gold');
       if (sum.chanceCards > 0) add(`概率加分 ×${sum.chanceCards}`, `每次合成按概率额外加分（幸运竹签 / 双份豆沙，可叠加）`, 'gold');
@@ -2032,7 +2083,7 @@
       if (sum.mergeProgress > 0) add(`卡牌进度 +${sum.mergeProgress}/次合成`, `每次合成额外推进 ${sum.mergeProgress} 次卡牌进度`, 'blue');
       if (sum.leapCount > 0) add(`跃迁契约 ×${sum.leapCount}`, `同阶合成且 10 秒冷却就绪时新球直接升 2 阶`, 'pink');
       if (sum.phoenixCount > 0) add(`涅槃 ×${sum.phoenixCount}（剩余 ${Math.max(0, sum.phoenixCount - (this.roguePhoenixUsed || 0))} 次）`, `即将溢出时清空最上方 3 只球免除失败（每张 1 次）`, 'gold');
-      if (sum.shield > 0) add(`护盾卡 +${sum.shield}（${this.rogueShields}/${ROGUE_SHIELD_MAX}）`, `防溢出护盾 ${this.rogueShields}/${ROGUE_SHIELD_MAX}`, 'blue');
+      if (sum.shield > 0) add(`护盾卡 +${sum.shield}（当前 ${this.rogueShields}）`, `当前防溢出护盾 ${this.rogueShields} 层（可无限叠加）`, 'blue');
       const shrink = this.rogueShrink || {};
       if ((Number(shrink.allPct) || 0) > 0) add(`全体缩小 -${Math.round(Number(shrink.allPct))}%`, `所有豆沙体型缩小 ${Math.round(Number(shrink.allPct))}%，最低保留 40%`, 'green');
       for (const [key, pct] of Object.entries(shrink.tierPct || {})) {
@@ -2406,13 +2457,12 @@
       for (let slot = 0; slot < 3; slot++) {
         let card = null;
         for (let attempt = 0; attempt < 16 && !card; attempt++) {
-          let rarity = roguePickRarity();
-          if (rarity === 'legend' && this.rogueLegendarySeen + legendsThisOffer >= ROGUE_LEGENDARY_MAX) rarity = 'epic';
+          const rarity = roguePickRarity();
           const pool = ROGUE_CARDS.filter(c => c.rarity === rarity && !used.has(c.id) && this.rogueCardEligible(c));
           if (pool.length) card = pool[Math.floor(Math.random() * pool.length)];
         }
         if (!card) {
-          const any = ROGUE_CARDS.filter(c => !used.has(c.id) && this.rogueCardEligible(c) && (c.rarity !== 'legend' || this.rogueLegendarySeen + legendsThisOffer < ROGUE_LEGENDARY_MAX));
+          const any = ROGUE_CARDS.filter(c => !used.has(c.id) && this.rogueCardEligible(c));
           if (!any.length) break;
           card = any[Math.floor(Math.random() * any.length)];
         }
@@ -2432,13 +2482,8 @@
       this.cardChoicesEl.innerHTML = '';
       this.cardChoices.forEach((card, index) => {
         const rarity = ROGUE_RARITY_META[card.rarity] || ROGUE_RARITY_META.normal;
-        const instantOwned = card.effect && card.effect.instant ? this.rogueInstantOwnedCount(card.id) : 0;
-        const instantGain = card.effect && card.effect.instant ? this.rogueInstantCardGain(card, instantOwned) : 0;
-        const instantBp = this.rogueInstantScoreBonusBp();
-        const instantExtra = instantGain > 0 && instantBp > 0 ? `，含即时加成 +${Math.round(instantBp / 100)}%` : '';
-        const descText = instantGain > 0
-          ? `立即 +${instantGain.toLocaleString('zh-CN')} 基础分${instantOwned > 0 ? `（Lv.${instantOwned} → Lv.${instantOwned + 1}，每级 ×1.5${instantExtra}）` : `（重复选择升级，每级 ×1.5${instantExtra}）`}`
-          : card.desc;
+        const preview = this.rogueCardOfferPreview(card);
+        const descText = preview.text;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `merge-card-choice rarity-${card.rarity}`;
@@ -2462,8 +2507,8 @@
         desc.textContent = descText;
         const hint = document.createElement('span');
         hint.className = 'merge-card-choice-hint';
-        if (instantGain > 0 && instantOwned > 0) {
-          hint.textContent = `点击升级 → Lv.${instantOwned + 1}`;
+        if (preview.upgrade) {
+          hint.textContent = `点击升级 → Lv.${preview.nextLv}`;
           hint.classList.add('upgrade');
         } else {
           hint.textContent = '点击选择';
@@ -2473,8 +2518,7 @@
         this.cardChoicesEl.appendChild(btn);
       });
       if (this.cardSubEl) {
-        const remain = Math.max(0, ROGUE_LEGENDARY_MAX - this.rogueLegendarySeen);
-        this.cardSubEl.textContent = `每 ${this.rogueCardInterval()} 次合成触发三选一 · 传说卡每局最多出现 ${ROGUE_LEGENDARY_MAX} 张（剩余 ${remain} 张）`;
+        this.cardSubEl.textContent = `每 ${this.rogueCardInterval()} 次合成触发三选一 · 固定加分卡重复选择升级 ×2，其余卡牌效果均可无限叠加`;
       }
     }
 
@@ -2573,7 +2617,7 @@
       const instantGain = eff.instant ? this.rogueInstantCardGain(card, instantOwned) : 0;
       this.rogueDeck.push(card.id);
       if (instantGain > 0) this.addRogueScoreGain(instantGain);
-      if (eff.shield) this.rogueShields = Math.min(ROGUE_SHIELD_MAX, this.rogueShields + eff.shield);
+      if (eff.shield) this.rogueShields += eff.shield;
       if (eff.freeSkill) this.rogueFreeSkillRolls += eff.freeSkill;
       if (eff.multBp) this.recalcRogueScore();
       let chargeResult = null;
@@ -2951,10 +2995,10 @@
           return { ok: true, openCard: true, msg: `天赐灵感！立即三选一，卡牌进度 +${progress}` };
         }
         case 'aegisBurst': {
-          this.rogueShields = Math.min(ROGUE_SHIELD_MAX, this.rogueShields + 2);
+          this.rogueShields += 2;
           const delta = 2 * lv;
           this.cardProgress += delta;
-          return { ok: true, checkCard: true, msg: `竹叶屏障！护盾 ${this.rogueShields}/${ROGUE_SHIELD_MAX}，卡牌进度 +${delta}` };
+          return { ok: true, checkCard: true, msg: `竹叶屏障！护盾 ${this.rogueShields}，卡牌进度 +${delta}` };
         }
         case 'snackStorm': {
           const tierIndex = clamp(Math.min(4, lv + 1) - 1, 0, this.emoteTypes.length - 1);
@@ -4204,7 +4248,7 @@
 
       // 肉鸽模式：球携带的技能以彩色圆徽章环绕在球身上（颜色=稀有度）
       if (this.isRogue() && Array.isArray(fruit.skills) && fruit.skills.length) {
-        const skills = fruit.skills.slice(0, ROGUE_SKILL_SLOTS_MAX);
+        const skills = fruit.skills.slice();
         const n = skills.length;
         const chipR = clamp(r * (n > 4 ? 0.17 : 0.2), 5.5, 10);
         const arcR = Math.max(r - chipR * 0.9, r * 0.5);
