@@ -434,6 +434,9 @@
       this.resultScoreEl = document.getElementById('merge-result-score');
       this.resultMergesEl = document.getElementById('merge-result-merges');
       this.resultBestEl = document.getElementById('merge-result-best');
+      this.resultTimeEl = document.getElementById('merge-result-time');
+      this.resultCapTimeEl = document.getElementById('merge-result-captime');
+      this.resultTopMergesEl = document.getElementById('merge-result-topmerges');
       this.newRecordEl = document.getElementById('merge-new-record');
       this.nicknameInput = document.getElementById('merge-nickname');
       this.submitBtn = document.getElementById('merge-submit');
@@ -527,6 +530,9 @@
       this.rogueTarget = null;
       this.cardChoices = [];
       this.lastContractHud = '';
+      this.runTimeMs = 0;
+      this.capTimeMs = 0;
+      this.topTierMerges = 0;
 
       this.skillMode = null;     // 'remove' | 'swap' | null
       this.swapFirst = null;
@@ -745,6 +751,27 @@
       return (10000 + this.rogueCardBonusBp()) / 10000;
     }
 
+    // 肉鸽阶位成长：最高解锁阶级越高，所有基础分获取越快（1 阶 ×1，每高 1 阶 +300%）
+    rogueGrowthMultiplier() {
+      const idx = clamp(Math.trunc(Number(this.maxType) || 0), 0, this.emoteTypes.length - 1);
+      return 1 + idx * 3;
+    }
+
+    addRogueScoreGain(raw) {
+      const value = Math.max(0, Number(raw) || 0);
+      if (value <= 0) return 0;
+      return this.addRogueBase(Math.floor(value * this.rogueGrowthMultiplier()));
+    }
+
+    formatRunDuration(ms) {
+      const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
     rogueSkillSlots() {
       let bonus = 0;
       for (const id of this.rogueDeck || []) {
@@ -826,7 +853,7 @@
       const raw = Number(delta) || 0;
       if (raw <= 0) return 0;
       const bp = this.rogueSkillScoreBonusBp();
-      return this.addRogueBase(Math.floor(raw * (10000 + bp) / 10000));
+      return this.addRogueScoreGain(Math.floor(raw * (10000 + bp) / 10000));
     }
 
     rogueInstantOwnedCount(cardOrId) {
@@ -1054,6 +1081,9 @@
       const multBp = 10000 + this.rogueCardBonusBp();
       const next = Math.floor(base * multBp / 10000);
       this.score = Math.max(0, Math.min(ROGUE_MAX_SCORE, next));
+      if (this.isRogue() && this.score >= ROGUE_MAX_SCORE && !this.capTimeMs) {
+        this.capTimeMs = Math.max(1, Math.round(Number(this.runTimeMs) || 0));
+      }
       return this.score;
     }
 
@@ -1399,6 +1429,9 @@
       this.rogueTarget = null;
       this.cardChoices = [];
       this.lastContractHud = '';
+      this.runTimeMs = 0;
+      this.capTimeMs = 0;
+      this.topTierMerges = 0;
       this.nextFruitX = this.containerWidth / 2;
       if (this.resultModal) this.resultModal.hidden = true;
       if (this.chooseModal) this.chooseModal.hidden = true;
@@ -1498,6 +1531,9 @@
               .map(([k, v]) => [String(k), Math.max(0, Number(v) || 0)])),
           },
           phoenixUsed: Math.max(0, Math.trunc(Number(this.roguePhoenixUsed) || 0)),
+          elapsedMs: Math.max(0, Math.round(Number(this.runTimeMs) || 0)),
+          capTimeMs: Math.max(0, Math.round(Number(this.capTimeMs) || 0)),
+          topTierMerges: Math.max(0, Math.trunc(Number(this.topTierMerges) || 0)),
           pendingCards: this.cardChoices.length ? this.cardChoices.map(card => card.id) : [],
         };
       }
@@ -1589,6 +1625,9 @@
         this.pendingShrinkCard = null;
         this.roguePhoenixUsed = 0;
         this.rogueTarget = null;
+        this.runTimeMs = 0;
+        this.capTimeMs = 0;
+        this.topTierMerges = 0;
         this.cardChoices = [];
         let pendingChoices = [];
         if (rogue) {
@@ -1611,6 +1650,9 @@
           }
           this.rogueShrink = { allPct: clamp(Number(savedShrink.allPct) || 0, 0, 200), tierPct };
           this.roguePhoenixUsed = Math.max(0, Math.trunc(Number(savedRogue.phoenixUsed) || 0));
+          this.runTimeMs = Math.max(0, Number(savedRogue.elapsedMs) || 0);
+          this.capTimeMs = Math.max(0, Number(savedRogue.capTimeMs) || 0);
+          this.topTierMerges = Math.max(0, Math.trunc(Number(savedRogue.topTierMerges) || 0));
           const savedActives = savedRogue.actives && typeof savedRogue.actives === 'object' ? savedRogue.actives : {};
           for (const [id, rec] of Object.entries(savedActives)) {
             const def = ROGUE_SKILL_DEFS[id];
@@ -1958,6 +2000,8 @@
         const capped = Math.min(ROGUE_CARD_MULT_CAP_BP, sum.multBp);
         add(`倍率 +${Math.round(capped / 100)}%`, `当前卡牌倍率 ×${this.rogueMultiplier().toFixed(2)}，上限 +300%（×4.0）`, 'gold');
       }
+      const growth = this.rogueGrowthMultiplier();
+      if (growth > 1) add(`阶位成长 ×${growth}`, `当前最高解锁第 ${this.maxType + 1} 阶：所有基础分获取 ×${growth}（每高 1 阶 +300%，1 阶 ×1，12 阶 ×34）`, 'gold');
       if (sum.intervalDelta > 0) {
         const interval = this.rogueCardInterval();
         add(`间隔 -${ROGUE_CARD_INTERVAL_BASE - interval}（每 ${interval} 次）`, `每 ${interval} 次合成触发三选一；基础 25 次，最低 10 次`, 'blue');
@@ -2528,7 +2572,7 @@
       const instantOwned = eff.instant ? this.rogueInstantOwnedCount(card.id) : 0;
       const instantGain = eff.instant ? this.rogueInstantCardGain(card, instantOwned) : 0;
       this.rogueDeck.push(card.id);
-      if (instantGain > 0) this.addRogueBase(instantGain);
+      if (instantGain > 0) this.addRogueScoreGain(instantGain);
       if (eff.shield) this.rogueShields = Math.min(ROGUE_SHIELD_MAX, this.rogueShields + eff.shield);
       if (eff.freeSkill) this.rogueFreeSkillRolls += eff.freeSkill;
       if (eff.multBp) this.recalcRogueScore();
@@ -2964,6 +3008,10 @@
             this.refreshFruitRadius(f);
             f.pop = Math.max(f.pop || 0, 0.55);
             f.overFrames = 0;
+            if (newType > this.maxType) {
+              this.maxType = newType;
+              this.renderAtlas();
+            }
             changed++;
           }
           if (!changed) return { ok: false, msg: '没有低于最高阶 2 阶的豆沙可拔节' };
@@ -3316,6 +3364,9 @@
       if (this.resultScoreEl) this.resultScoreEl.textContent = String(this.score);
       if (this.resultMergesEl) this.resultMergesEl.textContent = String(this.merges);
       if (this.resultBestEl) this.resultBestEl.textContent = String(this.highScore);
+      if (this.resultTimeEl) this.resultTimeEl.textContent = this.formatRunDuration(this.runTimeMs);
+      if (this.resultCapTimeEl) this.resultCapTimeEl.textContent = this.isRogue() && this.capTimeMs > 0 ? this.formatRunDuration(this.capTimeMs) : '—';
+      if (this.resultTopMergesEl) this.resultTopMergesEl.textContent = String(this.topTierMerges || 0);
       if (this.resultTierEl) this.resultTierEl.textContent = (tier && tier.name) || '—';
       if (this.resultDeckEl) {
         if (this.isRogue()) {
@@ -3394,8 +3445,16 @@
               merges: this.merges,
               cards: this.rogueDeck.length,
               deck: this.deckSummary(240),
+              timeMs: Math.max(0, Math.round(Number(this.runTimeMs) || 0)),
+              capTimeMs: Math.max(0, Math.round(Number(this.capTimeMs) || 0)),
+              topMerges: Math.max(0, Math.trunc(Number(this.topTierMerges) || 0)),
             }
-          : { tier: (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '', merges: this.merges };
+          : {
+              tier: (this.emoteTypes[this.maxType] && this.emoteTypes[this.maxType].name) || '',
+              merges: this.merges,
+              timeMs: Math.max(0, Math.round(Number(this.runTimeMs) || 0)),
+              topMerges: Math.max(0, Math.trunc(Number(this.topTierMerges) || 0)),
+            };
         res = await LB.submit(game, { name: clean, score: this.score, extra });
       } catch (e) {
         res = { ok: false, error: String(e && e.message ? e.message : e) };
@@ -3779,9 +3838,10 @@
                     skills: newSkills,
                   });
                   const shrunkDouble = this.rogueShrunkMergeDoubleActive() && (this.fruitIsShrunk(fruitA) || this.fruitIsShrunk(fruitB));
-                  const gained = this.addRogueBase((target.points + cardBonus) * (shrunkDouble ? 2 : 1));
+                  const gained = this.addRogueScoreGain((target.points + cardBonus) * (shrunkDouble ? 2 : 1));
                   this.addMergeEffect(newX, newY, target, `${leaped ? '跃迁 ' : ''}${shrunkDouble ? '×2 ' : ''}+${Math.max(0, gained)}`);
                   this.merges++;
+                  if (newType === this.emoteTypes.length - 1) this.topTierMerges++;
                   this.cardProgress += 1 + this.rogueCardMergeProgress();
                   if (this.rogueContract && this.rogueContract.active) this.rogueContract.progress += 1;
                   if (newType > this.maxType) {
@@ -3820,6 +3880,7 @@
                   this.addMergeEffect(newX, newY, target, `+${gained}`);
                   this.score += gained;
                   this.merges++;
+                  if (newType === this.emoteTypes.length - 1) this.topTierMerges++;
                   if (newType > this.maxType) {
                     this.maxType = newType;
                     this.renderAtlas();
@@ -3844,7 +3905,7 @@
                   this.syncRogueActivesFromMerge(parentSkills, []);
                   const cardBonus = this.rogueCardMergeBonus(fruitA.type, true, { fruitA, fruitB });
                   const shrunkDouble = this.rogueShrunkMergeDoubleActive() && (this.fruitIsShrunk(fruitA) || this.fruitIsShrunk(fruitB));
-                  const gained = this.addRogueBase((500 + cardBonus) * (shrunkDouble ? 2 : 1));
+                  const gained = this.addRogueScoreGain((500 + cardBonus) * (shrunkDouble ? 2 : 1));
                   this.addMergeEffect(newX, newY, target, `双沙合璧 ${shrunkDouble ? '×2 ' : ''}+${Math.max(0, gained)}`, '#ff5c93');
                   this.merges++;
                   this.cardProgress += 1 + this.rogueCardMergeProgress();
@@ -4234,6 +4295,10 @@
         }
       }
       const sharedOverlay = window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.hasOverlay === 'function' && window.LidoushaLeaderboard.hasOverlay();
+      if (this.levelsReady && !this.gameOver && !this.isPaused && !sharedOverlay
+        && !(this.chooseModal && !this.chooseModal.hidden) && !(this.lbModal && !this.lbModal.hidden)) {
+        this.runTimeMs = Math.max(0, Number(this.runTimeMs) || 0) + dt;
+      }
       const blocked = (this.chooseModal && !this.chooseModal.hidden) || (this.lbModal && !this.lbModal.hidden) || (this.cardModal && !this.cardModal.hidden) || sharedOverlay;
       if (!this.isPaused && !this.gameOver && !blocked) {
         this.acc += dt;

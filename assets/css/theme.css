@@ -2120,6 +2120,13 @@ html { scroll-behavior: smooth; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.lb-meta {
+    margin-top: 1px;
+    font-size: 0.64em;
+    line-height: 1.35;
+    color: #5f6f95;
+    white-space: normal;
+}
 .lb-score {
     font-family: var(--game-num);
     font-size: 1.02em;

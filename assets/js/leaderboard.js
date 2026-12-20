@@ -69,6 +69,39 @@
     };
   }
 
+  function formatRunDuration(ms) {
+    const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function capTimeOf(entry) {
+    const t = Number(entry && entry.extra && entry.extra.capTimeMs);
+    return Number.isFinite(t) && t > 0 ? t : Infinity;
+  }
+
+  function runTimeOf(entry) {
+    const t = Number(entry && entry.extra && entry.extra.timeMs);
+    return Number.isFinite(t) && t > 0 ? t : Infinity;
+  }
+
+  function compareEntries(a, b) {
+    return (b.score - a.score) || (capTimeOf(a) - capTimeOf(b)) || (runTimeOf(a) - runTimeOf(b)) || (a.ts - b.ts);
+  }
+
+  function isBetterEntry(candidate, prev) {
+    if (!prev) return true;
+    if (candidate.score !== prev.score) return candidate.score > prev.score;
+    const cCap = capTimeOf(candidate), pCap = capTimeOf(prev);
+    if (cCap !== pCap) return cCap < pCap;
+    const cTime = runTimeOf(candidate), pTime = runTimeOf(prev);
+    if (cTime !== pTime) return cTime < pTime;
+    return candidate.ts < prev.ts;
+  }
+
   // ---------- 本地降级 ----------
   function readLocal(game) {
     try {
@@ -116,12 +149,10 @@
       if (scope === 'week' && e.ts < since) continue;
       const key = e.name.toLowerCase();
       const prev = best.get(key);
-      if (!prev || e.score > prev.score || (e.score === prev.score && e.ts < prev.ts)) {
-        best.set(key, e);
-      }
+      if (isBetterEntry(e, prev)) best.set(key, e);
     }
     return Array.from(best.values())
-      .sort((a, b) => b.score - a.score || a.ts - b.ts)
+      .sort(compareEntries)
       .slice(0, 50)
       .map((e, i) => ({ ...e, rank: i + 1 }));
   }
@@ -137,7 +168,7 @@
     const key = entry.name.toLowerCase();
     const idx = list.findIndex(e => e.name.toLowerCase() === key);
     if (idx >= 0) {
-      if (entry.score > list[idx].score) list[idx] = entry;
+      if (isBetterEntry(entry, list[idx])) list[idx] = entry;
     } else {
       list.push(entry);
     }
@@ -597,6 +628,14 @@
           deckEl.title = String(extra.deck);
           nameWrap.appendChild(deckEl);
         }
+        const metaBits = [];
+        const timeMs = Number(extra.timeMs);
+        const capTimeMs = Number(extra.capTimeMs);
+        const topMerges = Number(extra.topMerges);
+        if (Number.isFinite(timeMs) && timeMs > 0) metaBits.push(`⏱ 用时 ${formatRunDuration(timeMs)}`);
+        if (Number.isFinite(capTimeMs) && capTimeMs > 0) metaBits.push(`🏁 到达 22,966,160：${formatRunDuration(capTimeMs)}`);
+        if (Number.isFinite(topMerges) && topMerges > 0) metaBits.push(`🏆 12阶合成 ×${Math.trunc(topMerges)}`);
+        if (metaBits.length) nameWrap.appendChild(el('span', 'lb-meta', metaBits.join(' · ')));
         const scoreEl = el('span', 'lb-score', Number(entry.score || 0).toLocaleString('zh-CN'));
         row.append(rankEl, nameWrap, scoreEl);
         refs.list.appendChild(row);
