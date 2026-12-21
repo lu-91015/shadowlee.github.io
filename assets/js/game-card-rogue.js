@@ -453,59 +453,59 @@
   // 敌人
   // ---------------------------------------------------------------------------
   const ENEMIES = {
-    slime: { id: 'slime', name: '小山猪', emote: '小豆_小豆无语.jpg', hp: 24, moves: [
+    slime: { id: 'slime', name: '小山猪', emote: 'card-rogue/face-xingxi.webp', hp: 24, moves: [
       { name: '山猪冲撞', weight: 5, dmg: 6 },
       { name: '无糖可乐', weight: 3, dmg: 4, block: 5 },
       { name: '醉酒蓄力', weight: 2, block: 4, buffStr: 1 },
     ] },
-    fishfan: { id: 'fishfan', name: '未婚七', emote: '摸鱼.jpg', hp: 20, moves: [
+    fishfan: { id: 'fishfan', name: '未婚七', emote: 'card-rogue/face-xingxi-alt.webp', hp: 20, moves: [
       { name: '催婚连环问', weight: 4, dmg: 5 },
       { name: '假装未婚', weight: 3, debuffWeak: 1 },
       { name: '随份子', weight: 2, block: 6 },
     ] },
-    tv: { id: 'tv', name: '秧歌星', emote: '小电视_摇摇晃晃.jpg', hp: 28, moves: [
+    tv: { id: 'tv', name: '秧歌星', emote: 'card-rogue/face-dongaili.webp', hp: 28, moves: [
       { name: '扭秧歌', weight: 4, dmg: 8 },
       { name: '事故现场', weight: 3, dmg: 4, debuffWeak: 1 },
       { name: '下地种田', weight: 2, block: 5, buffStr: 1 },
     ] },
-    pandajing: { id: 'pandajing', name: '龙秘宝', emote: '熊猫_让我看看.jpg', hp: 34, moves: [
+    pandajing: { id: 'pandajing', name: '龙秘宝', emote: 'card-rogue/face-limo.webp', hp: 34, moves: [
       { name: '死鬼~', weight: 4, dmg: 7 },
       { name: '社恐低气压', weight: 2, debuffVuln: 2 },
       { name: '瓜咪护体', weight: 2, block: 4, buffStr: 2 },
     ] },
-    haqi: { id: 'haqi', name: '晚安云', emote: '哈气.png', hp: 24, moves: [
+    haqi: { id: 'haqi', name: '晚安云', emote: 'card-rogue/face-anwan.webp', hp: 24, moves: [
       { name: '晚安轰炸', weight: 3, dmg: 3, debuffWeak: 1 },
       { name: '熬夜连击', weight: 4, dmg: 3, hits: 2 },
     ] },
-    bear: { id: 'bear', name: 'Kimo熊', emote: '啵啵小熊.gif', hp: 42, moves: [
+    bear: { id: 'bear', name: 'Kimo熊', emote: 'card-rogue/face-dousha.webp', hp: 42, moves: [
       { name: 'Kimo熊抱', weight: 4, dmg: 9 },
       { name: '缩壳装死', weight: 2, block: 8, buffStr: 1 },
       { name: '拍打投喂', weight: 3, dmg: 5, block: 4 },
     ] },
-    bao: { id: 'bao', name: '抱豹豹', emote: '奶熊.jpg', hp: 30, moves: [
+    bao: { id: 'bao', name: '抱豹豹', emote: 'card-rogue/face-haruka.webp', hp: 30, moves: [
       { name: '海豹拍肚皮', weight: 4, dmg: 8 },
       { name: '豹怒砸琴', weight: 3, dmg: 4, debuffVuln: 1 },
       { name: '反乳豹宣言', weight: 2, debuffWeak: 2 },
     ] },
-    boba: { id: 'boba', name: 'boba', emote: '可爱捏.png', hp: 38, moves: [
+    boba: { id: 'boba', name: 'boba', emote: 'card-rogue/face-shengge.webp', hp: 38, moves: [
       { name: '波霸奶茶冲撞', weight: 4, dmg: 10 },
       { name: '温柔咏唱', weight: 2, debuffWeak: 1, debuffVuln: 1 },
       { name: '抱猫赖床', weight: 1, block: 6, buffStr: 2 },
       { name: '高音和声', weight: 2, dmg: 4, aoe: true },
     ] },
-    elite_box: { id: 'elite_box', name: '秧歌星领舞', emote: '打call.png', hp: 62, elite: true, moves: [
+    elite_box: { id: 'elite_box', name: '秧歌星领舞', emote: 'card-rogue/face-dongaili.webp', hp: 62, elite: true, moves: [
       { name: '应援连打', weight: 4, dmg: 4, hits: 3 },
       { name: '人形唢呐', weight: 2, dmg: 13 },
       { name: '狗熊蹭树', weight: 2, block: 10, buffStr: 1 },
       { name: '秧歌步', weight: 2, dmg: 7, debuffVuln: 1 },
     ] },
-    elite_naolong: { id: 'elite_naolong', name: '龙秘宝头子', emote: 'cute_白色奶龙.jpeg', hp: 68, elite: true, moves: [
+    elite_naolong: { id: 'elite_naolong', name: '龙秘宝头子', emote: 'card-rogue/face-limo.webp', hp: 68, elite: true, moves: [
       { name: '死鬼音波', weight: 4, dmg: 11 },
       { name: '龙尾横扫', weight: 3, dmg: 6, hits: 2 },
       { name: '龙秘宝集合', weight: 2, block: 8, buffStr: 2 },
       { name: '社恐领域', weight: 1, debuffWeak: 2, debuffVuln: 1 },
     ] },
-    elite_subway: { id: 'elite_subway', name: '晚安云学长', emote: '地铁老人.png', hp: 80, elite: true, moves: [
+    elite_subway: { id: 'elite_subway', name: '晚安云学长', emote: 'card-rogue/face-anwan.webp', hp: 80, elite: true, moves: [
       { name: '心理侧写', weight: 4, dmg: 11 },
       { name: '熬夜开黑', weight: 2, dmg: 5, aoe: true },
       { name: '考前焦虑', weight: 2, debuffWeak: 2, debuffVuln: 2 },
