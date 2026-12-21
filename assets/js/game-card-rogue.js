@@ -2430,6 +2430,7 @@
     const d = UI.drag;
     if (!d) return;
     if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    if (d.aimSvg && d.aimSvg.parentNode) d.aimSvg.parentNode.removeChild(d.aimSvg);
     if (d.cardEl) d.cardEl.classList.remove('dragging-source');
     const root = document.getElementById('cr-app');
     if (root) {
@@ -2439,7 +2440,7 @@
       const targets = root.querySelectorAll('.cr-drop-target');
       for (let i = 0; i < targets.length; i++) targets[i].classList.remove('cr-drop-target');
     }
-    d.ghost = null; d.hoverEl = null; d.targetId = null; d.dropReady = false;
+    d.ghost = null; d.aimSvg = null; d.hoverEl = null; d.targetId = null; d.dropReady = false;
   }
 
   function cancelActiveDrag() {
@@ -2460,6 +2461,109 @@
     const oy = anchor ? (anchor.clientTop || 0) : 0;
     ghost.style.left = (x - r.left - ox) + 'px';
     ghost.style.top = (y - r.top - oy) + 'px';
+  }
+
+  // 攻击/辅助牌拖拽时的指向箭头（SVG 曲线箭头，类似杀戮尖塔的瞄准线）
+  function ensureAimSvg(d) {
+    if (d.aimSvg) return d.aimSvg;
+    const root = document.getElementById('cr-app');
+    if (!root) return null;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'cr-aim-svg cr-aim-' + d.kind);
+    svg.setAttribute('aria-hidden', 'true');
+    const shadow = document.createElementNS(ns, 'path');
+    shadow.setAttribute('class', 'cr-aim-path-shadow');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('class', 'cr-aim-path');
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('class', 'cr-aim-dot');
+    dot.setAttribute('r', '6');
+    const head = document.createElementNS(ns, 'polygon');
+    head.setAttribute('class', 'cr-aim-head');
+    svg.appendChild(shadow); svg.appendChild(path); svg.appendChild(dot); svg.appendChild(head);
+    root.appendChild(svg);
+    d.aimSvg = svg;
+    d.aimShadow = shadow;
+    d.aimPath = path;
+    d.aimDot = dot;
+    d.aimHead = head;
+    return svg;
+  }
+
+  function updateAimArrow(d) {
+    if (!d || !d.active) return;
+    if (d.kind !== 'enemy' && d.kind !== 'ally') return;
+    const root = document.getElementById('cr-app');
+    if (!root) return;
+    const svg = ensureAimSvg(d);
+    if (!svg) return;
+    const rr = root.getBoundingClientRect();
+    svg.style.width = Math.max(1, rr.width) + 'px';
+    svg.style.height = Math.max(1, rr.height) + 'px';
+    svg.setAttribute('viewBox', '0 0 ' + Math.max(1, Math.round(rr.width)) + ' ' + Math.max(1, Math.round(rr.height)));
+
+    // 起点：被拖出的手牌原位置
+    const sr = d.cardEl.getBoundingClientRect();
+    let sx = sr.left + sr.width / 2 - rr.left;
+    let sy = sr.top + sr.height / 2 - rr.top;
+    if (sy > rr.height) { sy = rr.height - 20; }
+
+    // 终点：吸附到高亮目标；否则跟随鼠标指针
+    let endEl = d.hoverEl;
+    if (!endEl && d.targetId != null) {
+      endEl = root.querySelector(d.kind === 'enemy' ? '.cr-enemy[data-id="' + d.targetId + '"]:not(.dead)' : '.cr-party-chip[data-id="' + d.targetId + '"]');
+    }
+    let ex, ey;
+    let onTarget = false;
+    if (endEl) {
+      let er = endEl.getBoundingClientRect();
+      if (d.kind === 'enemy') {
+        const art = endEl.querySelector('.cr-enemy-art');
+        if (art) er = art.getBoundingClientRect();
+      }
+      ex = er.left + er.width / 2 - rr.left;
+      ey = er.top + er.height / 2 - rr.top;
+      onTarget = true;
+    } else {
+      ex = d.x - rr.left;
+      ey = d.y - rr.top;
+    }
+    svg.classList.toggle('on-target', onTarget);
+    svg.classList.toggle('is-hand', !onTarget && d.kind === 'enemy' && !(d.targetId != null));
+
+    const dx = ex - sx;
+    const dy = ey - sy;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    const bendSign = d.kind === 'ally' ? -1 : 1;
+    const bend = Math.max(-34, Math.min(34, len * 0.13)) * bendSign;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const cx = (sx + ex) / 2 + nx * bend;
+    const cy = (sy + ey) / 2 + ny * bend;
+
+    // 箭头方向取曲线末端切线
+    let tx = ex - cx;
+    let ty = ey - cy;
+    const tlen = Math.sqrt(tx * tx + ty * ty) || 1;
+    tx /= tlen; ty /= tlen;
+    const size = onTarget ? 18 : 15;
+    const baseX = ex - tx * size;
+    const baseY = ey - ty * size;
+    const px = -ty;
+    const py = tx;
+    const hw = size * 0.58;
+    const pts = [
+      ex.toFixed(1) + ',' + ey.toFixed(1),
+      (baseX + px * hw).toFixed(1) + ',' + (baseY + py * hw).toFixed(1),
+      (baseX - px * hw).toFixed(1) + ',' + (baseY - py * hw).toFixed(1)
+    ].join(' ');
+    const pathD = 'M ' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ' Q ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ' ' + (ex - tx * 4).toFixed(1) + ' ' + (ey - ty * 4).toFixed(1);
+    d.aimShadow.setAttribute('d', pathD);
+    d.aimPath.setAttribute('d', pathD);
+    d.aimDot.setAttribute('cx', sx.toFixed(1));
+    d.aimDot.setAttribute('cy', sy.toFixed(1));
+    d.aimHead.setAttribute('points', pts);
   }
 
   function onRootPointerDown(e) {
@@ -2523,6 +2627,7 @@
     if (e.cancelable) e.preventDefault();
     if (d.ghost) positionDragGhost(d.ghost, d.x, d.y);
     updateDragHover(d);
+    updateAimArrow(d);
   }
 
   function updateDragHover(d) {

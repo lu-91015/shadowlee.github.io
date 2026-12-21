@@ -674,6 +674,30 @@ button.cr-hand-card:not(:disabled):active { cursor: grabbing; }
   outline: 2px dashed rgba(231, 193, 112, 0.85); outline-offset: -6px;
   box-shadow: inset 0 0 46px rgba(0, 0, 0, 0.6), inset 0 0 34px rgba(231, 193, 112, 0.16);
 }
+
+/* 瞄准箭头：拖动攻击牌/辅助牌时从手牌指向目标 */
+.cr-aim-svg {
+  position: absolute; left: 0; top: 0; overflow: visible;
+  pointer-events: none; z-index: 10001;
+}
+.cr-aim-path-shadow {
+  fill: none; stroke: #160b08; stroke-width: 10; stroke-linecap: round; opacity: 0.68;
+}
+.cr-aim-path {
+  fill: none; stroke: #ff8268; stroke-width: 5; stroke-linecap: round;
+  filter: drop-shadow(0 0 6px rgba(255, 100, 70, 0.65));
+}
+.cr-aim-head {
+  fill: #ff8268; stroke: #2a0d08; stroke-width: 2; stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px rgba(255, 100, 70, 0.6));
+}
+.cr-aim-dot { fill: #ffd0a0; stroke: #2a0d08; stroke-width: 2; }
+.cr-aim-ally .cr-aim-path { stroke: #6fe0d2; filter: drop-shadow(0 0 6px rgba(80, 220, 200, 0.65)); }
+.cr-aim-ally .cr-aim-head { fill: #6fe0d2; stroke: #082624; filter: drop-shadow(0 0 5px rgba(80, 220, 200, 0.6)); }
+.cr-aim-ally .cr-aim-dot { fill: #d8fff9; stroke: #082624; }
+.cr-aim-svg.on-target .cr-aim-path { stroke: #ffd76a; stroke-width: 6; filter: drop-shadow(0 0 10px rgba(255, 205, 100, 0.9)); }
+.cr-aim-svg.on-target .cr-aim-head { fill: #ffd76a; stroke: #3a2308; filter: drop-shadow(0 0 8px rgba(255, 205, 100, 0.85)); }
+.cr-aim-svg.is-hand .cr-aim-path, .cr-aim-svg.is-hand .cr-aim-head { opacity: 0.55; }
 .cr-hand .cr-hand-card:nth-child(odd) { transform: rotate(-1.4deg) translateY(3px); }
 .cr-hand .cr-hand-card:nth-child(even) { transform: rotate(1.4deg) translateY(1px); }
 .cr-hand .cr-hand-card:hover:not(:disabled) { transform: translateY(-18px) rotate(0deg) scale(1.06); z-index: 20; }
