@@ -243,6 +243,7 @@
 .cr-hud-actions { display: flex; gap: 5px; }
 .cr-party { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
 .cr-party-chip {
+  position: relative;
   display: flex; align-items: center; gap: 7px; padding: 4px 9px 4px 5px; border-radius: 7px;
   background: rgba(9, 16, 19, 0.55); border: 1px solid #4f626a; min-width: 150px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -494,6 +495,9 @@ button.cr-card:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 3px; 
 .cr-arena-left { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; }
 .cr-arena-right { display: flex; align-items: center; justify-content: center; }
 
+.cr-active-wrap { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cr-active-hp { position: relative; }
+.cr-active-hp .cr-hpbar.big { width: 100%; height: 18px; flex: none; }
 .cr-active-panel {
   display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 9px;
   background: linear-gradient(180deg, rgba(48, 69, 78, 0.92), rgba(20, 34, 40, 0.95));
@@ -636,6 +640,13 @@ button.cr-hand-card:not(:disabled):active { cursor: grabbing; }
 .cr-hand .cr-hand-card.dragging-source {
   opacity: 0.28; filter: grayscale(0.5); transform: translateY(8px) scale(0.96) !important;
   transition: none;
+}
+.cr-hand .cr-hand-card.cr-aiming-source {
+  opacity: 1 !important; filter: none !important; z-index: 26;
+  transform: translateY(-18px) scale(1.04) !important;
+  outline: 3px solid #ffd76a; outline-offset: 2px;
+  box-shadow: 0 0 0 1px #23170c, 0 0 0 3px #ffd76a, 0 0 26px rgba(255, 215, 106, 0.55), 0 16px 26px rgba(0, 0, 0, 0.55) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 .cr-drag-ghost {
   position: fixed !important; z-index: 9999 !important; margin: 0 !important;
@@ -977,6 +988,77 @@ button.cr-relic:focus-visible { outline: 2px solid var(--cr-gold); outline-offse
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .cr-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 战斗动画与伤害飘字 */
+.cr-float-dmg {
+  position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
+  font-family: var(--cr-serif); font-weight: 900; font-size: 1.5em; line-height: 1;
+  color: #ff6458; text-shadow: 0 2px 0 #2a0a08, 0 0 10px rgba(0, 0, 0, 0.65);
+  pointer-events: none; z-index: 35; white-space: nowrap;
+  animation: crFloatDmg 0.9s ease-out forwards;
+}
+.cr-float-dmg.enemy { color: #ffe08a; }
+.cr-float-dmg.small { font-size: 1.05em; top: 1px; }
+.cr-active-panel.cr-fx-player-attack { animation: crPlayerAttack 0.44s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.cr-active-panel.cr-fx-cast { animation: crCast 0.42s ease; }
+.cr-active-wrap.cr-fx-hit { animation: crPlayerHit 0.44s ease 0.08s both; }
+.cr-party-chip.cr-fx-chip-hit { animation: crChipHit 0.42s ease; }
+.cr-enemy.cr-fx-hit .cr-enemy-art { animation: crEnemyHit 0.44s cubic-bezier(0.25, 0.7, 0.35, 1) 0.06s both; }
+.cr-enemy.cr-fx-enemy-attack .cr-enemy-art { animation: crEnemyAttack 0.46s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.cr-arena.cr-fx-shake { animation: crArenaShake 0.4s ease 0.06s; }
+
+@keyframes crPlayerAttack {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(30px) scale(1.035); filter: brightness(1.15); }
+  65% { transform: translateX(19px) scale(1.02); }
+  100% { transform: translateX(0) scale(1); filter: brightness(1); }
+}
+@keyframes crCast {
+  0% { transform: scale(1); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+  40% { transform: scale(1.025); box-shadow: 0 0 26px rgba(255, 215, 106, 0.38), 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+  100% { transform: scale(1); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+}
+@keyframes crEnemyHit {
+  0% { transform: translateX(0) rotate(0deg); filter: brightness(1); }
+  15% { transform: translateX(10px) rotate(2.5deg); filter: brightness(1.65) saturate(1.2); }
+  35% { transform: translateX(-10px) rotate(-2.5deg); filter: brightness(1.35); }
+  55% { transform: translateX(7px) rotate(1.5deg); }
+  75% { transform: translateX(-4px) rotate(-1deg); }
+  100% { transform: translateX(0) rotate(0deg); filter: brightness(1); }
+}
+@keyframes crEnemyAttack {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(-28px) scale(1.06); filter: brightness(1.16); }
+  65% { transform: translateX(-18px) scale(1.03); }
+  100% { transform: translateX(0) scale(1); filter: brightness(1); }
+}
+@keyframes crPlayerHit {
+  0% { transform: translateX(0); filter: brightness(1); }
+  15% { transform: translateX(-9px); filter: brightness(1.35) saturate(1.1); }
+  35% { transform: translateX(8px); }
+  55% { transform: translateX(-6px); }
+  75% { transform: translateX(3px); }
+  100% { transform: translateX(0); filter: brightness(1); }
+}
+@keyframes crChipHit {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-5px) scale(1.03); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+@keyframes crArenaShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 2px); }
+  40% { transform: translate(4px, -2px); }
+  60% { transform: translate(-3px, 1px); }
+  80% { transform: translate(2px, -1px); }
+}
+@keyframes crFloatDmg {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.7); }
+  15% { opacity: 1; transform: translate(-50%, -4px) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -48px) scale(1); }
+}
 
 @keyframes crPulse {
   0%, 100% { box-shadow: 0 0 0 2px rgba(255, 184, 92, 0.35), 0 0 14px rgba(255, 160, 70, 0.25), 0 10px 20px rgba(0, 0, 0, 0.55); }

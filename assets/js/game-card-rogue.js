@@ -2322,10 +2322,122 @@
   };
   const UI = {
     room: null, run: null, pendingCard: null, ownerPick: null, overlay: null,
-    drag: null,
+    drag: null, fx: null, fxTimer: null,
     removeOpen: false, upgradeOpen: false, deckOwner: 1, shownResultFor: null,
     toast: '', toastTimer: null, autoTimer: null, autoRunning: false,
   };
+
+  // ---------------------------------------------------------------------------
+  // WebAudio 合成音效（无需外部音频文件；遵循站内音效开关）
+  // ---------------------------------------------------------------------------
+  const crSfx = (function () {
+    let ctx = null;
+    let noiseBuf = null;
+    function isEnabled() {
+      try {
+        if (window.__gameSound && typeof window.__gameSound.isEnabled === 'function') return !!window.__gameSound.isEnabled();
+        return localStorage.getItem('lidousha_sound') !== 'off';
+      } catch (e) { return true; }
+    }
+    function getCtx() {
+      if (!uiIsBrowser()) return null;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) {
+        try { ctx = new AC(); } catch (e) { ctx = null; return null; }
+      }
+      if (ctx.state === 'suspended') { try { ctx.resume().catch(function () {}); } catch (e) {} }
+      return ctx;
+    }
+    function unlock() { if (isEnabled()) getCtx(); }
+    function noiseSource(c) {
+      if (!noiseBuf) {
+        noiseBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.5), c.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      return src;
+    }
+    function envelope(c, when, attack, dur, peak) {
+      const g = c.createGain();
+      const a = Math.max(0.001, attack);
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), when + a);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(a + 0.01, dur));
+      return g;
+    }
+    function tone(c, opts) {
+      const t = c.currentTime + (opts.delay || 0);
+      const osc = c.createOscillator();
+      osc.type = opts.type || 'sine';
+      osc.frequency.setValueAtTime(Math.max(20, opts.freq || 440), t);
+      if (opts.freqTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.freqTo), t + (opts.dur || 0.15));
+      const g = envelope(c, t, opts.attack || 0.008, opts.dur || 0.15, opts.vol || 0.08);
+      osc.connect(g); g.connect(c.destination);
+      osc.start(t); osc.stop(t + (opts.dur || 0.15) + 0.08);
+    }
+    function noise(c, opts) {
+      const t = c.currentTime + (opts.delay || 0);
+      const src = noiseSource(c);
+      const filt = c.createBiquadFilter();
+      filt.type = opts.filter || 'bandpass';
+      filt.frequency.setValueAtTime(Math.max(40, opts.freq || 1200), t);
+      if (opts.freqTo) filt.frequency.exponentialRampToValueAtTime(Math.max(40, opts.freqTo), t + (opts.dur || 0.12));
+      filt.Q.value = opts.q || 1.1;
+      const g = envelope(c, t, opts.attack || 0.005, opts.dur || 0.12, opts.vol || 0.08);
+      src.connect(filt); filt.connect(g); g.connect(c.destination);
+      src.start(t); src.stop(t + (opts.dur || 0.12) + 0.08);
+    }
+    function play(name) {
+      if (!isEnabled()) return;
+      const c = getCtx();
+      if (!c) return;
+      try {
+        if (name === 'click') {
+          tone(c, { freq: 720, freqTo: 620, type: 'triangle', dur: 0.045, vol: 0.035 });
+        } else if (name === 'select') {
+          tone(c, { freq: 520, freqTo: 680, type: 'sine', dur: 0.06, vol: 0.04 });
+        } else if (name === 'turn') {
+          tone(c, { freq: 520, type: 'sine', dur: 0.16, vol: 0.055 });
+          tone(c, { freq: 780, type: 'sine', dur: 0.2, vol: 0.04, delay: 0.06 });
+        } else if (name === 'card' || name === 'cast') {
+          noise(c, { filter: 'bandpass', freq: 520, freqTo: 1500, q: 0.9, dur: 0.13, vol: 0.065 });
+          tone(c, { freq: 330, freqTo: 520, type: 'triangle', dur: 0.14, vol: 0.055 });
+          tone(c, { freq: 660, type: 'sine', dur: 0.12, vol: 0.025, delay: 0.05 });
+        } else if (name === 'block') {
+          tone(c, { freq: 620, freqTo: 560, type: 'triangle', dur: 0.16, vol: 0.06 });
+          tone(c, { freq: 930, type: 'sine', dur: 0.18, vol: 0.035 });
+          noise(c, { filter: 'highpass', freq: 2200, dur: 0.07, vol: 0.03 });
+        } else if (name === 'heal') {
+          [523, 659, 784].forEach(function (f, i) { tone(c, { freq: f, type: 'sine', dur: 0.16, vol: 0.035, delay: i * 0.07 }); });
+        } else if (name === 'attack') {
+          noise(c, { filter: 'bandpass', freq: 2400, freqTo: 700, q: 0.8, dur: 0.16, vol: 0.12 });
+          tone(c, { freq: 760, freqTo: 190, type: 'sawtooth', dur: 0.12, vol: 0.045 });
+          tone(c, { freq: 150, freqTo: 58, type: 'sine', dur: 0.24, vol: 0.16, delay: 0.08 });
+          noise(c, { filter: 'lowpass', freq: 520, freqTo: 180, dur: 0.16, vol: 0.09, delay: 0.08 });
+        } else if (name === 'hit' || name === 'hurt') {
+          noise(c, { filter: 'lowpass', freq: 900, freqTo: 180, dur: 0.2, vol: 0.13 });
+          tone(c, { freq: 240, freqTo: 62, type: 'sawtooth', dur: 0.26, vol: 0.12 });
+          tone(c, { freq: 110, freqTo: 48, type: 'sine', dur: 0.3, vol: 0.12, delay: 0.02 });
+        } else if (name === 'enemyAttack') {
+          noise(c, { filter: 'bandpass', freq: 900, freqTo: 220, q: 0.8, dur: 0.18, vol: 0.1 });
+          tone(c, { freq: 180, freqTo: 55, type: 'sawtooth', dur: 0.28, vol: 0.1, delay: 0.05 });
+        } else if (name === 'noEnergy') {
+          tone(c, { freq: 170, freqTo: 120, type: 'square', dur: 0.09, vol: 0.055 });
+          tone(c, { freq: 135, freqTo: 95, type: 'square', dur: 0.12, vol: 0.055, delay: 0.11 });
+        } else if (name === 'victory') {
+          [523, 659, 784, 1047].forEach(function (f, i) { tone(c, { freq: f, type: 'triangle', dur: 0.26, vol: 0.06, delay: i * 0.09 }); });
+        } else if (name === 'defeat') {
+          [392, 330, 262, 196].forEach(function (f, i) { tone(c, { freq: f, type: 'triangle', dur: 0.28, vol: 0.055, delay: i * 0.12 }); });
+        }
+      } catch (e) {}
+    }
+    return { play: play, unlock: unlock, isEnabled: isEnabled };
+  })();
+
+  function crSfxPlay(name) { if (uiIsBrowser()) crSfx.play(name); }
 
   function uiIsBrowser() { return typeof window !== 'undefined' && typeof document !== 'undefined'; }
 
@@ -2403,7 +2515,94 @@
     if (logEl) logEl.scrollTop = logEl.scrollHeight;
     fitHandDom();
     refreshToastDom();
+    if (UI.fx) {
+      if (UI.fxTimer) clearTimeout(UI.fxTimer);
+      UI.fxTimer = setTimeout(clearFxDom, 1000);
+    }
     scheduleAuto();
+  }
+
+  // 清理一次性的战斗动画 class / 伤害数字
+  function clearFxDom() {
+    if (UI.fxTimer) { clearTimeout(UI.fxTimer); UI.fxTimer = null; }
+    UI.fx = null;
+    if (!uiIsBrowser()) return;
+    const root = document.getElementById('cr-app');
+    if (!root) return;
+    const cls = ['cr-fx-hit', 'cr-fx-enemy-attack', 'cr-fx-player-attack', 'cr-fx-cast', 'cr-fx-shake', 'cr-fx-chip-hit'];
+    cls.forEach(function (c) {
+      const list = root.querySelectorAll('.' + c);
+      for (let i = 0; i < list.length; i++) list[i].classList.remove(c);
+    });
+    const floats = root.querySelectorAll('.cr-float-dmg');
+    for (let i = 0; i < floats.length; i++) if (floats[i].parentNode) floats[i].parentNode.removeChild(floats[i]);
+  }
+
+  // 从本次行动产生的新战斗日志中解析攻击/受击/出牌信息，用于动画与音效
+  function makeBattleFx(beforeLogLen) {
+    const run = UI.run;
+    if (!run || run.stage !== 'battle' || !run.battle) return null;
+    const B = run.battle;
+    const lines = (B.log || []).slice(Math.max(0, beforeLogLen || 0));
+    if (!lines.length) return null;
+    const fx = { hitsEnemy: {}, hitsPlayer: {}, enemyAttackers: {}, playerAttackers: {}, anyCast: false, anyEnemyAttack: false };
+    const eByName = {}, pByName = {};
+    B.enemies.forEach(function (e) { eByName[e.name] = e.id; });
+    B.players.forEach(function (p) { pByName[p.name] = p.id; });
+    let lastEnemyUsed = null;
+    lines.forEach(function (line) {
+      let m = line.match(/^(.+?) 打出「(.+?)」/);
+      if (m) {
+        fx.anyCast = true;
+        const pid = pByName[m[1]];
+        if (pid != null) fx.playerAttackers[pid] = fx.playerAttackers[pid] || 'cast';
+        return;
+      }
+      m = line.match(/^(.+?) 使用了「(.+?)」/);
+      if (m) {
+        if (eByName[m[1]] != null) lastEnemyUsed = eByName[m[1]];
+        return;
+      }
+      if (/回合 ·/.test(line) || /回合开始/.test(line)) { lastEnemyUsed = null; return; }
+      m = line.match(/^(.+?) 对 (.+?) 造成 (\d+) 点伤害/);
+      if (m) {
+        const dmg = Number(m[3]);
+        const pName = m[1], eName = m[2];
+        if (eByName[eName] != null) {
+          const eid = eByName[eName];
+          fx.hitsEnemy[eid] = (fx.hitsEnemy[eid] || 0) + dmg;
+          const pid = pByName[pName];
+          if (pid != null) fx.playerAttackers[pid] = 'attack';
+        } else if (pByName[eName] != null) {
+          const pid = pByName[eName];
+          fx.hitsPlayer[pid] = (fx.hitsPlayer[pid] || 0) + dmg;
+          if (lastEnemyUsed != null) { fx.enemyAttackers[lastEnemyUsed] = true; fx.anyEnemyAttack = true; }
+        }
+        return;
+      }
+      m = line.match(/^(.+?) 受到 (\d+) 点伤害/);
+      if (m) {
+        const pid = pByName[m[1]];
+        const dmg = Number(m[2]);
+        if (pid != null) {
+          fx.hitsPlayer[pid] = (fx.hitsPlayer[pid] || 0) + dmg;
+          if (lastEnemyUsed != null) { fx.enemyAttackers[lastEnemyUsed] = true; fx.anyEnemyAttack = true; }
+        }
+        return;
+      }
+    });
+    return fx;
+  }
+
+  function applyFxFromLog(beforeLogLen) {
+    if (UI.fxTimer) { clearTimeout(UI.fxTimer); UI.fxTimer = null; }
+    const fx = makeBattleFx(beforeLogLen);
+    if (fx && (Object.keys(fx.hitsEnemy).length || Object.keys(fx.hitsPlayer).length || Object.keys(fx.enemyAttackers).length || fx.anyCast)) {
+      UI.fx = fx;
+    } else {
+      UI.fx = null;
+    }
+    return fx;
   }
 
   // 手牌较多时自动加大重叠，避免左右两侧被裁切（杀戮尖塔式扇形手牌）
@@ -2431,7 +2630,7 @@
     if (!d) return;
     if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
     if (d.aimSvg && d.aimSvg.parentNode) d.aimSvg.parentNode.removeChild(d.aimSvg);
-    if (d.cardEl) d.cardEl.classList.remove('dragging-source');
+    if (d.cardEl) d.cardEl.classList.remove('dragging-source', 'cr-aiming-source');
     const root = document.getElementById('cr-app');
     if (root) {
       root.classList.remove('cr-dragging', 'cr-drag-enemy', 'cr-drag-ally', 'cr-drag-none');
@@ -2567,6 +2766,7 @@
   }
 
   function onRootPointerDown(e) {
+    if (uiIsBrowser()) crSfx.unlock();
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const card = e.target && e.target.closest ? e.target.closest('.cr-hand-card[data-cr-index]') : null;
     if (!card) return;
@@ -2609,20 +2809,28 @@
       if (Math.sqrt(dx * dx + dy * dy) < 7) return;
       d.active = true;
       const root = document.getElementById('cr-app');
-      const rect = d.cardEl.getBoundingClientRect();
-      const ghost = d.cardEl.cloneNode(true);
-      ghost.classList.remove('cr-hand-card');
-      ghost.classList.add('cr-drag-ghost');
-      ghost.removeAttribute('data-cr-index');
-      ghost.removeAttribute('disabled');
-      ghost.removeAttribute('data-cr-action');
-      ghost.setAttribute('aria-hidden', 'true');
-      ghost.style.width = rect.width + 'px';
-      (root || document.body).appendChild(ghost);
-      positionDragGhost(ghost, d.x, d.y);
-      d.ghost = ghost;
-      d.cardEl.classList.add('dragging-source');
-      if (root) root.classList.add('cr-dragging', 'cr-drag-' + d.kind);
+      if (d.kind === 'enemy' || d.kind === 'ally') {
+        // 指向型卡牌：卡牌留在手牌位置抬起，由鼠标控制箭头，不再把卡牌拖到敌人上方
+        d.cardEl.classList.add('cr-aiming-source');
+        if (root) root.classList.add('cr-dragging', 'cr-drag-' + d.kind);
+        crSfxPlay('select');
+      } else {
+        const rect = d.cardEl.getBoundingClientRect();
+        const ghost = d.cardEl.cloneNode(true);
+        ghost.classList.remove('cr-hand-card');
+        ghost.classList.add('cr-drag-ghost');
+        ghost.removeAttribute('data-cr-index');
+        ghost.removeAttribute('disabled');
+        ghost.removeAttribute('data-cr-action');
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.width = rect.width + 'px';
+        (root || document.body).appendChild(ghost);
+        positionDragGhost(ghost, d.x, d.y);
+        d.ghost = ghost;
+        d.cardEl.classList.add('dragging-source');
+        if (root) root.classList.add('cr-dragging', 'cr-drag-' + d.kind);
+        crSfxPlay('select');
+      }
     }
     if (e.cancelable) e.preventDefault();
     if (d.ghost) positionDragGhost(d.ghost, d.x, d.y);
@@ -2697,6 +2905,7 @@
     const wasActive = d.active;
     const kind = d.kind;
     const index = d.index;
+    const cardId = d.cardId;
     const targetId = d.targetId;
     const dropReady = d.dropReady;
     const cardEl = d.cardEl;
@@ -2706,6 +2915,8 @@
     if (cancelled || !wasActive) return;
     const run = UI.run;
     if (!run || run.stage !== 'battle' || !run.battle) return;
+    const beforeLogLen = run.battle.log ? run.battle.log.length : 0;
+    let res = null;
     if (kind === 'enemy' || kind === 'ally') {
       if (targetId == null) {
         const root = document.getElementById('cr-app');
@@ -2718,14 +2929,19 @@
         if (!inHand) uiToast(kind === 'enemy' ? '把攻击牌拖到敌人身上打出' : '把这张牌拖到队友身上打出');
         return;
       }
-      const res = playCard(run, index, targetId);
+      res = playCard(run, index, targetId);
       if (!res || !res.ok) { uiToast((res && res.error) || '无法打出'); return; }
     } else {
       if (!dropReady) return;
-      const res = playCard(run, index);
+      res = playCard(run, index);
       if (!res || !res.ok) { uiToast((res && res.error) || '无法打出'); return; }
     }
     UI.pendingCard = null;
+    const def = CARDS[cardId];
+    applyFxFromLog(beforeLogLen);
+    if (def && def.type === 'attack') crSfxPlay('attack');
+    else if (def && /格挡|护盾/.test(cardInstDesc({ id: cardId, upgraded: false }))) crSfxPlay('block');
+    else crSfxPlay('cast');
     renderCurrent();
   }
 
@@ -2757,7 +2973,21 @@
     UI.autoTimer = setTimeout(function () {
       UI.autoTimer = null;
       if (UI.run !== run || !isGameOpen()) return;
-      try { fn(); } catch (e) { if (typeof console !== 'undefined') console.error('card_rogue auto', e); }
+      const hadBattle = run.stage === 'battle' && !!run.battle;
+      const beforeLogLen = hadBattle ? run.battle.log.length : 0;
+      let ok = true;
+      try { fn(); } catch (e) { ok = false; if (typeof console !== 'undefined') console.error('card_rogue auto', e); }
+      if (ok && hadBattle && run.stage === 'battle' && run.battle) {
+        const fx = applyFxFromLog(beforeLogLen);
+        if (fx) {
+          if (fx.anyEnemyAttack) crSfxPlay('hit');
+          const attacked = Object.keys(fx.playerAttackers).some(function (k) { return fx.playerAttackers[k] === 'attack'; });
+          if (attacked) crSfxPlay('attack');
+          else if (fx.anyCast) crSfxPlay('cast');
+        }
+      } else if (run.stage !== 'battle') {
+        UI.fx = null;
+      }
       renderCurrent();
     }, delay);
   }
@@ -2775,6 +3005,7 @@
     }
     if (UI.shownResultFor === run) return;
     UI.shownResultFor = run;
+    crSfxPlay(R.victory ? 'victory' : 'defeat');
     if (uiIsBrowser() && window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.showResult === 'function') {
       const diff = DIFFS[run.difficulty] || DIFFS.normal;
       const R2 = run.result;
@@ -2959,6 +3190,7 @@
     const score = finalScoreOf(run);
     const n = run.players.length;
     const modeFactor = MODE_FACTOR[n] || 1;
+    const fx = UI.fx && !UI.fx._used ? UI.fx : null;
     let html = '<div class="cr-hud">';
     html += '<div class="cr-hud-row cr-hud-main">';
     html += '<div class="cr-hud-brand"><span class="cr-hud-sigil" aria-hidden="true">🃏</span><div class="cr-hud-brand-text"><span class="cr-hud-title">豆沙牌局</span><span class="cr-hud-sub">房间 ' + esc(UI.room ? UI.room.code : '') + '</span></div></div>';
@@ -2982,7 +3214,9 @@
       const pct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
       const dead = p.hp <= 0;
       const canTarget = UI.run && UI.run.stage === 'battle' && UI.pendingCard && UI.pendingCard.kind === 'ally';
-      html += '<div class="cr-party-chip' + (dead ? ' down' : '') + (canTarget ? ' targetable' : '') + '" data-id="' + p.id + '"' + (canTarget ? ' data-cr-action="ally-target" role="button" tabindex="0"' : '') + '>';
+      const hitDmg = fx && fx.hitsPlayer && fx.hitsPlayer[p.id] ? fx.hitsPlayer[p.id] : 0;
+      html += '<div class="cr-party-chip' + (dead ? ' down' : '') + (canTarget ? ' targetable' : '') + (hitDmg ? ' cr-fx-chip-hit' : '') + '" data-id="' + p.id + '"' + (canTarget ? ' data-cr-action="ally-target" role="button" tabindex="0"' : '') + '>';
+      if (hitDmg) html += '<span class="cr-float-dmg small">-' + hitDmg + '</span>';
       html += '<span class="cr-party-frame" style="border-color:' + esc(cls.color) + '">' + imgEmote(cls.emote, 'cr-party-avatar', cls.name) + '</span>';
       html += '<div class="cr-party-info">';
       html += '<div class="cr-party-line"><span class="cr-party-name">' + esc(p.name) + '</span><span class="cr-party-cls" style="color:' + esc(cls.color) + '">' + esc(cls.short) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + (dead ? '<span class="cr-mini-tag down">倒地</span>' : '') + '</div>';
@@ -3134,11 +3368,13 @@
     return out.join('');
   }
 
-  function renderEnemy(B, e) {
+  function renderEnemy(B, e, fx) {
     const info = enemyIntentInfo(B, e);
     const alive = e.hp > 0;
     const pct = Math.max(0, Math.min(100, Math.round((e.hp / Math.max(1, e.maxHp)) * 100)));
     const targetable = alive && UI.pendingCard && UI.pendingCard.kind === 'enemy';
+    const hitDmg = fx && fx.hitsEnemy && fx.hitsEnemy[e.id] ? fx.hitsEnemy[e.id] : 0;
+    const enemyAtt = fx && fx.enemyAttackers && fx.enemyAttackers[e.id];
     let intentHtml = '';
     if (alive) {
       let label = info ? info.label : '';
@@ -3155,7 +3391,8 @@
     } else {
       intentHtml = '<div class="cr-intent dead">已击败</div>';
     }
-    let html = '<button type="button" class="cr-enemy' + (alive ? '' : ' dead') + (targetable ? ' targetable' : '') + (e.boss ? ' boss' : '') + (e.elite ? ' elite' : '') + '" data-cr-action="enemy-target" data-id="' + e.id + '"' + (alive ? '' : ' disabled') + '>';
+    let html = '<button type="button" class="cr-enemy' + (alive ? '' : ' dead') + (targetable ? ' targetable' : '') + (e.boss ? ' boss' : '') + (e.elite ? ' elite' : '') + (hitDmg ? ' cr-fx-hit' : '') + (enemyAtt ? ' cr-fx-enemy-attack' : '') + '" data-cr-action="enemy-target" data-id="' + e.id + '"' + (alive ? '' : ' disabled') + '>';
+    if (hitDmg) html += '<span class="cr-float-dmg enemy">-' + hitDmg + '</span>';
     html += '<div class="cr-enemy-intent">' + intentHtml + '</div>';
     html += '<div class="cr-enemy-art">' + imgEmote(e.emote, 'cr-enemy-img', e.name) + '</div>';
     html += '<div class="cr-enemy-head">';
@@ -3177,6 +3414,8 @@
       if (!p || !p.hand[UI.pendingCard.index]) UI.pendingCard = null;
     }
     const autoActive = !!(p && p.auto);
+    const fx = UI.fx && !UI.fx._used ? UI.fx : null;
+    if (fx) fx._used = true;
     const kindLabel = B.kind === 'boss' ? '首领战' : B.kind === 'elite' ? '精英战' : '战斗';
     let html = '<div class="cr-battle cr-battle-' + esc(B.kind) + '">';
 
@@ -3191,7 +3430,7 @@
     }
     html += '</div>';
 
-    html += '<div class="cr-arena">';
+    html += '<div class="cr-arena' + (fx && fx.anyEnemyAttack ? ' cr-fx-shake' : '') + '">';
 
     // 左侧：当前行动角色 + 战斗日志
     html += '<div class="cr-arena-left">';
@@ -3202,16 +3441,20 @@
       if (p.cls === 'brawler') resTxt = '⚔️ 连击 ' + (p.combo || 0);
       else if (p.cls === 'idol') resTxt = '💖 粉丝 ' + (p.fans || 0);
       else if (p.cls === 'warlock') resTxt = '✨ 灵感 ' + (p.insight || 0);
-      html += '<div class="cr-active-panel' + (autoActive ? ' is-auto' : '') + '">';
+      const activeHit = fx && fx.hitsPlayer && fx.hitsPlayer[p.id] ? fx.hitsPlayer[p.id] : 0;
+      const attackType = fx && fx.playerAttackers ? fx.playerAttackers[p.id] : null;
+      const animCls = attackType === 'attack' ? ' cr-fx-player-attack' : (attackType === 'cast' ? ' cr-fx-cast' : '');
+      html += '<div class="cr-active-wrap' + (activeHit ? ' cr-fx-hit' : '') + '">';
+      if (activeHit) html += '<span class="cr-float-dmg">-' + activeHit + '</span>';
+      html += '<div class="cr-active-panel' + (autoActive ? ' is-auto' : '') + animCls + '">';
       html += '<div class="cr-active-portrait" style="border-color:' + esc(cls.color) + '">' + imgEmote(cls.emote, 'cr-active-avatar', cls.name) + '</div>';
       html += '<div class="cr-active-info">';
       html += '<div class="cr-active-name">' + esc(p.name) + '<span class="cr-active-cls" style="color:' + esc(cls.color) + '">' + esc(cls.name) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + '</div>';
-      html += '<div class="cr-active-bars">';
-      html += '<div class="cr-hpbar big"><i style="width:' + pct + '%"></i><span class="cr-hpbar-text">❤ ' + p.hp + ' / ' + p.maxHp + '</span></div>';
-      if (resTxt) html += '<span class="cr-resource">' + esc(resTxt) + '</span>';
-      html += '</div>';
+      if (resTxt) html += '<div class="cr-active-bars"><span class="cr-resource">' + esc(resTxt) + '</span></div>';
       html += '<div class="cr-active-status">' + (statusTags(p) || '<span class="cr-stat none">无状态</span>') + '</div>';
       html += '</div>';
+      html += '</div>';
+      html += '<div class="cr-active-hp"><div class="cr-hpbar big"><i style="width:' + pct + '%"></i><span class="cr-hpbar-text">❤ ' + p.hp + ' / ' + p.maxHp + '</span></div></div>';
       html += '</div>';
     } else {
       html += '<div class="cr-active-panel"><div class="cr-active-info"><div class="cr-active-name">本回合无人可行动</div></div></div>';
@@ -3225,7 +3468,7 @@
 
     // 右侧：敌人
     html += '<div class="cr-arena-right"><div class="cr-enemies">';
-    B.enemies.forEach(function (e) { html += renderEnemy(B, e); });
+    B.enemies.forEach(function (e) { html += renderEnemy(B, e, fx); });
     html += '</div></div>';
 
     html += '</div>'; // arena
@@ -3249,7 +3492,7 @@
     } else if (p && p.auto) {
       html += '<div class="cr-auto-bar">🤖 <b>' + esc(p.name) + '</b> 正在托管出牌，可点击右上角「接管操作」手动控制。</div>';
     } else if (p) {
-      html += '<div class="cr-hand-hint">拖动卡牌打出：攻击牌拖到敌人身上' + (p.cls === 'brawler' ? '，攻击牌会累积连击' : p.cls === 'idol' ? '，每张牌都会积累粉丝' : p.cls === 'warlock' ? '，技能牌会积累灵感' : '，回合开始保留一半格挡') + '；其他牌向上拖出牌区</div>';
+      html += '<div class="cr-hand-hint">按住卡牌拖动：攻击牌用箭头指向敌人' + (p.cls === 'brawler' ? '，攻击牌会累积连击' : p.cls === 'idol' ? '，每张牌都会积累粉丝' : p.cls === 'warlock' ? '，技能牌会积累灵感' : '，回合开始保留一半格挡') + '；其他牌向上拖出牌区</div>';
     }
     html += '<div class="cr-hand">';
     if (p) {
@@ -3592,6 +3835,7 @@
   // 事件处理
   // ---------------------------------------------------------------------------
   function onRootClick(e) {
+    if (uiIsBrowser()) crSfx.unlock();
     const handCard = e.target && e.target.closest ? e.target.closest('.cr-hand-card[data-cr-index]') : null;
     if (handCard && !handCard.closest('[data-cr-action]')) {
       // 点击手牌不再直接出牌；只有能量不足时提示原因
@@ -3603,7 +3847,7 @@
           const inst0 = p0.hand[idx0];
           if (inst0) {
             const cost0 = cardCost(run0, p0, inst0);
-            if (p0.energy < cost0) uiToast('能量不足（需要 ' + cost0 + ' 点能量）');
+            if (p0.energy < cost0) { crSfxPlay('noEnergy'); uiToast('能量不足（需要 ' + cost0 + ' 点能量）'); }
           }
         }
       }
@@ -3612,6 +3856,7 @@
     const el = e.target && e.target.closest ? e.target.closest('[data-cr-action]') : null;
     if (!el) return;
     const action = el.getAttribute('data-cr-action');
+    if (action !== 'end-turn' && action !== 'play-card') crSfxPlay('click');
     const dataset = el.dataset || {};
     const room = UI.room;
     const run = UI.run;
@@ -3757,8 +4002,12 @@
     if (action === 'end-turn') {
       if (run.stage !== 'battle') return;
       UI.pendingCard = null;
+      const beforeLogLen = run.battle && run.battle.log ? run.battle.log.length : 0;
+      crSfxPlay('turn');
       const res = endTurn(run);
       if (!res.ok) { uiToast(res.error || '无法结束回合'); return; }
+      const fx = applyFxFromLog(beforeLogLen);
+      if (fx && fx.anyEnemyAttack) crSfxPlay('hit');
       renderCurrent();
       return;
     }
