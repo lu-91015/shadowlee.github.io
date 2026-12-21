@@ -2322,6 +2322,7 @@
   };
   const UI = {
     room: null, run: null, pendingCard: null, ownerPick: null, overlay: null,
+    drag: null,
     removeOpen: false, upgradeOpen: false, deckOwner: 1, shownResultFor: null,
     toast: '', toastTimer: null, autoTimer: null, autoRunning: false,
   };
@@ -2382,6 +2383,7 @@
     if (!uiIsBrowser()) return;
     const root = document.getElementById('cr-app');
     if (!root) return;
+    if (UI.drag) { cleanupDragDom(); UI.drag = null; }
     if (!UI.room) UI.room = createRoom({ name: defaultNickname(), cls: 'brawler' });
     const room = UI.room;
     const run = UI.run;
@@ -2420,6 +2422,202 @@
       hand.style.setProperty('--cr-hand-gap', next.toFixed(2) + 'px');
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // 拖拽出牌（点击不再直接出牌）
+  // ---------------------------------------------------------------------------
+  function cleanupDragDom() {
+    const d = UI.drag;
+    if (!d) return;
+    if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    if (d.cardEl) d.cardEl.classList.remove('dragging-source');
+    const root = document.getElementById('cr-app');
+    if (root) {
+      root.classList.remove('cr-dragging', 'cr-drag-enemy', 'cr-drag-ally', 'cr-drag-none');
+      const arena = root.querySelector('.cr-arena');
+      if (arena) arena.classList.remove('cr-drop-ready');
+      const targets = root.querySelectorAll('.cr-drop-target');
+      for (let i = 0; i < targets.length; i++) targets[i].classList.remove('cr-drop-target');
+    }
+    d.ghost = null; d.hoverEl = null; d.targetId = null; d.dropReady = false;
+  }
+
+  function cancelActiveDrag() {
+    const d = UI.drag;
+    if (!d) return;
+    try { if (d.cardEl && d.cardEl.releasePointerCapture) d.cardEl.releasePointerCapture(d.pointerId); } catch (e) {}
+    cleanupDragDom();
+    UI.drag = null;
+  }
+
+  function onRootPointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const card = e.target && e.target.closest ? e.target.closest('.cr-hand-card[data-cr-index]') : null;
+    if (!card) return;
+    const run = UI.run;
+    if (!run || run.stage !== 'battle' || !run.battle) return;
+    const p = activePlayer(run.battle);
+    if (!p || p.auto) return;
+    if (card.disabled) return;
+    const index = Number(card.getAttribute('data-cr-index'));
+    const inst = p.hand[index];
+    if (!inst) return;
+    const cost = cardCost(run, p, inst);
+    if (p.energy < cost) return;
+    const req = targetRequirement(run, index);
+    if (UI.drag) cancelActiveDrag();
+    UI.drag = {
+      index: index, kind: req.kind, auto: req.auto, cardId: inst.id,
+      pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+      active: false, cardEl: card, ghost: null, hoverEl: null, targetId: null, dropReady: false,
+    };
+    try { if (card.setPointerCapture) card.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+
+  function readHandCard(index) {
+    const run = UI.run;
+    if (!run || run.stage !== 'battle' || !run.battle) return null;
+    const p = activePlayer(run.battle);
+    if (!p || !p.hand[index]) return null;
+    return { run: run, p: p, inst: p.hand[index], cost: cardCost(run, p, p.hand[index]) };
+  }
+
+  function onWindowPointerMove(e) {
+    const d = UI.drag;
+    if (!d) return;
+    if (d.pointerId != null && e.pointerId !== d.pointerId) return;
+    d.x = e.clientX; d.y = e.clientY;
+    const dx = d.x - d.startX;
+    const dy = d.y - d.startY;
+    if (!d.active) {
+      if (Math.sqrt(dx * dx + dy * dy) < 7) return;
+      d.active = true;
+      const root = document.getElementById('cr-app');
+      const rect = d.cardEl.getBoundingClientRect();
+      const ghost = d.cardEl.cloneNode(true);
+      ghost.classList.remove('cr-hand-card');
+      ghost.classList.add('cr-drag-ghost');
+      ghost.removeAttribute('data-cr-index');
+      ghost.removeAttribute('disabled');
+      ghost.removeAttribute('data-cr-action');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.style.width = rect.width + 'px';
+      ghost.style.left = d.x + 'px';
+      ghost.style.top = d.y + 'px';
+      (root || document.body).appendChild(ghost);
+      d.ghost = ghost;
+      d.cardEl.classList.add('dragging-source');
+      if (root) root.classList.add('cr-dragging', 'cr-drag-' + d.kind);
+    }
+    if (e.cancelable) e.preventDefault();
+    if (d.ghost) {
+      d.ghost.style.left = d.x + 'px';
+      d.ghost.style.top = d.y + 'px';
+    }
+    updateDragHover(d);
+  }
+
+  function updateDragHover(d) {
+    const root = document.getElementById('cr-app');
+    if (!root) return;
+    const under = document.elementFromPoint(d.x, d.y);
+    const arena = root.querySelector('.cr-arena');
+    let hoverEl = null;
+    let targetId = null;
+    let dropReady = false;
+    if (arena) arena.classList.remove('cr-drop-ready');
+
+    if (d.kind === 'enemy') {
+      const enemyEl = under && under.closest ? under.closest('.cr-enemy:not(.dead)') : null;
+      if (enemyEl) {
+        hoverEl = enemyEl;
+        targetId = Number(enemyEl.getAttribute('data-id'));
+      } else if (d.auto != null && arena) {
+        const ar = arena.getBoundingClientRect();
+        if (d.x >= ar.left && d.x <= ar.right && d.y >= ar.top && d.y <= ar.bottom) {
+          targetId = d.auto;
+          dropReady = true;
+        }
+      }
+    } else if (d.kind === 'ally') {
+      const chip = under && under.closest ? under.closest('.cr-party-chip:not(.down)') : null;
+      if (chip) {
+        hoverEl = chip;
+        targetId = Number(chip.getAttribute('data-id'));
+      } else if (under && under.closest && under.closest('.cr-active-panel')) {
+        const B = UI.run && UI.run.battle;
+        const p = B ? activePlayer(B) : null;
+        if (p && !p.down) targetId = p.id;
+      } else if (d.auto != null && arena) {
+        const ar = arena.getBoundingClientRect();
+        if (d.x >= ar.left && d.x <= ar.right && d.y >= ar.top && d.y <= ar.bottom) {
+          targetId = d.auto;
+          dropReady = true;
+        }
+      }
+    } else if (arena) {
+      const ar = arena.getBoundingClientRect();
+      const wrap = root.querySelector('.cr-hand-wrap');
+      const hr = wrap ? wrap.getBoundingClientRect() : null;
+      const overArena = d.x >= ar.left - 16 && d.x <= ar.right + 16 && d.y >= ar.top - 24 && d.y <= ar.bottom + 16;
+      const aboveHand = hr && d.y < hr.top + 10;
+      if (overArena || aboveHand) {
+        dropReady = true;
+      }
+    }
+    if (dropReady && arena) arena.classList.add('cr-drop-ready');
+    if (d.hoverEl && d.hoverEl !== hoverEl) d.hoverEl.classList.remove('cr-drop-target');
+    if (hoverEl) hoverEl.classList.add('cr-drop-target');
+    d.hoverEl = hoverEl;
+    d.targetId = targetId;
+    d.dropReady = !!dropReady || (hoverEl != null);
+  }
+
+  function finishDrag(e, cancelled) {
+    const d = UI.drag;
+    if (!d) return;
+    if (e && d.pointerId != null && e.pointerId !== d.pointerId) return;
+    if (e && d.active && !cancelled) {
+      d.x = e.clientX; d.y = e.clientY;
+      updateDragHover(d);
+    }
+    const wasActive = d.active;
+    const kind = d.kind;
+    const index = d.index;
+    const targetId = d.targetId;
+    const dropReady = d.dropReady;
+    const cardEl = d.cardEl;
+    try { if (cardEl && cardEl.releasePointerCapture) cardEl.releasePointerCapture(d.pointerId); } catch (err) {}
+    cleanupDragDom();
+    UI.drag = null;
+    if (cancelled || !wasActive) return;
+    const run = UI.run;
+    if (!run || run.stage !== 'battle' || !run.battle) return;
+    if (kind === 'enemy' || kind === 'ally') {
+      if (targetId == null) {
+        const root = document.getElementById('cr-app');
+        const wrap = root && root.querySelector('.cr-hand-wrap');
+        let inHand = false;
+        if (wrap && e) {
+          const wr = wrap.getBoundingClientRect();
+          inHand = e.clientX >= wr.left && e.clientX <= wr.right && e.clientY >= wr.top && e.clientY <= wr.bottom + 12;
+        }
+        if (!inHand) uiToast(kind === 'enemy' ? '把攻击牌拖到敌人身上打出' : '把这张牌拖到队友身上打出');
+        return;
+      }
+      const res = playCard(run, index, targetId);
+      if (!res || !res.ok) { uiToast((res && res.error) || '无法打出'); return; }
+    } else {
+      if (!dropReady) return;
+      const res = playCard(run, index);
+      if (!res || !res.ok) { uiToast((res && res.error) || '无法打出'); return; }
+    }
+    UI.pendingCard = null;
+    renderCurrent();
+  }
+
+  function onWindowPointerUp(e) { finishDrag(e, false); }
+  function onWindowPointerCancel(e) { finishDrag(e, true); }
 
   function clearAutoTimer() {
     if (UI.autoTimer) { clearTimeout(UI.autoTimer); UI.autoTimer = null; }
@@ -2671,7 +2869,7 @@
       const pct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
       const dead = p.hp <= 0;
       const canTarget = UI.run && UI.run.stage === 'battle' && UI.pendingCard && UI.pendingCard.kind === 'ally';
-      html += '<div class="cr-party-chip' + (dead ? ' down' : '') + (canTarget ? ' targetable' : '') + '"' + (canTarget ? ' data-cr-action="ally-target" data-id="' + p.id + '" role="button" tabindex="0"' : '') + '>';
+      html += '<div class="cr-party-chip' + (dead ? ' down' : '') + (canTarget ? ' targetable' : '') + '" data-id="' + p.id + '"' + (canTarget ? ' data-cr-action="ally-target" role="button" tabindex="0"' : '') + '>';
       html += '<span class="cr-party-frame" style="border-color:' + esc(cls.color) + '">' + imgEmote(cls.emote, 'cr-party-avatar', cls.name) + '</span>';
       html += '<div class="cr-party-info">';
       html += '<div class="cr-party-line"><span class="cr-party-name">' + esc(p.name) + '</span><span class="cr-party-cls" style="color:' + esc(cls.color) + '">' + esc(cls.short) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + (dead ? '<span class="cr-mini-tag down">倒地</span>' : '') + '</div>';
@@ -2938,7 +3136,7 @@
     } else if (p && p.auto) {
       html += '<div class="cr-auto-bar">🤖 <b>' + esc(p.name) + '</b> 正在托管出牌，可点击右上角「接管操作」手动控制。</div>';
     } else if (p) {
-      html += '<div class="cr-hand-hint">点击手牌打出' + (p.cls === 'brawler' ? '，攻击牌会累积连击' : p.cls === 'idol' ? '，每张牌都会积累粉丝' : p.cls === 'warlock' ? '，技能牌会积累灵感' : '，回合开始保留一半格挡') + '</div>';
+      html += '<div class="cr-hand-hint">拖动卡牌打出：攻击牌拖到敌人身上' + (p.cls === 'brawler' ? '，攻击牌会累积连击' : p.cls === 'idol' ? '，每张牌都会积累粉丝' : p.cls === 'warlock' ? '，技能牌会积累灵感' : '，回合开始保留一半格挡') + '；其他牌向上拖出牌区</div>';
     }
     html += '<div class="cr-hand">';
     if (p) {
@@ -2954,10 +3152,9 @@
           playable: playable && !p.auto,
           selected: selected,
           disabled: p.auto,
-          action: 'play-card',
-          actionAttrs: 'data-index="' + i + '"',
+          actionAttrs: 'data-cr-index="' + i + '"',
           extraClass: 'cr-hand-card',
-          title: needTarget.kind === 'enemy' ? '需要选择一名敌人' : needTarget.kind === 'ally' ? '需要选择一名队友' : '直接打出',
+          title: needTarget.kind === 'enemy' ? '拖动到敌人身上打出（需要选择一名敌人）' : needTarget.kind === 'ally' ? '拖动到队友身上打出（需要选择一名队友）' : '向上拖出牌区打出',
         });
       });
     }
@@ -3282,6 +3479,23 @@
   // 事件处理
   // ---------------------------------------------------------------------------
   function onRootClick(e) {
+    const handCard = e.target && e.target.closest ? e.target.closest('.cr-hand-card[data-cr-index]') : null;
+    if (handCard && !handCard.closest('[data-cr-action]')) {
+      // 点击手牌不再直接出牌；只有能量不足时提示原因
+      if (!handCard.disabled && handCard.classList.contains('unplayable')) {
+        const run0 = UI.run;
+        const p0 = run0 && run0.stage === 'battle' && run0.battle ? activePlayer(run0.battle) : null;
+        if (p0 && !p0.auto) {
+          const idx0 = Number(handCard.getAttribute('data-cr-index'));
+          const inst0 = p0.hand[idx0];
+          if (inst0) {
+            const cost0 = cardCost(run0, p0, inst0);
+            if (p0.energy < cost0) uiToast('能量不足（需要 ' + cost0 + ' 点能量）');
+          }
+        }
+      }
+      return;
+    }
     const el = e.target && e.target.closest ? e.target.closest('[data-cr-action]') : null;
     if (!el) return;
     const action = el.getAttribute('data-cr-action');
@@ -3406,31 +3620,8 @@
 
     // ---- 战斗 ----
     if (action === 'play-card') {
-      if (run.stage !== 'battle' || !run.battle) return;
-      const p = activePlayer(run.battle);
-      if (!p || p.auto) return;
-      const idx = Number(dataset.index);
-      const inst = p.hand[idx];
-      if (!inst) return;
-      const cost = cardCost(run, p, inst);
-      if (p.energy < cost) { uiToast('能量不足（需要 ' + cost + ' 点）'); return; }
-      const req = targetRequirement(run, idx);
-      let res = null;
-      if (req.kind === 'none') res = playCard(run, idx);
-      else if (req.auto != null) res = playCard(run, idx, req.auto);
-      else {
-        if (UI.pendingCard && UI.pendingCard.index === idx) UI.pendingCard = null;
-        else UI.pendingCard = { index: idx, kind: req.kind };
-        renderCurrent();
-        return;
-      }
-      if (res && !res.ok) {
-        if (res.needTarget) { UI.pendingCard = { index: idx, kind: res.needTarget }; renderCurrent(); return; }
-        uiToast(res.error || '无法打出');
-        return;
-      }
-      UI.pendingCard = null;
-      renderCurrent();
+      // 兼容旧入口：出牌只能通过拖拽完成
+      uiToast('请拖动卡牌打出：攻击牌拖到敌人身上，其他牌向上拖出牌区');
       return;
     }
     if (action === 'enemy-target') {
@@ -3615,6 +3806,7 @@
 
   function closeUI() {
     clearAutoTimer();
+    if (UI.drag) cancelActiveDrag();
   }
 
   let uiBooted = false;
@@ -3626,6 +3818,11 @@
     app.addEventListener('click', onRootClick);
     app.addEventListener('change', onRootChange);
     app.addEventListener('keydown', onRootKeydown);
+    app.addEventListener('pointerdown', onRootPointerDown);
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('blur', cancelActiveDrag);
     window.__gameHooks = window.__gameHooks || {};
     window.__gameHooks.card_rogue = function (action) {
       if (action === 'open') openUI();

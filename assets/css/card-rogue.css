@@ -628,7 +628,51 @@ button.cr-card:focus-visible { outline: 2px solid #ffe7a8; outline-offset: 3px; 
 .cr-hand-empty { font-size: 0.84em; color: #8fa4a7; padding: 26px 6px; text-align: center; }
 .cr-hand .cr-hand-card {
   width: 146px; margin: 0 var(--cr-hand-gap, -13px); transform-origin: 50% 100%;
+  touch-action: none;
   transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+button.cr-hand-card:not(:disabled) { cursor: grab; }
+button.cr-hand-card:not(:disabled):active { cursor: grabbing; }
+.cr-hand .cr-hand-card.dragging-source {
+  opacity: 0.28; filter: grayscale(0.5); transform: translateY(8px) scale(0.96) !important;
+  transition: none;
+}
+.cr-drag-ghost {
+  position: fixed !important; z-index: 9999 !important; margin: 0 !important;
+  pointer-events: none !important; cursor: grabbing !important;
+  transform: translate(-50%, -50%) rotate(-3deg) scale(1.06) !important;
+  transition: none !important; opacity: 0.97;
+  box-shadow: 0 0 0 1px #23170c, 0 0 0 3px var(--rarity, #e7c170), 0 24px 44px rgba(0, 0, 0, 0.65), 0 0 28px rgba(255, 215, 130, 0.3) !important;
+}
+#cr-app.cr-dragging { user-select: none; }
+#cr-app.cr-dragging .cr-arena { transition: box-shadow 0.15s ease, outline-color 0.15s ease; }
+#cr-app.cr-dragging.cr-drag-enemy .cr-enemy:not(.dead) .cr-enemy-art {
+  border-color: #ffcf7a;
+  box-shadow: 0 0 0 2px rgba(255, 207, 122, 0.45), 0 0 20px rgba(255, 170, 70, 0.28), 0 10px 20px rgba(0, 0, 0, 0.55);
+}
+#cr-app.cr-dragging.cr-drag-ally .cr-party-chip:not(.down) {
+  border-color: #7ee0d0;
+  box-shadow: 0 0 0 2px rgba(126, 224, 208, 0.35), 0 0 16px rgba(126, 224, 208, 0.25);
+}
+#cr-app.cr-dragging.cr-drag-ally .cr-active-panel {
+  border-color: rgba(126, 224, 208, 0.75);
+  box-shadow: 0 0 0 2px rgba(126, 224, 208, 0.22), 0 0 20px rgba(126, 224, 208, 0.2);
+}
+#cr-app .cr-drop-target .cr-enemy-art {
+  outline: 3px solid #ffd76a !important; outline-offset: 3px; transform: scale(1.06);
+  box-shadow: 0 0 28px rgba(255, 200, 90, 0.55), 0 12px 24px rgba(0, 0, 0, 0.55) !important;
+}
+#cr-app .cr-party-chip.cr-drop-target {
+  border-color: #ffd76a !important;
+  box-shadow: 0 0 0 3px rgba(255, 215, 106, 0.45), 0 0 22px rgba(255, 215, 106, 0.45) !important;
+}
+#cr-app .cr-active-panel.cr-drop-target {
+  border-color: #ffd76a !important;
+  box-shadow: 0 0 0 2px rgba(255, 215, 106, 0.35), 0 0 22px rgba(255, 215, 106, 0.28) !important;
+}
+#cr-app .cr-arena.cr-drop-ready {
+  outline: 2px dashed rgba(231, 193, 112, 0.85); outline-offset: -6px;
+  box-shadow: inset 0 0 46px rgba(0, 0, 0, 0.6), inset 0 0 34px rgba(231, 193, 112, 0.16);
 }
 .cr-hand .cr-hand-card:nth-child(odd) { transform: rotate(-1.4deg) translateY(3px); }
 .cr-hand .cr-hand-card:nth-child(even) { transform: rotate(1.4deg) translateY(1px); }
