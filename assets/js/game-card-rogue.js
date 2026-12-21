@@ -54,22 +54,22 @@
 
   const ACTS = [
     {
-      id: 1, name: '第一幕 · 竹林直播间', short: '竹林直播间', boss: 'boss_jiji', steps: 5,
-      intro: '开播第一天，秧歌星、龙秘宝、晚安云和 Kimo 熊就挤满了直播间。穿过竹林，把前来整活的东爱璃前辈请下台！',
+      id: 1, name: '第一幕 · 竹林直播间', short: '竹林直播间', boss: 'boss_jiji', bosses: ['boss_jiji', 'boss_seki'], steps: 5,
+      intro: '开播第一天，秧歌星、龙秘宝、晚安云和 Kimo 熊就挤满了直播间。穿过竹林，把前来整活的 PSP 同事请下台！',
       normals: [['slime'], ['slime', 'fishfan'], ['tv'], ['pandajing'], ['haqi', 'slime'], ['fishfan', 'tv'], ['slime', 'haqi']],
       elites: [['elite_box'], ['elite_naolong']],
     },
     {
-      id: 2, name: '第二幕 · 摸鱼海滩', short: '摸鱼海滩', boss: 'boss_sleep', steps: 6,
-      intro: '海滩上全是摸鱼的粉丝，连海风都带着咸鱼味。击败躲在西瓜里的社恐小黑龙礼墨，才能继续远征。',
-      normals: [['fishfan', 'fishfan'], ['bear', 'slime'], ['gas', 'tv'], ['heifen', 'pandajing'], ['bear', 'haqi'], ['gas', 'heifen'], ['fishfan', 'tv', 'slime']],
-      elites: [['elite_subway', 'slime'], ['elite_box', 'fishfan'], ['elite_naolong', 'heifen']],
+      id: 2, name: '第二幕 · 摸鱼海滩', short: '摸鱼海滩', boss: 'boss_sleep', bosses: ['boss_sleep', 'boss_haruka', 'boss_yuka'], steps: 6,
+      intro: '海滩上全是摸鱼的粉丝，连海风都带着咸鱼味。击败驻守海滩的 PSP 同事，才能继续远征。',
+      normals: [['fishfan', 'fishfan'], ['bear', 'slime'], ['boba', 'tv'], ['bao', 'pandajing'], ['bear', 'haqi'], ['boba', 'bao'], ['fishfan', 'tv', 'slime']],
+      elites: [['elite_subway', 'slime'], ['elite_box', 'fishfan'], ['elite_naolong', 'bao']],
     },
     {
-      id: 3, name: '第三幕 · 404 信号塔', short: '404 信号塔', boss: 'boss_404', steps: 6,
-      intro: '信号塔顶端，心理学大师安晚正用读心术和赛博算命把弹幕搅成一锅粥。全员集结，给这场直播一个完美的收尾！',
-      normals: [['tv', 'tv'], ['heifen', 'heifen'], ['gas', 'heifen'], ['bear', 'tv'], ['pandajing', 'haqi', 'slime'], ['gas', 'gas'], ['bear', 'heifen', 'tv']],
-      elites: [['elite_subway', 'gas'], ['elite_naolong', 'elite_box'], ['elite_box', 'heifen']],
+      id: 3, name: '第三幕 · 404 信号塔', short: '404 信号塔', boss: 'boss_404', bosses: ['boss_404', 'boss_shengge'], steps: 6,
+      intro: '信号塔顶端，PSP 同事们正用各自的绝活把弹幕搅成一锅粥。全员集结，给这场直播一个完美的收尾！',
+      normals: [['tv', 'tv'], ['bao', 'bao'], ['boba', 'bao'], ['bear', 'tv'], ['pandajing', 'haqi', 'slime'], ['boba', 'boba'], ['bear', 'bao', 'tv']],
+      elites: [['elite_subway', 'boba'], ['elite_naolong', 'elite_box'], ['elite_box', 'bao']],
     },
   ];
 
@@ -248,7 +248,7 @@
   defCard({ id: 'w_field', name: '摆烂领域', cls: 'warlock', type: 'skill', rarity: 'rare', cost: 2, emote: '熊猫_没眼看.jpg', target: 'none',
     base: { weak: 2, vuln: 2, poison: 4 }, up: { weak: 3, vuln: 3, poison: 5 }, desc: v => `所有敌人获得 ${v.weak} 层虚弱、${v.vuln} 层易伤和 ${v.poison} 层毒。`,
     play: ctx => ctx.applyAll({ weak: ctx.v.weak, vuln: ctx.v.vuln, poison: ctx.v.poison }) });
-  defCard({ id: 'w_fishking', name: '摸鱼大魔王', cls: 'warlock', type: 'attack', rarity: 'rare', cost: 2, emote: '3D_煤气罐爆炸.gif', target: 'enemy',
+  defCard({ id: 'w_fishking', name: '摸鱼大魔王', cls: 'warlock', type: 'attack', rarity: 'rare', cost: 2, emote: '挂机.png', target: 'enemy',
     base: { dmg: 9, poison: 5, draw: 1 }, up: { dmg: 12, poison: 6, draw: 1 }, desc: v => `造成 ${v.dmg} 点伤害，施加 ${v.poison} 层毒，抽 ${v.draw} 张牌。`,
     play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); ctx.poison(ctx.target, ctx.v.poison); ctx.draw(ctx.v.draw); } });
 
@@ -482,16 +482,16 @@
       { name: '缩壳装死', weight: 2, block: 8, buffStr: 1 },
       { name: '拍打投喂', weight: 3, dmg: 5, block: 4 },
     ] },
-    heifen: { id: 'heifen', name: '黑粉', emote: '黑条遮眼.jpeg', hp: 30, moves: [
-      { name: '抹黑', weight: 4, dmg: 8 },
-      { name: '带节奏', weight: 3, dmg: 4, debuffVuln: 1 },
-      { name: '阴阳弹幕', weight: 2, debuffWeak: 2 },
+    bao: { id: 'bao', name: '抱豹豹', emote: '奶熊.jpg', hp: 30, moves: [
+      { name: '海豹拍肚皮', weight: 4, dmg: 8 },
+      { name: '豹怒砸琴', weight: 3, dmg: 4, debuffVuln: 1 },
+      { name: '反乳豹宣言', weight: 2, debuffWeak: 2 },
     ] },
-    gas: { id: 'gas', name: '煤气罐小怪', emote: '3D_煤气罐爆炸.gif', hp: 38, moves: [
-      { name: '罐体冲撞', weight: 4, dmg: 10 },
-      { name: '漏气', weight: 2, debuffWeak: 1, debuffVuln: 1 },
-      { name: '危险蓄压', weight: 1, block: 6, buffStr: 2 },
-      { name: '小爆炸', weight: 2, dmg: 4, aoe: true },
+    boba: { id: 'boba', name: 'boba', emote: '可爱捏.png', hp: 38, moves: [
+      { name: '波霸奶茶冲撞', weight: 4, dmg: 10 },
+      { name: '温柔咏唱', weight: 2, debuffWeak: 1, debuffVuln: 1 },
+      { name: '抱猫赖床', weight: 1, block: 6, buffStr: 2 },
+      { name: '高音和声', weight: 2, dmg: 4, aoe: true },
     ] },
     elite_box: { id: 'elite_box', name: '秧歌星领舞', emote: '打call.png', hp: 62, elite: true, moves: [
       { name: '应援连打', weight: 4, dmg: 4, hits: 3 },
@@ -535,6 +535,39 @@
         { name: '过期女大补觉', weight: 1, block: 8, heal: 10 },
         { name: '读心暴击', weight: 3, phase: 2, dmg: 12, hits: 2, debuffVuln: 2 },
         { name: '破防一击', weight: 3, phase: 2, dmg: 22 },
+      ] },
+    boss_seki: { id: 'boss_seki', name: '星汐Seki', emote: 'card-rogue/boss-xingxi.webp', hp: 125, boss: true, noActScale: true,
+      phase2: { str: 2, block: 8, text: '星汐喝下无糖可乐进入山猪王模式：怎么不早说！要你管！' }, moves: [
+        { name: '山猪王冲撞', weight: 4, dmg: 7, hits: 2 },
+        { name: '无糖可乐', weight: 3, dmg: 14 },
+        { name: '游戏破防', weight: 2, block: 8, buffStr: 1 },
+        { name: '七七宝贝', weight: 1, dmg: 7, aoe: true },
+      ] },
+    boss_haruka: { id: 'boss_haruka', name: '白神遥Haruka', emote: 'card-rogue/boss-haruka.webp', hp: 210, boss: true, noActScale: true,
+      phase2: { str: 2, block: 12, text: '白神遥被窝被掀，黑魔遥觉醒：反乳豹宣言！' }, moves: [
+        { name: '海豹拍肚皮', weight: 4, dmg: 14 },
+        { name: '豹怒砸琴', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
+        { name: '被窝封印', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
+        { name: '反乳豹宣言', weight: 1, block: 14, heal: 6 },
+        { name: '黑魔遥觉醒', weight: 3, phase: 2, dmg: 9, hits: 2 },
+      ] },
+    boss_yuka: { id: 'boss_yuka', name: '北柚香Yuka', emote: 'card-rogue/boss-yuka.webp', hp: 210, boss: true, noActScale: true,
+      phase2: { str: 2, block: 12, text: '北柚香合上小说：同学们，期末考试现在开始！' }, moves: [
+        { name: '恶魔生态学', weight: 4, dmg: 14 },
+        { name: '没收零食', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
+        { name: '观察人类', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
+        { name: '看小说摸鱼', weight: 1, block: 14, heal: 6 },
+        { name: '期末考试', weight: 3, phase: 2, dmg: 9, hits: 2 },
+      ] },
+    boss_shengge: { id: 'boss_shengge', name: '笙歌Shengge', emote: 'card-rogue/boss-shengge.webp', hp: 310, boss: true, noActScale: true,
+      phase2: { str: 2, block: 12, text: '笙歌收起温柔笑容：boba们，想你了牢塔！' }, moves: [
+        { name: '国风唱腔', weight: 4, dmg: 17 },
+        { name: '高音连击', weight: 3, dmg: 6, hits: 3 },
+        { name: 'boba 应援', weight: 2, dmg: 10, aoe: true, debuffWeak: 1 },
+        { name: '塔宝护体', weight: 2, block: 20, buffStr: 2 },
+        { name: '抱猫补觉', weight: 1, block: 8, heal: 10 },
+        { name: '土豆雷引爆', weight: 3, phase: 2, dmg: 12, hits: 2, debuffVuln: 2 },
+        { name: '想你了牢塔', weight: 3, phase: 2, dmg: 22 },
       ] },
   };
   const SHOP_CARD_PRICE = { common: 45, uncommon: 70, rare: 105 };
@@ -799,7 +832,7 @@
     const run = {
       v: 1, seed, rngState: seed, difficulty: diffId,
       players: [], relics: [], gold: 0, goldEarned: 0, score: 0,
-      act: 1, step: 0, stage: 'map', choices: [],
+      act: 1, step: 0, stage: 'map', choices: [], bossByAct: {},
       battle: null, reward: null, event: null, shop: null,
       usedEvents: [], shopRemovals: 0, cardSeq: 1,
       battlesWon: 0, elitesWon: 0, bossesWon: 0, turnsTotal: 0, battleCount: 0,
@@ -818,6 +851,11 @@
     run.gold = diff.startGold;
     run.score = 0;
     run.choices = genChoices(run);
+    // 每一幕的首领从该幕首领池随机抽取（每次开局随机组合）
+    ACTS.forEach(function (a, i) {
+      const pool = a.bosses && a.bosses.length ? a.bosses : [a.boss];
+      run.bossByAct[i + 1] = pool[Math.floor(rand(run) * pool.length)] || a.boss;
+    });
     return run;
   }
   function finalScoreOf(run) {
@@ -867,7 +905,7 @@
     const act = currentAct(run);
     run.notice = null;
     run.actIntro = false;
-    if (opt.type === 'boss') { startBattle(run, [act.boss], 'boss'); return { ok: true, kind: 'battle' }; }
+    if (opt.type === 'boss') { const bossKey = (run.bossByAct && run.bossByAct[run.act]) || act.boss; startBattle(run, [bossKey], 'boss'); return { ok: true, kind: 'battle' }; }
     if (opt.type === 'elite') { startBattle(run, pick(run, act.elites), 'elite'); return { ok: true, kind: 'battle' }; }
     if (opt.type === 'battle') {
       let keys = pick(run, act.normals);
@@ -3348,7 +3386,8 @@
   // ---------------------------------------------------------------------------
   function renderMap(run) {
     const act = currentAct(run);
-    const bossDef = ENEMIES[act.boss];
+    const bossKey = (run.bossByAct && run.bossByAct[run.act]) || act.boss;
+    const bossDef = ENEMIES[bossKey];
     let html = '<div class="cr-map">';
     html += '<div class="cr-act-banner">';
     html += '<div class="cr-act-title">' + esc(act.name) + '</div>';
