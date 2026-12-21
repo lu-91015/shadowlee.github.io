@@ -19,10 +19,10 @@
 
   const CLASSES = {
     brawler: {
-      id: 'brawler', name: '熊猫拳师', short: '拳师', emote: '拳击熊猫.gif', hp: 86, color: '#ff8a5c',
+      id: 'brawler', name: '熊猫剑客', short: '剑客', emote: '拳击熊猫.gif', hp: 86, color: '#ff8a5c',
       resource: 'combo', resourceName: '连击', relic: 'r_glove',
       desc: '连击爆发：每打出一张攻击牌获得 1 点连击，部分卡牌按连击层数造成成吨伤害。',
-      tip: '连击会在战斗中累积，用「旋风踢」「泰拳终结」一次性引爆。',
+      tip: '连击会在战斗中累积，用「旋风斩」「剑意终结」一次性引爆。',
     },
     idol: {
       id: 'idol', name: '应援偶像', short: '偶像', emote: '变身偶像李.gif', hp: 74, color: '#ff7eb6',
@@ -122,25 +122,25 @@
   const TYPE_NAMES = { attack: '攻击', skill: '技能', power: '能力' };
   const RARITY_NAMES = { starter: '初始', common: '普通', uncommon: '稀有', rare: '史诗' };
 
-  // ---- 熊猫拳师 ----
-  defCard({ id: 'b_punch', name: '快拳', cls: 'brawler', type: 'attack', rarity: 'starter', cost: 1, emote: '拳击熊猫.gif', target: 'enemy',
+  // ---- 熊猫剑客 ----
+  defCard({ id: 'b_punch', name: '快剑', cls: 'brawler', type: 'attack', rarity: 'starter', cost: 1, emote: '拳击熊猫.gif', target: 'enemy',
     base: { dmg: 7 }, up: { dmg: 10 }, desc: v => `造成 ${v.dmg} 点伤害。`, play: ctx => ctx.attack(ctx.target, ctx.v.dmg) });
   defCard({ id: 'b_guard', name: '抱架', cls: 'brawler', type: 'skill', rarity: 'starter', cost: 1, emote: '熊猫_搓搓熊猫.gif', target: 'none',
     base: { blk: 6 }, up: { blk: 9 }, desc: v => `获得 ${v.blk} 点格挡。`, play: ctx => ctx.block(ctx.v.blk) });
-  defCard({ id: 'b_flurry', name: '熊猫连打', cls: 'brawler', type: 'attack', rarity: 'starter', cost: 2, emote: '熊猫_急急熊猫头.gif', target: 'enemy',
+  defCard({ id: 'b_flurry', name: '熊猫连斩', cls: 'brawler', type: 'attack', rarity: 'starter', cost: 2, emote: '熊猫_急急熊猫头.gif', target: 'enemy',
     base: { dmg: 5, hits: 3 }, up: { dmg: 6 }, desc: v => `造成 ${v.dmg} 点伤害 ${v.hits} 次。`, play: ctx => ctx.attackTimes(ctx.target, ctx.v.dmg, ctx.v.hits) });
   defCard({ id: 'b_stoke', name: '蓄势', cls: 'brawler', type: 'skill', rarity: 'starter', cost: 0, emote: '熊猫_让我看看.jpg', target: 'none',
     base: { combo: 4 }, up: { combo: 5 }, desc: v => `获得 ${v.combo} 点连击，抽 1 张牌。`, play: ctx => { ctx.combo(ctx.v.combo); ctx.draw(1); } });
-  defCard({ id: 'b_charge', name: '蓄力冲拳', cls: 'brawler', type: 'attack', rarity: 'common', cost: 1, emote: '熊猫_脸红.jpg', target: 'enemy',
+  defCard({ id: 'b_charge', name: '蓄力突刺', cls: 'brawler', type: 'attack', rarity: 'common', cost: 1, emote: '熊猫_脸红.jpg', target: 'enemy',
     base: { dmg: 6, per: 1 }, up: { dmg: 8, per: 2 }, desc: v => `造成 ${v.dmg} + 当前连击×${v.per} 点伤害。`,
     play: ctx => ctx.attack(ctx.target, ctx.v.dmg + ctx.comboValue() * ctx.v.per) });
-  defCard({ id: 'b_whirl', name: '旋风熊猫踢', cls: 'brawler', type: 'attack', rarity: 'common', cost: 2, emote: '熊猫_熊猫打滚.jpg', target: 'enemy',
+  defCard({ id: 'b_whirl', name: '旋风斩', cls: 'brawler', type: 'attack', rarity: 'common', cost: 2, emote: '熊猫_熊猫打滚.jpg', target: 'enemy',
     base: { dmg: 5, per: 3 }, up: { dmg: 6, per: 4 }, desc: v => `造成 ${v.dmg} + 连击×${v.per} 点伤害，消耗全部连击。`,
     play: ctx => { const c = ctx.takeCombo(); ctx.attack(ctx.target, ctx.v.dmg + c * ctx.v.per); } });
   defCard({ id: 'b_parry', name: '格挡反击', cls: 'brawler', type: 'skill', rarity: 'common', cost: 1, emote: '熊猫_偷窥.jpg', target: 'none',
     base: { blk: 5, combo: 2 }, up: { blk: 8, combo: 3 }, desc: v => `获得 ${v.blk} 点格挡，获得 ${v.combo} 点连击。`,
     play: ctx => { ctx.block(ctx.v.blk); ctx.combo(ctx.v.combo); } });
-  defCard({ id: 'b_twin', name: '二连踢', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 1, emote: '发脾气.png', target: 'enemy',
+  defCard({ id: 'b_twin', name: '二连斩', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 1, emote: '发脾气.png', target: 'enemy',
     base: { dmg: 4, hits: 2 }, up: { dmg: 5 }, desc: v => `造成 ${v.dmg} 点伤害 ${v.hits} 次；若当前连击≥4，再额外造成 ${v.hits} 次。`,
     play: ctx => ctx.attackTimes(ctx.target, ctx.v.dmg, ctx.v.hits * (ctx.comboValue() >= 4 ? 2 : 1)) });
   defCard({ id: 'b_roar', name: '熊猫咆哮', cls: 'brawler', type: 'skill', rarity: 'uncommon', cost: 1, emote: '哈气.png', target: 'none',
@@ -149,16 +149,16 @@
   defCard({ id: 'b_shoulder', name: '铁山靠', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 1, emote: '顶天立地.jpg', target: 'enemy',
     base: { dmg: 7 }, up: { dmg: 10 }, desc: v => `造成 ${v.dmg} 点伤害；若当前连击≥5，眩晕目标。`,
     play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); if (ctx.comboValue() >= 5) ctx.apply(ctx.target, { stun: 1 }); } });
-  defCard({ id: 'b_barrage', name: '乱拳', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 2, emote: '咬牙切齿.png', target: 'enemy',
+  defCard({ id: 'b_barrage', name: '乱剑', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 2, emote: '咬牙切齿.png', target: 'enemy',
     base: { dmg: 3, max: 6 }, up: { dmg: 4, max: 6 }, desc: v => `造成 ${v.dmg} 点伤害 X 次（X = 当前连击，最多 ${v.max} 次）。`,
     play: ctx => { const n = Math.min(ctx.v.max, ctx.comboValue()); if (n > 0) ctx.attackTimes(ctx.target, ctx.v.dmg, n); } });
-  defCard({ id: 'b_qi', name: '熊猫气功', cls: 'brawler', type: 'skill', rarity: 'uncommon', cost: 1, emote: '熊猫流汗.jpg', target: 'none',
+  defCard({ id: 'b_qi', name: '熊猫剑气', cls: 'brawler', type: 'skill', rarity: 'uncommon', cost: 1, emote: '熊猫流汗.jpg', target: 'none',
     base: { blk: 4 }, up: { blk: 6 }, desc: v => `获得 ${v.blk} + 当前连击 点格挡。`,
     play: ctx => ctx.block(ctx.v.blk + ctx.comboValue()) });
-  defCard({ id: 'b_burst', name: '爆气', cls: 'brawler', type: 'power', rarity: 'rare', cost: 1, emote: '魔法熊猫.jpg', target: 'none',
+  defCard({ id: 'b_burst', name: '剑意爆发', cls: 'brawler', type: 'power', rarity: 'rare', cost: 1, emote: '魔法熊猫.jpg', target: 'none',
     base: { combo: 3 }, up: { combo: 5 }, desc: v => `获得 ${v.combo} 点连击。本场战斗中，你每次获得连击额外 +1。`,
     play: ctx => { ctx.combo(ctx.v.combo); ctx.p.flags.extraCombo = true; } });
-  defCard({ id: 'b_finish', name: '泰拳终结', cls: 'brawler', type: 'attack', rarity: 'rare', cost: 2, emote: '熊猫_震惊.jpg', target: 'enemy',
+  defCard({ id: 'b_finish', name: '剑意终结', cls: 'brawler', type: 'attack', rarity: 'rare', cost: 2, emote: '熊猫_震惊.jpg', target: 'enemy',
     base: { dmg: 9, per: 4 }, up: { dmg: 12, per: 5 }, desc: v => `消耗全部连击，造成 ${v.dmg} + 连击×${v.per} 点伤害。`,
     play: ctx => { const c = ctx.takeCombo(); ctx.attack(ctx.target, ctx.v.dmg + c * ctx.v.per); } });
 
@@ -346,7 +346,7 @@
   // ---------------------------------------------------------------------------
   const RELICS = {};
   function defRelic(def) { RELICS[def.id] = def; }
-  defRelic({ id: 'r_glove', name: '拳套挂件', rarity: 'starter', emote: '拳击熊猫.gif', price: 0, desc: '战斗开始时所有友方获得 2 点连击。' });
+  defRelic({ id: 'r_glove', name: '剑穗挂件', rarity: 'starter', emote: '拳击熊猫.gif', price: 0, desc: '战斗开始时所有友方获得 2 点连击。' });
   defRelic({ id: 'r_stick', name: '荧光棒', rarity: 'starter', emote: 'kira李_.jpg', price: 0, desc: '每回合打出的第一张牌额外获得 1 点粉丝。' });
   defRelic({ id: 'r_fish', name: '咸鱼干', rarity: 'starter', emote: '摸鱼.jpg', price: 0, desc: '战斗开始时对所有敌人施加 2 层毒。' });
   defRelic({ id: 'r_shell', name: '奶龙壳', rarity: 'starter', emote: 'cute_白色奶龙.jpeg', price: 0, desc: '每回合开始时所有友方获得 3 点格挡。' });
@@ -420,11 +420,11 @@
       { name: '危险蓄压', weight: 1, block: 6, buffStr: 2 },
       { name: '小爆炸', weight: 2, dmg: 4, aoe: true },
     ] },
-    elite_box: { id: 'elite_box', name: '拳击熊猫', emote: '拳击熊猫.gif', hp: 62, elite: true, moves: [
-      { name: '刺拳连打', weight: 4, dmg: 4, hits: 3 },
-      { name: '重拳', weight: 2, dmg: 13 },
+    elite_box: { id: 'elite_box', name: '剑道熊猫', emote: '拳击熊猫.gif', hp: 62, elite: true, moves: [
+      { name: '刺剑连打', weight: 4, dmg: 4, hits: 3 },
+      { name: '重剑斩', weight: 2, dmg: 13 },
       { name: '防守反击', weight: 2, block: 10, buffStr: 1 },
-      { name: '组合拳', weight: 2, dmg: 7, debuffVuln: 1 },
+      { name: '组合剑', weight: 2, dmg: 7, debuffVuln: 1 },
     ] },
     elite_naolong: { id: 'elite_naolong', name: '暴躁奶龙', emote: 'cute_白色奶龙.jpeg', hp: 68, elite: true, moves: [
       { name: '奶龙冲撞', weight: 4, dmg: 11 },
@@ -440,7 +440,7 @@
     ] },
     boss_jiji: { id: 'boss_jiji', name: '急急熊猫王', emote: '熊猫_急急熊猫头.gif', hp: 125, boss: true, noActScale: true,
       phase2: { str: 2, block: 8, text: '急急熊猫王进入暴走状态！' }, moves: [
-        { name: '急急拳', weight: 4, dmg: 7, hits: 2 },
+        { name: '急急剑', weight: 4, dmg: 7, hits: 2 },
         { name: '急急冲撞', weight: 3, dmg: 14 },
         { name: '急急咆哮', weight: 2, block: 8, buffStr: 1 },
         { name: '急急乱打', weight: 1, dmg: 7, aoe: true },
@@ -509,7 +509,7 @@
           return '你们顶着弹幕打完广告，获得报酬' + (c ? '和卡牌「' + c + '」' : '') + '。'; } },
         { label: '关闭弹幕', hint: '全体回复 12 生命', ai: 3, apply: (run, a) => { a.healAll(12); return '世界清静了，大家的心情和伤口都好了不少。'; } },
       ] },
-    { id: 'e_gym', name: '健身房特训', emote: '拳击熊猫.gif', text: '路边健身房的熊猫教练热情招手：“来都来了，练两组？”',
+    { id: 'e_gym', name: '剑道馆特训', emote: '拳击熊猫.gif', text: '路边剑道馆的熊猫教练热情招手：“来都来了，练两组？”',
       options: [
         { label: '报名特训', hint: '全体失去 5 生命，随机强化两张牌', ai: 3, apply: (run, a) => {
           a.damageAll(5); const u = a.upgradeRandom(2);
@@ -1946,7 +1946,7 @@
     function thornsVal(n) { return n * 2.4 * buffMult; }
 
     switch (def.id) {
-      // ---- 拳师 ----
+      // ---- 剑客 ----
       case 'b_punch': return dmgVal(enemy, v.dmg);
       case 'b_guard': return blkSelf(v.blk);
       case 'b_flurry': return dmgVal(enemy, v.dmg, v.hits);
@@ -2399,8 +2399,26 @@
     if (!uiIsBrowser()) return;
     const logEl = document.getElementById('cr-battle-log');
     if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    fitHandDom();
     refreshToastDom();
     scheduleAuto();
+  }
+
+  // 手牌较多时自动加大重叠，避免左右两侧被裁切（杀戮尖塔式扇形手牌）
+  function fitHandDom() {
+    const hand = document.querySelector('#cr-app .cr-hand');
+    if (!hand) return;
+    hand.style.removeProperty('--cr-hand-gap');
+    const cards = hand.querySelectorAll('.cr-hand-card');
+    if (cards.length < 2) return;
+    const overflow = hand.scrollWidth - hand.clientWidth;
+    if (overflow > 1) {
+      const cs = getComputedStyle(hand);
+      const gap = parseFloat(cs.getPropertyValue('--cr-hand-gap')) || -13;
+      const extra = overflow / (cards.length - 1) + 1.5;
+      const next = Math.max(-46, gap - extra);
+      hand.style.setProperty('--cr-hand-gap', next.toFixed(2) + 'px');
+    }
   }
 
   function clearAutoTimer() {
@@ -2631,21 +2649,22 @@
     const n = run.players.length;
     const modeFactor = MODE_FACTOR[n] || 1;
     let html = '<div class="cr-hud">';
-    html += '<div class="cr-hud-row">';
-    html += '<div class="cr-hud-brand"><span class="cr-hud-title">🃏 豆沙牌局</span><span class="cr-chip">房间 ' + esc(UI.room ? UI.room.code : '') + '</span></div>';
+    html += '<div class="cr-hud-row cr-hud-main">';
+    html += '<div class="cr-hud-brand"><span class="cr-hud-sigil" aria-hidden="true">🃏</span><div class="cr-hud-brand-text"><span class="cr-hud-title">豆沙牌局</span><span class="cr-hud-sub">房间 ' + esc(UI.room ? UI.room.code : '') + '</span></div></div>';
     html += '<div class="cr-hud-stats">';
-    html += '<span class="cr-chip">第 ' + run.act + ' 幕 · ' + esc(act.short) + '</span>';
-    html += '<span class="cr-chip">进度 ' + Math.min(run.step + 1, act.steps + 1) + '/' + (act.steps + 1) + '</span>';
+    html += '<span class="cr-chip cr-act-chip">第 ' + run.act + ' 幕 · ' + esc(act.short) + '</span>';
+    html += '<span class="cr-chip cr-floor-chip">进度 ' + Math.min(run.step + 1, act.steps + 1) + '/' + (act.steps + 1) + '</span>';
     html += '<span class="cr-chip cr-score">得分 <b>' + score + '</b></span>';
-    html += '<span class="cr-chip cr-gold">💰 ' + run.gold + '</span>';
-    html += '<span class="cr-chip">' + esc(diff.name) + ' ×' + diff.score + '</span>';
-    html += '<span class="cr-chip">' + n + '人团 ×' + modeFactor + '</span>';
+    html += '<span class="cr-chip cr-gold">💰 <b>' + run.gold + '</b></span>';
+    html += '<span class="cr-chip cr-diff-chip">' + esc(diff.name) + ' ×' + diff.score + '</span>';
+    html += '<span class="cr-chip cr-mode-chip">' + n + '人团 ×' + modeFactor + '</span>';
     html += '</div>';
     html += '<div class="cr-hud-actions">';
     html += '<button type="button" class="cr-btn small" data-cr-action="open-deck">🃏 牌组</button>';
     html += '<button type="button" class="cr-btn small" data-cr-action="open-relics">🎁 遗物 ' + run.relics.length + '</button>';
     html += '</div>';
     html += '</div>';
+    html += '<div class="cr-hud-row cr-hud-subrow">';
     html += '<div class="cr-party">';
     run.players.forEach(function (p, idx) {
       const cls = classOf(p.cls);
@@ -2653,15 +2672,24 @@
       const dead = p.hp <= 0;
       const canTarget = UI.run && UI.run.stage === 'battle' && UI.pendingCard && UI.pendingCard.kind === 'ally';
       html += '<div class="cr-party-chip' + (dead ? ' down' : '') + (canTarget ? ' targetable' : '') + '"' + (canTarget ? ' data-cr-action="ally-target" data-id="' + p.id + '" role="button" tabindex="0"' : '') + '>';
-      html += imgEmote(cls.emote, 'cr-party-avatar', cls.name);
+      html += '<span class="cr-party-frame" style="border-color:' + esc(cls.color) + '">' + imgEmote(cls.emote, 'cr-party-avatar', cls.name) + '</span>';
       html += '<div class="cr-party-info">';
       html += '<div class="cr-party-line"><span class="cr-party-name">' + esc(p.name) + '</span><span class="cr-party-cls" style="color:' + esc(cls.color) + '">' + esc(cls.short) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + (dead ? '<span class="cr-mini-tag down">倒地</span>' : '') + '</div>';
-      html += '<div class="cr-hpbar"><i style="width:' + pct + '%;background:' + esc(cls.color) + '"></i></div>';
-      html += '<div class="cr-party-hp">' + Math.max(0, p.hp) + ' / ' + p.maxHp + '</div>';
+      html += '<div class="cr-hpbar"><i style="width:' + pct + '%;background:linear-gradient(90deg,#b7342e,#e05a4c)"></i><span class="cr-hpbar-text">' + Math.max(0, p.hp) + ' / ' + p.maxHp + '</span></div>';
       html += '</div>';
       if (idx === 0) html += '';
       html += '</div>';
     });
+    html += '</div>';
+    if (run.relics && run.relics.length) {
+      html += '<div class="cr-hud-relics" aria-label="已拥有遗物">';
+      run.relics.slice(0, 10).forEach(function (id) {
+        const r = RELICS[id];
+        if (r) html += '<span class="cr-hud-relic" title="' + esc(r.name + '：' + r.desc) + '">' + imgEmote(r.emote, 'cr-hud-relic-img', r.name) + '</span>';
+      });
+      if (run.relics.length > 10) html += '<span class="cr-hud-relic more">+' + (run.relics.length - 10) + '</span>';
+      html += '</div>';
+    }
     html += '</div>';
     html += '</div>';
     return html;
@@ -2756,7 +2784,7 @@
     if (o.actionAttrs) attrs.push(o.actionAttrs);
     if (o.selected) attrs.push('data-selected="1"');
     if (o.disabled) attrs.push('disabled');
-    let html = '<' + tag + ' class="cr-relic' + (o.selected ? ' selected' : '') + (o.disabled ? ' disabled' : '') + (o.small ? ' small' : '') + '" ' + attrs.join(' ') + '>';
+    let html = '<' + tag + ' class="cr-relic rarity-' + esc(r.rarity || 'common') + (o.selected ? ' selected' : '') + (o.disabled ? ' disabled' : '') + (o.small ? ' small' : '') + '" ' + attrs.join(' ') + '>';
     html += '<div class="cr-relic-art">' + imgEmote(r.emote, 'cr-relic-img', r.name) + '</div>';
     html += '<div class="cr-relic-body"><div class="cr-relic-name">' + esc(r.name) + '<span class="cr-relic-rarity">' + esc(r.rarity === 'starter' ? '初始' : r.rarity === 'boss' ? '首领' : r.rarity === 'rare' ? '稀有' : r.rarity === 'uncommon' ? '精良' : '普通') + '</span></div>';
     html += '<div class="cr-relic-desc">' + esc(r.desc) + '</div>';
@@ -2775,7 +2803,7 @@
     else if (run.stage === 'rest') body = renderRest(run);
     else if (run.stage === 'result') body = renderResult(run);
     else body = '<div class="cr-panel">正在整理牌局…</div>';
-    return '<div class="cr-shell cr-run cr-stage-' + esc(run.stage) + '">' + renderRunHud(run) + '<div class="cr-main">' + body + '</div></div>';
+    return '<div class="cr-shell cr-run cr-stage-' + esc(run.stage) + ' cr-act-' + run.act + '">' + renderRunHud(run) + '<div class="cr-main">' + body + '</div></div>';
   }
 
   // ---------------------------------------------------------------------------
@@ -2800,15 +2828,7 @@
     const alive = e.hp > 0;
     const pct = Math.max(0, Math.min(100, Math.round((e.hp / Math.max(1, e.maxHp)) * 100)));
     const targetable = alive && UI.pendingCard && UI.pendingCard.kind === 'enemy';
-    let html = '<button type="button" class="cr-enemy' + (alive ? '' : ' dead') + (targetable ? ' targetable' : '') + (e.boss ? ' boss' : '') + (e.elite ? ' elite' : '') + '" data-cr-action="enemy-target" data-id="' + e.id + '"' + (alive ? '' : ' disabled') + '>';
-    html += '<div class="cr-enemy-head">';
-    html += '<span class="cr-enemy-name">' + esc(e.name) + '</span>';
-    html += (e.boss ? '<span class="cr-tag boss">首领</span>' : e.elite ? '<span class="cr-tag elite">精英</span>' : '');
-    html += '<span class="cr-enemy-hp">' + e.hp + ' / ' + e.maxHp + '</span>';
-    html += '</div>';
-    html += '<div class="cr-enemy-art">' + imgEmote(e.emote, 'cr-enemy-img', e.name) + '</div>';
-    html += '<div class="cr-hpbar enemy"><i style="width:' + pct + '%"></i></div>';
-    html += '<div class="cr-enemy-status">' + statusTags(e) + '</div>';
+    let intentHtml = '';
     if (alive) {
       let label = info ? info.label : '';
       if (!label) label = e.stun > 0 ? '💫 眩晕中' : '…';
@@ -2817,13 +2837,22 @@
         if (info.aoe) targetTxt = '全体';
         else if (info.targetName) targetTxt = info.targetName;
       }
-      html += '<div class="cr-intent' + (info && info.isAttack ? ' attack' : '') + '">';
-      html += '<span class="cr-intent-label">意图：' + esc(label) + '</span>';
-      if (targetTxt) html += '<span class="cr-intent-target">→ ' + esc(targetTxt) + '</span>';
-      html += '</div>';
+      intentHtml = '<div class="cr-intent' + (info && info.isAttack ? ' attack' : '') + '">';
+      intentHtml += '<span class="cr-intent-label">' + esc(label) + '</span>';
+      if (targetTxt) intentHtml += '<span class="cr-intent-target">→ ' + esc(targetTxt) + '</span>';
+      intentHtml += '</div>';
     } else {
-      html += '<div class="cr-intent dead">已击败</div>';
+      intentHtml = '<div class="cr-intent dead">已击败</div>';
     }
+    let html = '<button type="button" class="cr-enemy' + (alive ? '' : ' dead') + (targetable ? ' targetable' : '') + (e.boss ? ' boss' : '') + (e.elite ? ' elite' : '') + '" data-cr-action="enemy-target" data-id="' + e.id + '"' + (alive ? '' : ' disabled') + '>';
+    html += '<div class="cr-enemy-intent">' + intentHtml + '</div>';
+    html += '<div class="cr-enemy-art">' + imgEmote(e.emote, 'cr-enemy-img', e.name) + '</div>';
+    html += '<div class="cr-enemy-head">';
+    html += '<span class="cr-enemy-name">' + esc(e.name) + '</span>';
+    html += (e.boss ? '<span class="cr-tag boss">首领</span>' : e.elite ? '<span class="cr-tag elite">精英</span>' : '');
+    html += '</div>';
+    html += '<div class="cr-hpbar enemy"><i style="width:' + pct + '%"></i><span class="cr-hpbar-text">' + e.hp + ' / ' + e.maxHp + '</span></div>';
+    html += '<div class="cr-enemy-status">' + statusTags(e) + '</div>';
     html += '</button>';
     return html;
   }
@@ -2836,13 +2865,12 @@
     if (UI.pendingCard) {
       if (!p || !p.hand[UI.pendingCard.index]) UI.pendingCard = null;
     }
-    const aliveP = alivePlayers(B);
     const autoActive = !!(p && p.auto);
-    let html = '<div class="cr-battle">';
+    const kindLabel = B.kind === 'boss' ? '首领战' : B.kind === 'elite' ? '精英战' : '战斗';
+    let html = '<div class="cr-battle cr-battle-' + esc(B.kind) + '">';
 
     html += '<div class="cr-battle-head">';
     html += '<span class="cr-round">第 ' + B.round + ' 轮</span>';
-    const kindLabel = B.kind === 'boss' ? '首领战' : B.kind === 'elite' ? '精英战' : '战斗';
     html += '<span class="cr-kind-tag ' + esc(B.kind) + '">' + kindLabel + '</span>';
     if (p) html += '<span class="cr-turn-player">当前行动：<b>' + esc(p.name) + '</b>' + (p.auto ? ' <em class="cr-auto-tag">AI 托管中…</em>' : '') + '</span>';
     else html += '<span class="cr-turn-player">等待结算…</span>';
@@ -2852,34 +2880,26 @@
     }
     html += '</div>';
 
-    // 敌人
-    html += '<div class="cr-enemies">';
-    B.enemies.forEach(function (e) { html += renderEnemy(B, e); });
-    html += '</div>';
+    html += '<div class="cr-arena">';
 
-    // 当前玩家面板 + 战斗日志
-    html += '<div class="cr-battle-mid">';
+    // 左侧：当前行动角色 + 战斗日志
+    html += '<div class="cr-arena-left">';
     if (p) {
       const cls = classOf(p.cls);
       const pct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
       let resTxt = '';
-      if (p.cls === 'brawler') resTxt = '连击 ' + (p.combo || 0);
-      else if (p.cls === 'idol') resTxt = '粉丝 ' + (p.fans || 0);
-      else if (p.cls === 'warlock') resTxt = '灵感 ' + (p.insight || 0);
+      if (p.cls === 'brawler') resTxt = '⚔️ 连击 ' + (p.combo || 0);
+      else if (p.cls === 'idol') resTxt = '💖 粉丝 ' + (p.fans || 0);
+      else if (p.cls === 'warlock') resTxt = '✨ 灵感 ' + (p.insight || 0);
       html += '<div class="cr-active-panel' + (autoActive ? ' is-auto' : '') + '">';
-      html += '<div class="cr-active-portrait">' + imgEmote(cls.emote, 'cr-active-avatar', cls.name) + '</div>';
+      html += '<div class="cr-active-portrait" style="border-color:' + esc(cls.color) + '">' + imgEmote(cls.emote, 'cr-active-avatar', cls.name) + '</div>';
       html += '<div class="cr-active-info">';
-      html += '<div class="cr-active-name">' + esc(p.name) + ' <span style="color:' + esc(cls.color) + '">' + esc(cls.name) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + '</div>';
+      html += '<div class="cr-active-name">' + esc(p.name) + '<span class="cr-active-cls" style="color:' + esc(cls.color) + '">' + esc(cls.name) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + '</div>';
       html += '<div class="cr-active-bars">';
-      html += '<div class="cr-hpbar big"><i style="width:' + pct + '%;background:' + esc(cls.color) + '"></i></div>';
-      html += '<span class="cr-hp-text">' + p.hp + '/' + p.maxHp + '</span>';
-      html += '<span class="cr-energy">⚡ ' + p.energy + '</span>';
+      html += '<div class="cr-hpbar big"><i style="width:' + pct + '%"></i><span class="cr-hpbar-text">❤ ' + p.hp + ' / ' + p.maxHp + '</span></div>';
       if (resTxt) html += '<span class="cr-resource">' + esc(resTxt) + '</span>';
       html += '</div>';
       html += '<div class="cr-active-status">' + (statusTags(p) || '<span class="cr-stat none">无状态</span>') + '</div>';
-      html += '</div>';
-      html += '<div class="cr-active-actions">';
-      html += '<button type="button" class="cr-btn primary cr-endturn" data-cr-action="end-turn" title="结束当前玩家的回合">结束回合</button>';
       html += '</div>';
       html += '</div>';
     } else {
@@ -2892,8 +2912,23 @@
     html += '</div></div>';
     html += '</div>';
 
-    // 手牌区
-    html += '<div class="cr-hand-wrap">';
+    // 右侧：敌人
+    html += '<div class="cr-arena-right"><div class="cr-enemies">';
+    B.enemies.forEach(function (e) { html += renderEnemy(B, e); });
+    html += '</div></div>';
+
+    html += '</div>'; // arena
+
+    // 底部手牌区：能量球 / 手牌 / 结束回合与牌堆
+    html += '<div class="cr-hand-wrap' + (autoActive ? ' is-auto' : '') + '">';
+    html += '<div class="cr-hand-left">';
+    if (p) {
+      html += '<div class="cr-energy-orb" title="能量：每回合恢复 3 点"><span class="cr-energy-orb-num">' + p.energy + '</span><span class="cr-energy-orb-label">能量</span></div>';
+      html += '<span class="cr-pile cr-pile-draw">🂠 抽牌堆 <b>' + p.drawPile.length + '</b></span>';
+    }
+    html += '</div>';
+
+    html += '<div class="cr-hand-center">';
     if (p && UI.pendingCard) {
       const pc = UI.pendingCard;
       const inst = p.hand[pc.index];
@@ -2927,18 +2962,20 @@
       });
     }
     html += '</div>';
-    html += '<div class="cr-battle-foot">';
+    html += '</div>'; // hand-center
+
+    html += '<div class="cr-hand-right">';
     if (p) {
-      html += '<span class="cr-pile">🂠 抽牌堆 <b>' + p.drawPile.length + '</b></span>';
-      html += '<span class="cr-pile">🗑️ 弃牌堆 <b>' + p.discardPile.length + '</b></span>';
-      html += '<span class="cr-pile">🔥 消耗堆 <b>' + p.exhaustPile.length + '</b></span>';
+      html += '<button type="button" class="cr-btn primary cr-endturn" data-cr-action="end-turn" title="结束当前玩家的回合"' + (UI.pendingCard ? ' disabled' : '') + '><span>结束回合</span><small>END TURN</small></button>';
+      html += '<div class="cr-battle-foot">';
+      html += '<span class="cr-pile">🗑️ 弃牌 <b>' + p.discardPile.length + '</b></span>';
+      html += '<span class="cr-pile">🔥 消耗 <b>' + p.exhaustPile.length + '</b></span>';
       html += '<span class="cr-pile">🃏 牌组 <b>' + (run.players[p.idx] ? run.players[p.idx].deck.length : 0) + '</b></span>';
+      html += '</div>';
     }
-    html += '<span class="cr-spacer"></span>';
-    if (p && !UI.pendingCard) html += '<button type="button" class="cr-btn primary" data-cr-action="end-turn">结束回合</button>';
-    html += '</div>';
     html += '</div>';
 
+    html += '</div>'; // hand-wrap
     html += '</div>';
     return html;
   }
