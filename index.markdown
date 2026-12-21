@@ -148,7 +148,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
   <section id="games-panel" class="tab-panel">
     <div class="panel-heading">
       <h2>豆沙游乐场</h2>
-      <p>八个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
+      <p>十个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
     </div>
     <div class="games-grid">
       <button type="button" class="game-card" data-game="merge" data-merge-mode="classic" aria-label="打开合成天下经典版">
@@ -172,6 +172,17 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
           <span class="game-card-desc">球载主动技能、三选一卡牌与无上限叠加，独立肉鸽榜单，冲击 22,966,160 上限</span>
         </span>
         <span class="game-card-best" data-best-for="merge_rogue"></span>
+      </button>
+      <button type="button" class="game-card" data-game="card_rogue" aria-label="打开豆沙牌局 表情包远征">
+        <span class="game-card-icon" aria-hidden="true">🃏</span>
+        <span class="game-card-text">
+          <span class="game-card-top">
+            <span class="game-card-name">豆沙牌局 · 表情包远征</span>
+            <span class="game-card-tag">肉鸽</span>
+          </span>
+          <span class="game-card-desc">四大职业、三幕地图与 66 张联动卡牌，1–4 人同屏合作打 Boss，肉鸽牌局独立榜单</span>
+        </span>
+        <span class="game-card-best" data-best-for="card_rogue"></span>
       </button>
       <button type="button" class="game-card" data-game="idle" aria-label="打开李豆沙的直播间">
         <span class="game-card-icon" aria-hidden="true">📺</span>
@@ -635,6 +646,10 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
           </div>
           <p class="game-tip">鼠标或手指指向哪里就往哪里走，也可以用方向键 / WASD；场上有随机道具（⚡迅捷 / 🛡护盾 / 🧲磁吸 / ✦暴食），后期会出现暴走熊猫，长时间不吃东西数字会流失</p>
         </div>
+
+        <div class="game-instance" id="game-card_rogue" data-game="card_rogue" data-title="豆沙牌局 · 表情包远征" style="display:none;">
+          <div id="cr-app"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -645,6 +660,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
 <link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=12">
+<link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=1">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
@@ -656,8 +672,8 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 </script>
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
-<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=23" defer></script>
-<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=7" defer></script>
+<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=24" defer></script>
+<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=8" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
 <script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=44" defer></script>
@@ -666,3 +682,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
+<script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=1" defer></script>

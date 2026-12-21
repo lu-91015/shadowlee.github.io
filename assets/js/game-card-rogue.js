@@ -1,0 +1,3632 @@
+/* 豆沙牌局 · 表情包远征 —— 肉鸽卡牌闯关（支持 1~4 人同屏与房主权限）
+ * 引擎与 UI 同文件：Node 环境可 require 本文件获取纯逻辑引擎，浏览器环境额外挂载界面。
+ */
+(function (global) {
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // 基础工具
+  // ---------------------------------------------------------------------------
+  const DIFFS = {
+    normal: { id: 'normal', name: '普通', hp: 1.0, dmg: 1.0, score: 1.0, gold: 1.0, startGold: 45, desc: '推荐初次游玩，标准节奏' },
+    hard: { id: 'hard', name: '困难', hp: 1.26, dmg: 1.15, score: 1.5, gold: 1.1, startGold: 35, desc: '敌人更硬更痛，得分 ×1.5' },
+    nightmare: { id: 'nightmare', name: '噩梦', hp: 1.5, dmg: 1.27, score: 2.15, gold: 1.2, startGold: 25, desc: '步步惊心，得分 ×2.15' },
+  };
+  const MODE_FACTOR = { 1: 1, 2: 0.88, 3: 0.78, 4: 0.7 };
+  const MAX_HAND = 10;
+  const ACT_HP = [1, 1.38, 1.75];
+  const ACT_DMG = [1, 1.18, 1.38];
+
+  const CLASSES = {
+    brawler: {
+      id: 'brawler', name: '熊猫拳师', short: '拳师', emote: '拳击熊猫.gif', hp: 86, color: '#ff8a5c',
+      resource: 'combo', resourceName: '连击', relic: 'r_glove',
+      desc: '连击爆发：每打出一张攻击牌获得 1 点连击，部分卡牌按连击层数造成成吨伤害。',
+      tip: '连击会在战斗中累积，用「旋风踢」「泰拳终结」一次性引爆。',
+    },
+    idol: {
+      id: 'idol', name: '应援偶像', short: '偶像', emote: '变身偶像李.gif', hp: 74, color: '#ff7eb6',
+      resource: 'fans', resourceName: '粉丝', relic: 'r_stick',
+      desc: '越唱越强：每打出一张牌获得 1 点粉丝，粉丝越高伤害与护盾越可观，还能为队友充能。',
+      tip: '粉丝不会消耗，先铺场再打「爱心光束」「万人演唱会」。',
+    },
+    warlock: {
+      id: 'warlock', name: '摸鱼术士', short: '术士', emote: '摸鱼.jpg', hp: 72, color: '#9a86ff',
+      resource: 'insight', resourceName: '灵感', relic: 'r_fish',
+      desc: '下毒与抽牌：每打出一张技能牌获得 1 点灵感，灵感可强化奥义；毒素无视格挡持续掉血。',
+      tip: '毒素在敌人行动前结算，「毒素催化」能立刻引爆。',
+    },
+    guardian: {
+      id: 'guardian', name: '奶龙守卫', short: '守卫', emote: 'cute_白色奶龙.jpeg', hp: 78, color: '#5fd3c4',
+      resource: null, resourceName: '', relic: 'r_shell',
+      desc: '铜墙铁壁：回合开始保留一半格挡，拥有荆棘反伤、群体护盾与援护队友的防御牌。',
+      tip: '先用「嘲讽」吸引火力，再把高额格挡喂给「奶龙冲锋」和「巨龙摆尾」。',
+    },
+  };
+  const CLASS_IDS = ['brawler', 'idol', 'warlock', 'guardian'];
+
+  const STARTING_DECKS = {
+    brawler: ['b_punch', 'b_punch', 'b_punch', 'b_punch', 'b_guard', 'b_guard', 'b_guard', 'b_flurry', 'b_stoke', 'b_charge'],
+    idol: ['i_stick', 'i_stick', 'i_stick', 'i_stick', 'i_heart', 'i_heart', 'i_heart', 'i_heart', 'i_call', 'i_beam'],
+    warlock: ['w_bolt', 'w_bolt', 'w_bolt', 'w_bolt', 'w_paddle', 'w_paddle', 'w_paddle', 'w_blame', 'w_slack', 'w_omen'],
+    guardian: ['g_sweep', 'g_sweep', 'g_sweep', 'g_sweep', 'g_shield', 'g_shield', 'g_shield', 'g_shield', 'g_cover', 'g_taunt'],
+  };
+
+  const ACTS = [
+    {
+      id: 1, name: '第一幕 · 竹林直播间', short: '竹林直播间', boss: 'boss_jiji', steps: 5,
+      intro: '开播第一天，弹幕里混进了奇怪的表情包。穿过竹林，把急急熊猫王请出直播间！',
+      normals: [['slime'], ['slime', 'fishfan'], ['tv'], ['pandajing'], ['haqi', 'slime'], ['fishfan', 'tv'], ['slime', 'haqi']],
+      elites: [['elite_box'], ['elite_naolong']],
+    },
+    {
+      id: 2, name: '第二幕 · 摸鱼海滩', short: '摸鱼海滩', boss: 'boss_sleep', steps: 6,
+      intro: '海滩上全是摸鱼的观众，连海风都带着咸鱼味。击败摆烂大王，才能继续远征。',
+      normals: [['fishfan', 'fishfan'], ['bear', 'slime'], ['gas', 'tv'], ['heifen', 'pandajing'], ['bear', 'haqi'], ['gas', 'heifen'], ['fishfan', 'tv', 'slime']],
+      elites: [['elite_subway', 'slime'], ['elite_box', 'fishfan'], ['elite_naolong', 'heifen']],
+    },
+    {
+      id: 3, name: '第三幕 · 404 信号塔', short: '404 信号塔', boss: 'boss_404', steps: 6,
+      intro: '信号塔顶端，404 总台长正疯狂刷新雪花屏。全员集结，给这场直播一个完美的收尾！',
+      normals: [['tv', 'tv'], ['heifen', 'heifen'], ['gas', 'heifen'], ['bear', 'tv'], ['pandajing', 'haqi', 'slime'], ['gas', 'gas'], ['bear', 'heifen', 'tv']],
+      elites: [['elite_subway', 'gas'], ['elite_naolong', 'elite_box'], ['elite_box', 'heifen']],
+    },
+  ];
+
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function rand(run) {
+    let x = (run.rngState >>> 0) || 0x9e3779b9;
+    x ^= x << 13; x >>>= 0;
+    x ^= x >>> 17;
+    x ^= x << 5; x >>>= 0;
+    run.rngState = x >>> 0;
+    return run.rngState / 4294967296;
+  }
+  function randInt(run, n) { return n <= 0 ? 0 : Math.floor(rand(run) * n); }
+  function pick(run, arr) { return arr[randInt(run, arr.length)]; }
+  function shuffle(run, arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randInt(run, i + 1);
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+  function weightedPick(run, items, weightFn) {
+    let total = 0;
+    const ws = items.map(function (it) { const w = Math.max(0, weightFn(it)); total += w; return w; });
+    if (total <= 0) return items.length ? items[0] : null;
+    let r = rand(run) * total;
+    for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r < 0) return items[i]; }
+    return items[items.length - 1];
+  }
+  function shuffleCopy(run, arr) { return shuffle(run, arr.slice()); }
+  function seededDefault(seed) {
+    if (Number.isFinite(seed)) return (seed >>> 0) || 0x1a2b3c4d;
+    return ((Date.now() & 0xffffffff) ^ (Math.floor(Math.random() * 0xffffffff))) >>> 0 || 0x1a2b3c4d;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 卡牌定义
+  // ---------------------------------------------------------------------------
+  const CARDS = {};
+  function defCard(def) {
+    def.base = def.base || {};
+    def.up = def.up || {};
+    CARDS[def.id] = def;
+  }
+  const TYPE_NAMES = { attack: '攻击', skill: '技能', power: '能力' };
+  const RARITY_NAMES = { starter: '初始', common: '普通', uncommon: '稀有', rare: '史诗' };
+
+  // ---- 熊猫拳师 ----
+  defCard({ id: 'b_punch', name: '快拳', cls: 'brawler', type: 'attack', rarity: 'starter', cost: 1, emote: '拳击熊猫.gif', target: 'enemy',
+    base: { dmg: 7 }, up: { dmg: 10 }, desc: v => `造成 ${v.dmg} 点伤害。`, play: ctx => ctx.attack(ctx.target, ctx.v.dmg) });
+  defCard({ id: 'b_guard', name: '抱架', cls: 'brawler', type: 'skill', rarity: 'starter', cost: 1, emote: '熊猫_搓搓熊猫.gif', target: 'none',
+    base: { blk: 6 }, up: { blk: 9 }, desc: v => `获得 ${v.blk} 点格挡。`, play: ctx => ctx.block(ctx.v.blk) });
+  defCard({ id: 'b_flurry', name: '熊猫连打', cls: 'brawler', type: 'attack', rarity: 'starter', cost: 2, emote: '熊猫_急急熊猫头.gif', target: 'enemy',
+    base: { dmg: 5, hits: 3 }, up: { dmg: 6 }, desc: v => `造成 ${v.dmg} 点伤害 ${v.hits} 次。`, play: ctx => ctx.attackTimes(ctx.target, ctx.v.dmg, ctx.v.hits) });
+  defCard({ id: 'b_stoke', name: '蓄势', cls: 'brawler', type: 'skill', rarity: 'starter', cost: 0, emote: '熊猫_让我看看.jpg', target: 'none',
+    base: { combo: 4 }, up: { combo: 5 }, desc: v => `获得 ${v.combo} 点连击，抽 1 张牌。`, play: ctx => { ctx.combo(ctx.v.combo); ctx.draw(1); } });
+  defCard({ id: 'b_charge', name: '蓄力冲拳', cls: 'brawler', type: 'attack', rarity: 'common', cost: 1, emote: '熊猫_脸红.jpg', target: 'enemy',
+    base: { dmg: 6, per: 1 }, up: { dmg: 8, per: 2 }, desc: v => `造成 ${v.dmg} + 当前连击×${v.per} 点伤害。`,
+    play: ctx => ctx.attack(ctx.target, ctx.v.dmg + ctx.comboValue() * ctx.v.per) });
+  defCard({ id: 'b_whirl', name: '旋风熊猫踢', cls: 'brawler', type: 'attack', rarity: 'common', cost: 2, emote: '熊猫_熊猫打滚.jpg', target: 'enemy',
+    base: { dmg: 5, per: 3 }, up: { dmg: 6, per: 4 }, desc: v => `造成 ${v.dmg} + 连击×${v.per} 点伤害，消耗全部连击。`,
+    play: ctx => { const c = ctx.takeCombo(); ctx.attack(ctx.target, ctx.v.dmg + c * ctx.v.per); } });
+  defCard({ id: 'b_parry', name: '格挡反击', cls: 'brawler', type: 'skill', rarity: 'common', cost: 1, emote: '熊猫_偷窥.jpg', target: 'none',
+    base: { blk: 5, combo: 2 }, up: { blk: 8, combo: 3 }, desc: v => `获得 ${v.blk} 点格挡，获得 ${v.combo} 点连击。`,
+    play: ctx => { ctx.block(ctx.v.blk); ctx.combo(ctx.v.combo); } });
+  defCard({ id: 'b_twin', name: '二连踢', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 1, emote: '发脾气.png', target: 'enemy',
+    base: { dmg: 4, hits: 2 }, up: { dmg: 5 }, desc: v => `造成 ${v.dmg} 点伤害 ${v.hits} 次；若当前连击≥4，再额外造成 ${v.hits} 次。`,
+    play: ctx => ctx.attackTimes(ctx.target, ctx.v.dmg, ctx.v.hits * (ctx.comboValue() >= 4 ? 2 : 1)) });
+  defCard({ id: 'b_roar', name: '熊猫咆哮', cls: 'brawler', type: 'skill', rarity: 'uncommon', cost: 1, emote: '哈气.png', target: 'none',
+    base: { str: 1, combo: 2 }, up: { str: 2, combo: 3 }, desc: v => `获得 ${v.str} 点力量和 ${v.combo} 点连击。`,
+    play: ctx => { ctx.buff({ strength: ctx.v.str }); ctx.combo(ctx.v.combo); } });
+  defCard({ id: 'b_shoulder', name: '铁山靠', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 1, emote: '顶天立地.jpg', target: 'enemy',
+    base: { dmg: 7 }, up: { dmg: 10 }, desc: v => `造成 ${v.dmg} 点伤害；若当前连击≥5，眩晕目标。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); if (ctx.comboValue() >= 5) ctx.apply(ctx.target, { stun: 1 }); } });
+  defCard({ id: 'b_barrage', name: '乱拳', cls: 'brawler', type: 'attack', rarity: 'uncommon', cost: 2, emote: '咬牙切齿.png', target: 'enemy',
+    base: { dmg: 3, max: 6 }, up: { dmg: 4, max: 6 }, desc: v => `造成 ${v.dmg} 点伤害 X 次（X = 当前连击，最多 ${v.max} 次）。`,
+    play: ctx => { const n = Math.min(ctx.v.max, ctx.comboValue()); if (n > 0) ctx.attackTimes(ctx.target, ctx.v.dmg, n); } });
+  defCard({ id: 'b_qi', name: '熊猫气功', cls: 'brawler', type: 'skill', rarity: 'uncommon', cost: 1, emote: '熊猫流汗.jpg', target: 'none',
+    base: { blk: 4 }, up: { blk: 6 }, desc: v => `获得 ${v.blk} + 当前连击 点格挡。`,
+    play: ctx => ctx.block(ctx.v.blk + ctx.comboValue()) });
+  defCard({ id: 'b_burst', name: '爆气', cls: 'brawler', type: 'power', rarity: 'rare', cost: 1, emote: '魔法熊猫.jpg', target: 'none',
+    base: { combo: 3 }, up: { combo: 5 }, desc: v => `获得 ${v.combo} 点连击。本场战斗中，你每次获得连击额外 +1。`,
+    play: ctx => { ctx.combo(ctx.v.combo); ctx.p.flags.extraCombo = true; } });
+  defCard({ id: 'b_finish', name: '泰拳终结', cls: 'brawler', type: 'attack', rarity: 'rare', cost: 2, emote: '熊猫_震惊.jpg', target: 'enemy',
+    base: { dmg: 9, per: 4 }, up: { dmg: 12, per: 5 }, desc: v => `消耗全部连击，造成 ${v.dmg} + 连击×${v.per} 点伤害。`,
+    play: ctx => { const c = ctx.takeCombo(); ctx.attack(ctx.target, ctx.v.dmg + c * ctx.v.per); } });
+
+  // ---- 应援偶像 ----
+  defCard({ id: 'i_stick', name: '应援棒', cls: 'idol', type: 'attack', rarity: 'starter', cost: 1, emote: 'kira李_.jpg', target: 'enemy',
+    base: { dmg: 6 }, up: { dmg: 9 }, desc: v => `造成 ${v.dmg} 点伤害。`, play: ctx => ctx.attack(ctx.target, ctx.v.dmg) });
+  defCard({ id: 'i_heart', name: '比心', cls: 'idol', type: 'skill', rarity: 'starter', cost: 1, emote: '爱心小李.jpg', target: 'none',
+    base: { blk: 6 }, up: { blk: 9 }, desc: v => `获得 ${v.blk} 点格挡。`, play: ctx => ctx.block(ctx.v.blk) });
+  defCard({ id: 'i_call', name: '打 call', cls: 'idol', type: 'skill', rarity: 'starter', cost: 0, emote: '打call.png', target: 'none', exhaust: true,
+    base: { fans: 3 }, up: { fans: 4 }, desc: v => `获得 ${v.fans} 点粉丝，抽 1 张牌。消耗。`, play: ctx => { ctx.fans(ctx.v.fans); ctx.draw(1); } });
+  defCard({ id: 'i_beam', name: '爱心光束', cls: 'idol', type: 'attack', rarity: 'starter', cost: 2, emote: '变身偶像李.gif', target: 'enemy',
+    base: { dmg: 5, per: 2 }, up: { dmg: 7, per: 3 }, desc: v => `造成 ${v.dmg} + 粉丝×${v.per} 点伤害。`,
+    play: ctx => ctx.attack(ctx.target, ctx.v.dmg + ctx.fansValue() * ctx.v.per) });
+  defCard({ id: 'i_glow', name: '荧光应援', cls: 'idol', type: 'attack', rarity: 'common', cost: 1, emote: '点赞李.jpg', target: 'enemy',
+    base: { dmg: 6, fans: 1 }, up: { dmg: 8, fans: 2 }, desc: v => `造成 ${v.dmg} 点伤害，获得 ${v.fans} 点粉丝。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); ctx.fans(ctx.v.fans); } });
+  defCard({ id: 'i_handshake', name: '握手会', cls: 'idol', type: 'skill', rarity: 'common', cost: 1, emote: '可爱李.jpg', target: 'none',
+    base: { blk: 4, div: 3 }, up: { blk: 5, div: 3 }, desc: v => `所有友方获得 ${v.blk} + 粉丝÷${v.div} 点格挡。`,
+    play: ctx => ctx.blockAll(ctx.v.blk + Math.floor(ctx.fansValue() / ctx.v.div)) });
+  defCard({ id: 'i_cheer', name: '打气', cls: 'idol', type: 'skill', rarity: 'common', cost: 1, emote: '脸红李.jpg', target: 'ally',
+    base: { blk: 5 }, up: { blk: 8 }, desc: v => `一名友方获得 ${v.blk} 点格挡并抽 1 张牌。`,
+    play: ctx => { ctx.blockFor(ctx.ally, ctx.v.blk); ctx.drawFor(ctx.ally, 1); } });
+  defCard({ id: 'i_slogan', name: '应援口号', cls: 'idol', type: 'skill', rarity: 'common', cost: 0, emote: 'wink_.jpg', target: 'none',
+    base: { blk: 3, fans: 3 }, up: { blk: 4, fans: 4 }, desc: v => `所有友方获得 ${v.blk} 点格挡，获得 ${v.fans} 点粉丝。`,
+    play: ctx => { ctx.blockAll(ctx.v.blk); ctx.fans(ctx.v.fans); } });
+  defCard({ id: 'i_light', name: '舞台灯光', cls: 'idol', type: 'skill', rarity: 'uncommon', cost: 1, emote: '帅李.jpg', target: 'none',
+    base: { vuln: 2, fans: 2 }, up: { vuln: 3, fans: 2 }, desc: v => `所有敌人获得 ${v.vuln} 层易伤，获得 ${v.fans} 点粉丝。`,
+    play: ctx => { ctx.applyAll({ vuln: ctx.v.vuln }); ctx.fans(ctx.v.fans); } });
+  defCard({ id: 'i_chorus', name: '粉丝合唱', cls: 'idol', type: 'skill', rarity: 'uncommon', cost: 1, emote: '可爱小李_李泡泡冲撞.gif', target: 'none',
+    base: { str: 1 }, up: { str: 2 }, desc: v => `所有友方获得 ${v.str} 点力量。`,
+    play: ctx => ctx.buffAll({ strength: ctx.v.str }) });
+  defCard({ id: 'i_shine', name: '闪耀登场', cls: 'idol', type: 'attack', rarity: 'uncommon', cost: 1, emote: '吃瓜小李.jpg', target: 'enemy',
+    base: { dmg: 6, div: 2 }, up: { dmg: 8, div: 2 }, desc: v => `造成 ${v.dmg} + 粉丝÷${v.div} 点伤害，抽 1 张牌。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg + Math.floor(ctx.fansValue() / ctx.v.div)); ctx.draw(1); } });
+  defCard({ id: 'i_encore', name: '安可返场', cls: 'idol', type: 'skill', rarity: 'uncommon', cost: 1, emote: '谢谢你.png', target: 'ally', exhaust: true,
+    base: { energy: 1, draw: 1, fans: 2 }, up: { energy: 1, draw: 1, fans: 3 }, desc: v => `一名友方获得 ${v.energy} 点能量并抽 ${v.draw} 张牌；你获得 ${v.fans} 点粉丝。消耗。`,
+    play: ctx => { ctx.energyFor(ctx.ally, ctx.v.energy); ctx.drawFor(ctx.ally, ctx.v.draw); ctx.fans(ctx.v.fans); } });
+  defCard({ id: 'i_super', name: '超级偶像', cls: 'idol', type: 'power', rarity: 'rare', cost: 1, emote: 'wink.png', target: 'none',
+    base: { fans: 3 }, up: { fans: 5 }, desc: v => `获得 ${v.fans} 点粉丝。本场战斗中，你每次获得粉丝额外 +1。`,
+    play: ctx => { ctx.fans(ctx.v.fans); ctx.p.flags.extraFans = true; } });
+  defCard({ id: 'i_concert', name: '万人演唱会', cls: 'idol', type: 'attack', rarity: 'rare', cost: 2, emote: '惊讶_打歌服_.gif', target: 'none',
+    base: { dmg: 6, per: 1 }, up: { dmg: 8, per: 1 }, desc: v => `对所有敌人造成 ${v.dmg} + 粉丝×${v.per} 点伤害。`,
+    play: ctx => ctx.attackAll(ctx.v.dmg + ctx.fansValue() * ctx.v.per) });
+
+  // ---- 摸鱼术士 ----
+  defCard({ id: 'w_bolt', name: '摸鱼飞弹', cls: 'warlock', type: 'attack', rarity: 'starter', cost: 1, emote: '摸鱼.jpg', target: 'enemy',
+    base: { dmg: 5, poison: 2 }, up: { dmg: 6, poison: 3 }, desc: v => `造成 ${v.dmg} 点伤害，施加 ${v.poison} 层毒。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); ctx.poison(ctx.target, ctx.v.poison); } });
+  defCard({ id: 'w_paddle', name: '划水', cls: 'warlock', type: 'skill', rarity: 'starter', cost: 1, emote: 'other_转圈圈.gif', target: 'none',
+    base: { blk: 5 }, up: { blk: 8 }, desc: v => `获得 ${v.blk} 点格挡。`, play: ctx => ctx.block(ctx.v.blk) });
+  defCard({ id: 'w_blame', name: '甩锅', cls: 'warlock', type: 'skill', rarity: 'starter', cost: 1, emote: 'other_鼓脸.gif', target: 'enemy',
+    base: { weak: 2, insight: 1 }, up: { weak: 3, insight: 1 }, desc: v => `施加 ${v.weak} 层虚弱，获得 ${v.insight} 点灵感。`,
+    play: ctx => { ctx.apply(ctx.target, { weak: ctx.v.weak }); ctx.insight(ctx.v.insight); } });
+  defCard({ id: 'w_slack', name: '摆烂', cls: 'warlock', type: 'skill', rarity: 'starter', cost: 0, emote: '挂机.png', target: 'none', exhaust: true,
+    base: { blk: 5 }, up: { blk: 8 }, desc: v => `获得 ${v.blk} 点格挡，抽 1 张牌。消耗。`, play: ctx => { ctx.block(ctx.v.blk); ctx.draw(1); } });
+  defCard({ id: 'w_omen', name: '摸鱼奥义', cls: 'warlock', type: 'attack', rarity: 'starter', cost: 1, emote: 'other_嚼大果.gif', target: 'enemy',
+    base: { dmg: 3, per: 3, poison: 1 }, up: { dmg: 4, per: 4, poison: 2 }, desc: v => `消耗全部灵感；造成 ${v.dmg} + 灵感×${v.per} 点伤害，施加 ${v.poison} + 灵感层毒。`,
+    play: ctx => { const c = ctx.takeInsight(); ctx.attack(ctx.target, ctx.v.dmg + c * ctx.v.per); ctx.poison(ctx.target, ctx.v.poison + c); } });
+  defCard({ id: 'w_spit', name: '毒液喷溅', cls: 'warlock', type: 'skill', rarity: 'common', cost: 1, emote: '略略略.jpg', target: 'none',
+    base: { poison: 3 }, up: { poison: 4 }, desc: v => `对所有敌人施加 ${v.poison} 层毒。`, play: ctx => ctx.poisonAll(ctx.v.poison) });
+  defCard({ id: 'w_notes', name: '摸鱼心得', cls: 'warlock', type: 'skill', rarity: 'common', cost: 1, emote: '思考.png', target: 'none',
+    base: { draw: 1, insight: 2 }, up: { draw: 2, insight: 2 }, desc: v => `抽 ${v.draw} 张牌，获得 ${v.insight} 点灵感。`,
+    play: ctx => { ctx.draw(ctx.v.draw); ctx.insight(ctx.v.insight); } });
+  defCard({ id: 'w_saltfish', name: '咸鱼突刺', cls: 'warlock', type: 'attack', rarity: 'common', cost: 1, emote: '小豆_小豆无语.jpg', target: 'enemy',
+    base: { dmg: 5, bonus: 3 }, up: { dmg: 7, bonus: 3 }, desc: v => `造成 ${v.dmg} 点伤害；若目标已中毒，额外造成 ${v.bonus} 点伤害。`,
+    play: ctx => { const extra = ctx.target.poison > 0 ? ctx.v.bonus : 0; ctx.attack(ctx.target, ctx.v.dmg + extra); } });
+  defCard({ id: 'w_nap', name: '打盹', cls: 'warlock', type: 'skill', rarity: 'common', cost: 1, emote: '小豆无语.gif', target: 'none',
+    base: { blk: 5 }, up: { blk: 8 }, desc: v => `获得 ${v.blk} 点格挡，抽 1 张牌。`, play: ctx => { ctx.block(ctx.v.blk); ctx.draw(1); } });
+  defCard({ id: 'w_curse', name: '背锅', cls: 'warlock', type: 'skill', rarity: 'uncommon', cost: 1, emote: '小豆_黑.jpg', target: 'enemy',
+    base: { weak: 2, vuln: 2 }, up: { weak: 3, vuln: 3 }, desc: v => `施加 ${v.weak} 层虚弱和 ${v.vuln} 层易伤。`,
+    play: ctx => ctx.apply(ctx.target, { weak: ctx.v.weak, vuln: ctx.v.vuln }) });
+  defCard({ id: 'w_barrier', name: '摸鱼结界', cls: 'warlock', type: 'skill', rarity: 'uncommon', cost: 1, emote: '只是旋转.gif', target: 'none',
+    base: { blk: 4, poison: 2 }, up: { blk: 5, poison: 3 }, desc: v => `所有友方获得 ${v.blk} 点格挡，对所有敌人施加 ${v.poison} 层毒。`,
+    play: ctx => { ctx.blockAll(ctx.v.blk); ctx.poisonAll(ctx.v.poison); } });
+  defCard({ id: 'w_overtime', name: '加班', cls: 'warlock', type: 'attack', rarity: 'uncommon', cost: 2, emote: '晚安.png', target: 'enemy',
+    base: { dmg: 12 }, up: { dmg: 16 }, desc: v => `造成 ${v.dmg} 点伤害；若击杀目标，获得 1 点能量并抽 2 张牌。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); if (ctx.target.hp <= 0) { ctx.energy(1); ctx.draw(2); } } });
+  defCard({ id: 'w_catalyze', name: '毒素催化', cls: 'warlock', type: 'skill', rarity: 'uncommon', cost: 1, emote: '炒菜.png', target: 'none',
+    base: { add: 2 }, up: { add: 3 }, desc: v => `所有敌人身上的毒额外 +${v.add} 层，并立刻触发一次毒伤害（不减少层数）。`,
+    play: ctx => { ctx.aliveEnemies().forEach(e => { ctx.poison(e, ctx.v.add); ctx.triggerPoison(e); }); } });
+  defCard({ id: 'w_loop', name: '灵感循环', cls: 'warlock', type: 'skill', rarity: 'uncommon', cost: 1, emote: 'GIF_看管人只会害了你_不要看管人啦.gif', target: 'none',
+    base: { draw: 2, insight: 1 }, up: { draw: 3, insight: 1 }, desc: v => `抽 ${v.draw} 张牌，获得 ${v.insight} 点灵感。`,
+    play: ctx => { ctx.draw(ctx.v.draw); ctx.insight(ctx.v.insight); } });
+  defCard({ id: 'w_dark', name: '黑化', cls: 'warlock', type: 'power', rarity: 'rare', cost: 2, emote: '黑条遮眼.jpeg', target: 'none',
+    base: { insight: 3, bonus: 1 }, up: { insight: 4, bonus: 2 }, desc: v => `获得 ${v.insight} 点灵感。本场战斗中，你每次施加毒额外 +${v.bonus} 层。`,
+    play: ctx => { ctx.insight(ctx.v.insight); ctx.p.flags.poisonBonus = ctx.v.bonus; } });
+  defCard({ id: 'w_field', name: '摆烂领域', cls: 'warlock', type: 'skill', rarity: 'rare', cost: 2, emote: '熊猫_没眼看.jpg', target: 'none',
+    base: { weak: 2, vuln: 2, poison: 4 }, up: { weak: 3, vuln: 3, poison: 5 }, desc: v => `所有敌人获得 ${v.weak} 层虚弱、${v.vuln} 层易伤和 ${v.poison} 层毒。`,
+    play: ctx => ctx.applyAll({ weak: ctx.v.weak, vuln: ctx.v.vuln, poison: ctx.v.poison }) });
+  defCard({ id: 'w_fishking', name: '摸鱼大魔王', cls: 'warlock', type: 'attack', rarity: 'rare', cost: 2, emote: '3D_煤气罐爆炸.gif', target: 'enemy',
+    base: { dmg: 9, poison: 5, draw: 1 }, up: { dmg: 12, poison: 6, draw: 1 }, desc: v => `造成 ${v.dmg} 点伤害，施加 ${v.poison} 层毒，抽 ${v.draw} 张牌。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); ctx.poison(ctx.target, ctx.v.poison); ctx.draw(ctx.v.draw); } });
+
+  // ---- 奶龙守卫 ----
+  defCard({ id: 'g_sweep', name: '龙尾扫', cls: 'guardian', type: 'attack', rarity: 'starter', cost: 1, emote: '奶熊.jpg', target: 'enemy',
+    base: { dmg: 6 }, up: { dmg: 9 }, desc: v => `造成 ${v.dmg} 点伤害。`, play: ctx => ctx.attack(ctx.target, ctx.v.dmg) });
+  defCard({ id: 'g_shield', name: '奶龙护盾', cls: 'guardian', type: 'skill', rarity: 'starter', cost: 1, emote: 'cute_白色奶龙.jpeg', target: 'none',
+    base: { blk: 5 }, up: { blk: 8 }, desc: v => `获得 ${v.blk} 点格挡。`, play: ctx => ctx.block(ctx.v.blk) });
+  defCard({ id: 'g_cover', name: '援护', cls: 'guardian', type: 'skill', rarity: 'starter', cost: 1, emote: '啵啵小熊.gif', target: 'ally',
+    base: { blk: 6 }, up: { blk: 9 }, desc: v => `一名友方获得 ${v.blk} 点格挡。`, play: ctx => ctx.blockFor(ctx.ally, ctx.v.blk) });
+  defCard({ id: 'g_taunt', name: '龙之示威', cls: 'guardian', type: 'skill', rarity: 'starter', cost: 1, emote: '嚣张.jpg', target: 'none',
+    base: { blk: 4 }, up: { blk: 6 }, desc: v => `本回合所有敌人的攻击都会以你为目标；获得 ${v.blk} 点格挡。`,
+    play: ctx => { ctx.taunt(); ctx.block(ctx.v.blk); } });
+  defCard({ id: 'g_iron', name: '铁壁', cls: 'guardian', type: 'skill', rarity: 'common', cost: 1, emote: '睡衣小熊.jpg', target: 'none',
+    base: { blk: 5, thorns: 2 }, up: { blk: 8, thorns: 3 }, desc: v => `获得 ${v.blk} 点格挡和 ${v.thorns} 点荆棘。`,
+    play: ctx => { ctx.block(ctx.v.blk); ctx.buff({ thorns: ctx.v.thorns }); } });
+  defCard({ id: 'g_claw', name: '龙爪拍击', cls: 'guardian', type: 'attack', rarity: 'common', cost: 1, emote: '可爱捏.png', target: 'enemy',
+    base: { dmg: 5, blk: 3 }, up: { dmg: 7, blk: 4 }, desc: v => `造成 ${v.dmg} 点伤害，获得 ${v.blk} 点格挡。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); ctx.block(ctx.v.blk); } });
+  defCard({ id: 'g_armor', name: '反伤甲', cls: 'guardian', type: 'skill', rarity: 'common', cost: 1, emote: '百合熊_.jpg', target: 'none',
+    base: { thorns: 3 }, up: { thorns: 5 }, desc: v => `获得 ${v.thorns} 点荆棘。`, play: ctx => ctx.buff({ thorns: ctx.v.thorns }) });
+  defCard({ id: 'g_wall', name: '坚如磐石', cls: 'guardian', type: 'skill', rarity: 'common', cost: 2, emote: '不可估量.png', target: 'none',
+    base: { blk: 14 }, up: { blk: 19 }, desc: v => `获得 ${v.blk} 点格挡。`, play: ctx => ctx.block(ctx.v.blk) });
+  defCard({ id: 'g_guardall', name: '守护队友', cls: 'guardian', type: 'skill', rarity: 'uncommon', cost: 1, emote: '熊猫卖萌.jpg', target: 'none',
+    base: { blk: 5 }, up: { blk: 7 }, desc: v => `所有友方获得 ${v.blk} 点格挡。`, play: ctx => ctx.blockAll(ctx.v.blk) });
+  defCard({ id: 'g_charge', name: '奶龙冲锋', cls: 'guardian', type: 'attack', rarity: 'uncommon', cost: 2, emote: '熊猫_不想玩啦！.jpg', target: 'enemy',
+    base: { dmg: 8, div: 2 }, up: { dmg: 11, div: 2 }, desc: v => `造成 ${v.dmg} + 当前格挡÷${v.div} 点伤害，然后将自己的格挡减半。`,
+    play: ctx => { const bonus = Math.floor(ctx.p.block / ctx.v.div); ctx.attack(ctx.target, ctx.v.dmg + bonus); ctx.p.block = Math.floor(ctx.p.block / 2); } });
+  defCard({ id: 'g_burst', name: '荆棘爆发', cls: 'guardian', type: 'attack', rarity: 'uncommon', cost: 1, emote: '烦.jpg', target: 'enemy',
+    base: { dmg: 4, per: 2 }, up: { dmg: 6, per: 2 }, desc: v => `造成 ${v.dmg} + 荆棘×${v.per} 点伤害。`,
+    play: ctx => ctx.attack(ctx.target, ctx.v.dmg + (ctx.p.thorns || 0) * ctx.v.per) });
+  defCard({ id: 'g_absolute', name: '绝对守护', cls: 'guardian', type: 'skill', rarity: 'uncommon', cost: 2, emote: '熊猫_妈妈（1）！.jpg', target: 'none',
+    base: { blkAll: 8, thorns: 3 }, up: { blkAll: 11, thorns: 4 }, desc: v => `所有友方获得 ${v.blkAll} 点格挡，你获得 ${v.thorns} 点荆棘。`,
+    play: ctx => { ctx.blockAll(ctx.v.blkAll); ctx.buff({ thorns: ctx.v.thorns }); } });
+  defCard({ id: 'g_regen', name: '奶龙再生', cls: 'guardian', type: 'skill', rarity: 'uncommon', cost: 2, emote: '摸摸耳朵.jpg', target: 'none',
+    base: { heal: 6, blk: 5 }, up: { heal: 9, blk: 7 }, desc: v => `回复 ${v.heal} 点生命，获得 ${v.blk} 点格挡。`,
+    play: ctx => { ctx.heal(ctx.v.heal); ctx.block(ctx.v.blk); } });
+  defCard({ id: 'g_form', name: '龙王形态', cls: 'guardian', type: 'power', rarity: 'rare', cost: 2, emote: '3D_爱上我可是会似的哦.jpg', target: 'none',
+    base: { str: 3, dex: 3 }, up: { str: 4, dex: 4 }, desc: v => `获得 ${v.str} 点力量和 ${v.dex} 点敏捷。`,
+    play: ctx => ctx.buff({ strength: ctx.v.str, dex: ctx.v.dex }) });
+  defCard({ id: 'g_aegis', name: '巨龙摆尾', cls: 'guardian', type: 'attack', rarity: 'rare', cost: 2, emote: '熊猫_爱心.jpg', target: 'none',
+    base: { dmg: 10, div: 3 }, up: { dmg: 14, div: 2 }, desc: v => `对所有敌人造成 ${v.dmg} + 当前格挡÷${v.div} 点伤害。`,
+    play: ctx => ctx.attackAll(ctx.v.dmg + Math.floor(ctx.p.block / ctx.v.div)) });
+  defCard({ id: 'g_titan', name: '不动如山', cls: 'guardian', type: 'power', rarity: 'rare', cost: 1, emote: '禁止_.jpg', target: 'none',
+    base: { blk: 8 }, up: { blk: 11 }, desc: v => `获得 ${v.blk} 点格挡。本场战斗中，你的回合开始改为保留全部格挡。`,
+    play: ctx => { ctx.p.flags.fullKeepBlock = true; ctx.block(ctx.v.blk); } });
+
+  // ---- 通用 ----
+  defCard({ id: 'n_milktea', name: '奶茶续命', cls: 'neutral', type: 'skill', rarity: 'common', cost: 1, emote: '蛋糕.jpg', target: 'none',
+    base: { heal: 5, blk: 3 }, up: { heal: 7, blk: 5 }, desc: v => `回复 ${v.heal} 点生命，获得 ${v.blk} 点格挡。`,
+    play: ctx => { ctx.heal(ctx.v.heal); ctx.block(ctx.v.blk); } });
+  defCard({ id: 'n_poke', name: '摸一下', cls: 'neutral', type: 'attack', rarity: 'common', cost: 0, emote: '耳朵飞飞.jpg', target: 'enemy',
+    base: { dmg: 3 }, up: { dmg: 5 }, desc: v => `造成 ${v.dmg} 点伤害。`, play: ctx => ctx.attack(ctx.target, ctx.v.dmg) });
+  defCard({ id: 'n_peek', name: '观众围观', cls: 'neutral', type: 'skill', rarity: 'uncommon', cost: 1, emote: '只是在看你_扶脸_.gif', target: 'none',
+    base: { draw: 2 }, up: { draw: 3 }, desc: v => `抽 ${v.draw} 张牌。`, play: ctx => ctx.draw(ctx.v.draw) });
+  defCard({ id: 'n_ad', name: '广告弹窗', cls: 'neutral', type: 'attack', rarity: 'common', cost: 1, emote: '小电视_摇摇晃晃.jpg', target: 'enemy',
+    base: { dmg: 6, gold: 6 }, up: { dmg: 9, gold: 6 }, desc: v => `造成 ${v.dmg} 点伤害，获得 ${v.gold} 金币。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); ctx.gold(ctx.v.gold); } });
+  defCard({ id: 'n_charge', name: '充电宝', cls: 'neutral', type: 'skill', rarity: 'uncommon', cost: 0, emote: '举手.jpg', target: 'none', exhaust: true,
+    base: { energy: 1 }, up: { energy: 1, draw: 1 }, desc: v => `获得 ${v.energy} 点能量${v.draw ? `，抽 ${v.draw} 张牌` : ''}。消耗。`,
+    play: ctx => { ctx.energy(ctx.v.energy); if (ctx.v.draw) ctx.draw(ctx.v.draw); } });
+
+  const CARD_IDS = Object.keys(CARDS);
+  const STARTER_IDS = CARD_IDS.filter(id => CARDS[id].rarity === 'starter');
+  const REWARD_IDS = CARD_IDS.filter(id => CARDS[id].rarity !== 'starter');
+  const REWARD_BY_CLASS = { neutral: REWARD_IDS.filter(id => CARDS[id].cls === 'neutral') };
+  CLASS_IDS.forEach(c => { REWARD_BY_CLASS[c] = REWARD_IDS.filter(id => CARDS[id].cls === c); });
+
+  function cardInstValues(inst) {
+    const def = CARDS[inst.id];
+    return Object.assign({}, def.base, inst.upgraded ? def.up : {});
+  }
+  function cardInstName(inst) {
+    const def = CARDS[inst.id];
+    return inst.upgraded ? def.name + '+' : def.name;
+  }
+  function cardInstDesc(inst) {
+    const def = CARDS[inst.id];
+    const v = cardInstValues(inst);
+    return typeof def.desc === 'function' ? def.desc(v) : String(def.desc || '');
+  }
+  function cardInstBaseCost(inst) {
+    const def = CARDS[inst.id];
+    if (inst.upgraded && def.up && def.up.cost !== undefined) return def.up.cost;
+    return def.cost;
+  }
+  function makeCardInst(run, cardId, upgraded) {
+    if (!CARDS[cardId]) throw new Error('未知卡牌: ' + cardId);
+    return { uid: run.cardSeq++, id: cardId, upgraded: !!upgraded };
+  }
+  function cardRarityScore(rarity) { return rarity === 'rare' ? 3 : rarity === 'uncommon' ? 2 : rarity === 'common' ? 1 : 0; }
+
+  // ---------------------------------------------------------------------------
+  // 遗物（全队共享）
+  // ---------------------------------------------------------------------------
+  const RELICS = {};
+  function defRelic(def) { RELICS[def.id] = def; }
+  defRelic({ id: 'r_glove', name: '拳套挂件', rarity: 'starter', emote: '拳击熊猫.gif', price: 0, desc: '战斗开始时所有友方获得 2 点连击。' });
+  defRelic({ id: 'r_stick', name: '荧光棒', rarity: 'starter', emote: 'kira李_.jpg', price: 0, desc: '每回合打出的第一张牌额外获得 1 点粉丝。' });
+  defRelic({ id: 'r_fish', name: '咸鱼干', rarity: 'starter', emote: '摸鱼.jpg', price: 0, desc: '战斗开始时对所有敌人施加 2 层毒。' });
+  defRelic({ id: 'r_shell', name: '奶龙壳', rarity: 'starter', emote: 'cute_白色奶龙.jpeg', price: 0, desc: '每回合开始时所有友方获得 3 点格挡。' });
+  defRelic({ id: 'r_doll', name: '熊猫玩偶', rarity: 'common', emote: '熊猫_只是熊猫.jpg', price: 90, desc: '获得时：所有友方最大生命 +10 并回复 10 点生命。' });
+  defRelic({ id: 'r_badge', name: '粉丝徽章', rarity: 'common', emote: '爱心小李.jpg', price: 90, desc: '战斗胜利后所有友方回复 4 点生命。' });
+  defRelic({ id: 'r_trophy', name: '应援计分板', rarity: 'common', emote: '比耶.jpg', price: 90, desc: '战斗胜利额外获得 25 金币（计入得分）。' });
+  defRelic({ id: 'r_piggy', name: 'kimo存钱罐', rarity: 'common', emote: 'kimo猪.jpg', price: 90, desc: '进入商店时获得 25 金币。' });
+  defRelic({ id: 'r_cup', name: '保温杯', rarity: 'common', emote: '香.png', price: 90, desc: '休整时额外回复 12 点生命。' });
+  defRelic({ id: 'r_claw', name: '猫爪手套', rarity: 'common', emote: '咬牙切齿.png', price: 90, desc: '所有攻击牌每次命中额外造成 1 点伤害。' });
+  defRelic({ id: 'r_mushroom', name: '毒蘑菇', rarity: 'common', emote: '神金.png', price: 90, desc: '每次施加毒时额外 +1 层。' });
+  defRelic({ id: 'r_band', name: '弹幕护盾', rarity: 'common', emote: '好.png', price: 90, desc: '每回合打出第 3 张牌时，为该玩家提供 4 点格挡。' });
+  defRelic({ id: 'r_shades', name: '黑条墨镜', rarity: 'uncommon', emote: '黑条遮眼.jpeg', price: 135, desc: '每回合开始时多抽 1 张牌。' });
+  defRelic({ id: 'r_clock', name: '熊猫闹钟', rarity: 'uncommon', emote: '熊猫闹钟.jpg', price: 135, desc: '每场战斗第一回合额外抽 2 张牌。' });
+  defRelic({ id: 'r_egg', name: '金蛋', rarity: 'uncommon', emote: '炒菜.png', price: 135, desc: '战斗胜利额外获得 40 金币（计入得分）。' });
+  defRelic({ id: 'r_helmet', name: '防弹头盔', rarity: 'uncommon', emote: '顶天立地.jpg', price: 135, desc: '战斗开始时所有友方获得 1 点敏捷。' });
+  defRelic({ id: 'r_belt', name: '冠军腰带', rarity: 'uncommon', emote: '帅.jpg', price: 135, desc: '每回合开始时所有友方获得 2 点格挡。' });
+  defRelic({ id: 'r_medkit', name: '急救包', rarity: 'uncommon', emote: '谢谢你.png', price: 135, desc: '战斗胜利后倒地友方以 50% 生命复活，其余友方额外回复 3 点生命。' });
+  defRelic({ id: 'r_map', name: '直播间地图', rarity: 'uncommon', emote: '点子生成中.jpg', price: 135, desc: '进入新的一幕时所有友方回复 10 点生命。' });
+  defRelic({ id: 'r_clover', name: '幸运四叶草', rarity: 'uncommon', emote: '熊猫是猫.jpg', price: 135, desc: '卡牌奖励多 1 个选项。' });
+  defRelic({ id: 'r_amp', name: '应援音响', rarity: 'rare', emote: '打call.png', price: 185, desc: '战斗开始时所有友方获得 2 点力量。' });
+  defRelic({ id: 'r_book', name: '表情包合集', rarity: 'rare', emote: '魔法熊猫.jpg', price: 185, desc: '每回合打出的第一张牌费用 -1。' });
+  defRelic({ id: 'r_heart', name: '熊猫抱枕', rarity: 'rare', emote: '熊猫_妈妈（1）！.jpg', price: 185, desc: '获得时：所有友方最大生命 +18 并回复 18 点生命。' });
+  defRelic({ id: 'r_bottle', name: '能量饮料', rarity: 'boss', emote: '举手.jpg', price: 0, desc: '所有友方每回合能量 +1，但每回合少抽 1 张牌。' });
+  const RELIC_IDS = Object.keys(RELICS);
+  const SHOP_RELIC_POOL = RELIC_IDS.filter(id => { const r = RELICS[id].rarity; return r === 'common' || r === 'uncommon' || r === 'rare'; });
+  const ELITE_RELIC_POOL = SHOP_RELIC_POOL.slice();
+  const BOSS_RELIC_POOL = RELIC_IDS.filter(id => { const r = RELICS[id].rarity; return r === 'boss' || r === 'rare'; });
+  const RELIC_RARITY_WEIGHT = { common: 50, uncommon: 36, rare: 14 };
+
+  // ---------------------------------------------------------------------------
+  // 敌人
+  // ---------------------------------------------------------------------------
+  const ENEMIES = {
+    slime: { id: 'slime', name: '野生小豆', emote: '小豆_小豆无语.jpg', hp: 24, moves: [
+      { name: '豆沙冲击', weight: 5, dmg: 6 },
+      { name: '弹跳压扁', weight: 3, dmg: 4, block: 5 },
+      { name: '干饭蓄力', weight: 2, block: 4, buffStr: 1 },
+    ] },
+    fishfan: { id: 'fishfan', name: '摸鱼观众', emote: '摸鱼.jpg', hp: 20, moves: [
+      { name: '推搡', weight: 4, dmg: 5 },
+      { name: '打哈欠', weight: 3, debuffWeak: 1 },
+      { name: '带薪划水', weight: 2, block: 6 },
+    ] },
+    tv: { id: 'tv', name: '摇摇小电视', emote: '小电视_摇摇晃晃.jpg', hp: 28, moves: [
+      { name: '摇摆撞击', weight: 4, dmg: 8 },
+      { name: '信号干扰', weight: 3, dmg: 4, debuffWeak: 1 },
+      { name: '雪花屏', weight: 2, block: 5, buffStr: 1 },
+    ] },
+    pandajing: { id: 'pandajing', name: '杠精熊猫', emote: '熊猫_让我看看.jpg', hp: 34, moves: [
+      { name: '抬杠', weight: 4, dmg: 7 },
+      { name: '阴阳怪气', weight: 2, debuffVuln: 2 },
+      { name: '杠上开花', weight: 2, block: 4, buffStr: 2 },
+    ] },
+    haqi: { id: 'haqi', name: '哈气猫', emote: '哈气.png', hp: 24, moves: [
+      { name: '哈气', weight: 3, dmg: 3, debuffWeak: 1 },
+      { name: '猫爪连抓', weight: 4, dmg: 3, hits: 2 },
+    ] },
+    bear: { id: 'bear', name: '啵啵小熊', emote: '啵啵小熊.gif', hp: 42, moves: [
+      { name: '熊抱', weight: 4, dmg: 9 },
+      { name: '缩壳', weight: 2, block: 8, buffStr: 1 },
+      { name: '拍打', weight: 3, dmg: 5, block: 4 },
+    ] },
+    heifen: { id: 'heifen', name: '黑粉', emote: '黑条遮眼.jpeg', hp: 30, moves: [
+      { name: '抹黑', weight: 4, dmg: 8 },
+      { name: '带节奏', weight: 3, dmg: 4, debuffVuln: 1 },
+      { name: '阴阳弹幕', weight: 2, debuffWeak: 2 },
+    ] },
+    gas: { id: 'gas', name: '煤气罐小怪', emote: '3D_煤气罐爆炸.gif', hp: 38, moves: [
+      { name: '罐体冲撞', weight: 4, dmg: 10 },
+      { name: '漏气', weight: 2, debuffWeak: 1, debuffVuln: 1 },
+      { name: '危险蓄压', weight: 1, block: 6, buffStr: 2 },
+      { name: '小爆炸', weight: 2, dmg: 4, aoe: true },
+    ] },
+    elite_box: { id: 'elite_box', name: '拳击熊猫', emote: '拳击熊猫.gif', hp: 62, elite: true, moves: [
+      { name: '刺拳连打', weight: 4, dmg: 4, hits: 3 },
+      { name: '重拳', weight: 2, dmg: 13 },
+      { name: '防守反击', weight: 2, block: 10, buffStr: 1 },
+      { name: '组合拳', weight: 2, dmg: 7, debuffVuln: 1 },
+    ] },
+    elite_naolong: { id: 'elite_naolong', name: '暴躁奶龙', emote: 'cute_白色奶龙.jpeg', hp: 68, elite: true, moves: [
+      { name: '奶龙冲撞', weight: 4, dmg: 11 },
+      { name: '甩尾', weight: 3, dmg: 6, hits: 2 },
+      { name: '龙威', weight: 2, block: 8, buffStr: 2 },
+      { name: '吐息', weight: 1, debuffWeak: 2, debuffVuln: 1 },
+    ] },
+    elite_subway: { id: 'elite_subway', name: '地铁老人', emote: '地铁老人.png', hp: 80, elite: true, moves: [
+      { name: '看手机', weight: 4, dmg: 11 },
+      { name: '让座风波', weight: 2, dmg: 5, aoe: true },
+      { name: '眯眼审视', weight: 2, debuffWeak: 2, debuffVuln: 2 },
+      { name: '装聋作哑', weight: 1, block: 12, heal: 6 },
+    ] },
+    boss_jiji: { id: 'boss_jiji', name: '急急熊猫王', emote: '熊猫_急急熊猫头.gif', hp: 125, boss: true, noActScale: true,
+      phase2: { str: 2, block: 8, text: '急急熊猫王进入暴走状态！' }, moves: [
+        { name: '急急拳', weight: 4, dmg: 7, hits: 2 },
+        { name: '急急冲撞', weight: 3, dmg: 14 },
+        { name: '急急咆哮', weight: 2, block: 8, buffStr: 1 },
+        { name: '急急乱打', weight: 1, dmg: 7, aoe: true },
+      ] },
+    boss_sleep: { id: 'boss_sleep', name: '摆烂大王', emote: '挂机.png', hp: 210, boss: true, noActScale: true,
+      phase2: { str: 2, block: 12, text: '摆烂大王不装了，开始暴走加班！' }, moves: [
+        { name: '咸鱼翻身', weight: 4, dmg: 14 },
+        { name: '带薪拉屎', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
+        { name: '摆烂领域', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
+        { name: '摸鱼养生', weight: 1, block: 14, heal: 6 },
+        { name: '暴走加班', weight: 3, phase: 2, dmg: 9, hits: 2 },
+      ] },
+    boss_404: { id: 'boss_404', name: '404 总台长', emote: '小电视_404.jpg', hp: 310, boss: true, noActScale: true,
+      phase2: { str: 2, block: 12, text: '404 总台长开启了最终错误模式！' }, moves: [
+        { name: '404 斩', weight: 4, dmg: 17 },
+        { name: '错误连击', weight: 3, dmg: 6, hits: 3 },
+        { name: '信号风暴', weight: 2, dmg: 10, aoe: true, debuffWeak: 1 },
+        { name: '雪花屏障', weight: 2, block: 20, buffStr: 2 },
+        { name: '断线重连', weight: 1, block: 8, heal: 10 },
+        { name: '删库跑路', weight: 3, phase: 2, dmg: 12, hits: 2, debuffVuln: 2 },
+        { name: '致命 404', weight: 3, phase: 2, dmg: 22 },
+      ] },
+  };
+  const SHOP_CARD_PRICE = { common: 45, uncommon: 70, rare: 105 };
+  const CARD_RARITY_WEIGHT = { common: 58, uncommon: 32, rare: 10 };
+
+  // ---------------------------------------------------------------------------
+  // 奇遇事件
+  // ---------------------------------------------------------------------------
+  const EVENTS = [
+    { id: 'e_tea', name: '豆沙茶话会', emote: '可爱李.jpg', text: '热情的粉丝端来热茶和点心，邀请远征队歇歇脚。',
+      options: [
+        { label: '接受招待', hint: '全体回复 18 点生命', ai: 3, apply: (run, a) => { a.healAll(18); return '大家喝下热茶，感觉浑身暖暖的。'; } },
+        { label: '打包点心', hint: '全体最大生命 +6 并回复 6', ai: 2, apply: (run, a) => { a.addMaxHpAll(6, 6); return '把点心打包带走，全队最大生命提升了！'; } },
+        { label: '留下买茶钱', hint: '获得 35 金币', ai: 2, apply: (run, a) => { a.gold(35); return '留下一点茶钱，粉丝硬塞回 35 金币。'; } },
+      ] },
+    { id: 'e_gacha', name: '表情包扭蛋机', emote: '小电视_摇摇晃晃.jpg', text: '一台还在闪烁的扭蛋机，里面似乎藏着稀有遗物，也可能只是普通零食。',
+      options: [
+        { label: '投币 20 金币', needGold:20, hint: '随机获得一件遗物（遗物已集齐则返还 50 金币）', ai: 3, apply: (run, a) => {
+          a.gold(-20); const r = a.grantRelic('random');
+          if (!r) { a.gold(50); return '扭蛋里是本幕限定贴纸，折现 50 金币返还。'; }
+          return '扭蛋里掉出了遗物「' + r + '」！'; } },
+        { label: '空手离开', hint: '获得 8 金币', ai: 1, apply: (run, a) => { a.gold(8); return '虽然没有扭蛋，但在地上捡到了 8 金币。'; } },
+      ] },
+    { id: 'e_panda', name: '迷路的熊猫', emote: '熊猫_不想玩啦！.jpg', text: '一只小熊猫举着“不知道直播间在哪”的牌子，眼泪汪汪地看着你们。',
+      options: [
+        { label: '送它回家', hint: '全体回复 10 生命，最大生命 +4', ai: 3, apply: (run, a) => { a.healAll(10); a.addMaxHpAll(4, 0); return '小熊猫的妈妈送来一筐竹笋表示感谢。'; } },
+        { label: '请它吃竹子（15 金币）', needGold:15, hint: '随机获得一张卡牌', ai: 2, apply: (run, a) => { a.gold(-15); const c = a.grantRandomCard(); return c ? '吃饱的熊猫送了你一张卡牌「' + c + '」。' : '熊猫吃饱后开心地走了。'; } },
+        { label: '顺走竹笋', hint: '获得 30 金币，全体失去 6 生命', ai: 1, apply: (run, a) => { a.gold(30); a.damageAll(6); return '你们顺走了竹笋，但心里有点不是滋味。'; } },
+      ] },
+    { id: 'e_dealer', name: '神秘商人', emote: '地铁老人.png', text: '一位戴着口罩的神秘商人打开了黑色行李箱：“年轻人，来看看？”',
+      options: [
+        { label: '花 35 金币买神秘卡包', needGold:35, hint: '随机获得一张卡牌并随机强化一张牌', ai: 3, apply: (run, a) => {
+          a.gold(-35); const c = a.grantRandomCard(); const u = a.upgradeRandom(1);
+          return '卡包里是「' + (c || '神秘卡牌') + '」' + (u.length ? '，还附赠对「' + u.join('、') + '」的顿悟！' : '。'); } },
+        { label: '花 40 金币买神秘礼盒', needGold:40, hint: '随机获得一件遗物（遗物已集齐则返还 60 金币）', ai: 2, apply: (run, a) => {
+          a.gold(-40); const r = a.grantRelic('random');
+          if (!r) { a.gold(60); return '礼盒里是空的，商人赔了你 60 金币。'; }
+          return '礼盒里是遗物「' + r + '」！'; } },
+        { label: '看看就走', hint: '获得 10 金币', ai: 1, apply: (run, a) => { a.gold(10); return '商人塞给你 10 金币路费，祝你一路顺风。'; } },
+      ] },
+    { id: 'e_storm', name: '弹幕风暴', emote: '小豆无语.gif', text: '直播间突然涌入大量节奏弹幕，屏幕都快看不清了。',
+      options: [
+        { label: '硬扛弹幕', hint: '全体失去 8 生命，获得 30 金币与一张随机卡牌', ai: 2, apply: (run, a) => {
+          a.damageAll(8); a.gold(30); const c = a.grantRandomCard();
+          return '你们顶着弹幕打完广告，获得报酬' + (c ? '和卡牌「' + c + '」' : '') + '。'; } },
+        { label: '关闭弹幕', hint: '全体回复 12 生命', ai: 3, apply: (run, a) => { a.healAll(12); return '世界清静了，大家的心情和伤口都好了不少。'; } },
+      ] },
+    { id: 'e_gym', name: '健身房特训', emote: '拳击熊猫.gif', text: '路边健身房的熊猫教练热情招手：“来都来了，练两组？”',
+      options: [
+        { label: '报名特训', hint: '全体失去 5 生命，随机强化两张牌', ai: 3, apply: (run, a) => {
+          a.damageAll(5); const u = a.upgradeRandom(2);
+          return u.length ? '挥汗如雨！「' + u.join('」「') + '」变强了。' : '练得酣畅淋漓，可惜没有可强化的牌。'; } },
+        { label: '做做拉伸', hint: '全体回复 15 生命', ai: 2, apply: (run, a) => { a.healAll(15); return '拉伸之后浑身轻松。'; } },
+        { label: '把旧器材卖了', hint: '获得 30 金币', ai: 1, apply: (run, a) => { a.gold(30); return '教练买下了你们带来的旧器材。'; } },
+      ] },
+    { id: 'e_pond', name: '摸鱼许愿池', emote: '摸鱼.jpg', text: '海滩边有一口会吐泡泡的许愿池，池子里游着几条咸鱼。',
+      options: [
+        { label: '投入 20 金币许愿', needGold:20, hint: '随机强化一张牌并回复 8 生命', ai: 3, apply: (run, a) => {
+          a.gold(-20); const u = a.upgradeRandom(1); a.healAll(8);
+          return u.length ? '许愿池泛起金光，「' + u.join('、') + '」得到了强化！' : '许愿池泛起金光，大家回复了 8 点生命。'; } },
+        { label: '捞一条咸鱼', hint: '获得 25 金币，全体失去 5 生命', ai: 1, apply: (run, a) => { a.gold(25); a.damageAll(5); return '徒手捞鱼被咸鱼拍了一脸，但卖了个好价钱。'; } },
+        { label: '合影留念', hint: '全体回复 10 生命', ai: 2, apply: (run, a) => { a.healAll(10); return '摆拍也很消耗体力的，好在心情变好了。'; } },
+      ] },
+    { id: 'e_karaoke', name: '深夜 KTV', emote: '变身偶像李.gif', text: '远征队路过一家深夜 KTV，里面传来熟悉的应援声。',
+      options: [
+        { label: '高歌一曲', hint: '全体回复 12 生命，随机获得一张卡牌', ai: 3, apply: (run, a) => {
+          a.healAll(12); const c = a.grantRandomCard();
+          return '唱得酣畅淋漓' + (c ? '，还从点歌机里掉出一张卡牌「' + c + '」' : '') + '。'; } },
+        { label: '给老板当托', hint: '获得 40 金币', ai: 2, apply: (run, a) => { a.gold(40); return '氛围组演员费到账：40 金币。'; } },
+      ] },
+    { id: 'e_museum', name: '表情包博物馆', emote: '熊猫_只是熊猫.jpg', text: '博物馆里收藏着历代经典表情包，管理员允许你们带走一张拓印。',
+      options: [
+        { label: '做一张拓印', hint: '随机获得一张卡牌（稀有概率提升）', ai: 3, apply: (run, a) => {
+          const c = a.grantRandomCard({ rarity: 'high' }); return '你拓印了一张「' + c + '」。'; } },
+        { label: '捐赠展品', hint: '随机强化两张牌', ai: 2, apply: (run, a) => {
+          const u = a.upgradeRandom(2); return u.length ? '管理员回赠了顿悟：「' + u.join('」「') + '」变强了。' : '管理员鞠了一躬。'; } },
+        { label: '买纪念币', hint: '获得 25 金币', ai: 1, apply: (run, a) => { a.gold(25); return '纪念币转手就卖了 25 金币。'; } },
+      ] },
+    { id: 'e_clean', name: '牌组精简站', emote: '写不完了.png', text: '一名强迫症发作的观众拦住你们：“你们的牌组太臃肿了，让我精简一下！”',
+      options: [
+        { label: '接受精简', hint: '每名玩家随机移除一张初始牌', ai: 4, apply: (run, a) => {
+          const r = a.removeStarterRandom(); return r.length ? '精简完成：移除了「' + r.join('」「') + '」。' : '实在没有可精简的初始牌了。'; } },
+        { label: '付费深度精简（20 金币）', needGold:20, hint: '额外随机移除两张初始牌', ai: 2, apply: (run, a) => {
+          a.gold(-20); const r = a.removeStarterRandom(2);
+          if (!r.length) { a.gold(20); return '没有可移除的初始牌了，观众把钱退了回来。'; }
+          return '深度精简完成：移除了「' + r.join('」「') + '」。'; } },
+        { label: '谢绝好意', hint: '获得 15 金币', ai: 1, apply: (run, a) => { a.gold(15); return '观众留下 15 金币的“咨询费”走了。'; } },
+      ] },
+  ];
+  const EVENT_MAP = {};
+  EVENTS.forEach(e => { EVENT_MAP[e.id] = e; });
+
+  // ---------------------------------------------------------------------------
+  // 房间 / 大厅（同屏多人 + 房主权限）
+  // ---------------------------------------------------------------------------
+  function randomRoomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
+    return 'DS-' + s;
+  }
+  function createRoom(opts) {
+    opts = opts || {};
+    const clsDefault = CLASSES[opts.cls] ? opts.cls : 'brawler';
+    const hostName = String(opts.name == null ? '' : opts.name).trim().slice(0, 12) || '豆沙队长';
+    const room = {
+      stage: 'lobby',
+      code: opts.code || randomRoomCode(),
+      seats: [{ id: 1, name: hostName, cls: clsDefault, auto: false }],
+      hostId: 1, nextId: 2,
+      difficulty: DIFFS[opts.difficulty] ? opts.difficulty : 'normal',
+      viewerId: 1,
+    };
+    return room;
+  }
+  function roomSeat(room, seatId) {
+    for (let i = 0; i < room.seats.length; i++) if (room.seats[i].id === seatId) return room.seats[i];
+    return null;
+  }
+  function roomHost(room) { return roomSeat(room, room.hostId); }
+  function roomIsHost(room, actorId) { return actorId === room.hostId; }
+  function roomCanEditSeat(room, actorId, seatId) { return actorId === room.hostId || actorId === seatId; }
+  function roomErr(msg) { return { ok: false, error: msg }; }
+  function roomSetClass(room, actorId, seatId, cls) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    const seat = roomSeat(room, seatId); if (!seat) return roomErr('没有这个座位');
+    if (!CLASSES[cls]) return roomErr('没有这个职业');
+    if (!roomCanEditSeat(room, actorId, seatId)) return roomErr('只有房主或本人可以更换职业');
+    seat.cls = cls; return { ok: true };
+  }
+  function roomCycleClass(room, actorId, seatId, dir) {
+    const seat = roomSeat(room, seatId); if (!seat) return roomErr('没有这个座位');
+    const idx = CLASS_IDS.indexOf(seat.cls);
+    const next = CLASS_IDS[(idx + (dir < 0 ? -1 : 1) + CLASS_IDS.length) % CLASS_IDS.length];
+    return roomSetClass(room, actorId, seatId, next);
+  }
+  function roomRename(room, actorId, seatId, name) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    const seat = roomSeat(room, seatId); if (!seat) return roomErr('没有这个座位');
+    if (!roomCanEditSeat(room, actorId, seatId)) return roomErr('只有房主或本人可以改名');
+    const clean = Array.from(String(name == null ? '' : name).replace(/\s+/g, ' ').trim()).slice(0, 12).join('');
+    if (!clean) return roomErr('昵称不能为空');
+    seat.name = clean; return { ok: true };
+  }
+  function roomAddPlayer(room, actorId, opts) {
+    opts = opts || {};
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    if (!roomIsHost(room, actorId)) return roomErr('只有房主可以添加本地玩家');
+    if (room.seats.length >= 4) return roomErr('最多 4 人同屏');
+    const id = room.nextId++;
+    const used = {}; room.seats.forEach(s => { used[s.cls] = (used[s.cls] || 0) + 1; });
+    let cls = opts.cls && CLASSES[opts.cls] ? opts.cls : CLASS_IDS.slice().sort((a, b) => (used[a] || 0) - (used[b] || 0))[0];
+    let name = String(opts.name == null ? '' : opts.name).trim().slice(0, 12) || ('队员' + id);
+    const seat = { id, name, cls, auto: opts.auto !== false };
+    room.seats.push(seat);
+    return { ok: true, seat };
+  }
+  function roomKick(room, actorId, seatId) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    if (!roomIsHost(room, actorId)) return roomErr('只有房主可以踢出玩家');
+    if (seatId === room.hostId) return roomErr('房主不能踢出自己，可先移交房主');
+    const idx = room.seats.findIndex(s => s.id === seatId);
+    if (idx < 0) return roomErr('没有这个座位');
+    room.seats.splice(idx, 1);
+    if (room.viewerId === seatId) room.viewerId = room.hostId;
+    return { ok: true };
+  }
+  function roomLeave(room, actorId, seatId) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    const idx = room.seats.findIndex(s => s.id === seatId);
+    if (idx < 0) return roomErr('没有这个座位');
+    const isSelf = actorId === seatId;
+    if (!isSelf && !roomIsHost(room, actorId)) return roomErr('只有房主可以移除其他玩家');
+    if (room.seats.length === 1) return roomErr('房间里只剩最后一人，无法离开');
+    room.seats.splice(idx, 1);
+    if (seatId === room.hostId) {
+      room.hostId = room.seats[0].id;
+    }
+    if (room.viewerId === seatId) room.viewerId = room.hostId;
+    return { ok: true };
+  }
+  function roomTransferHost(room, actorId, seatId) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    if (!roomIsHost(room, actorId)) return roomErr('只有房主可以移交房主');
+    const seat = roomSeat(room, seatId); if (!seat) return roomErr('没有这个座位');
+    if (seatId === room.hostId) return roomErr('对方已经是房主');
+    room.hostId = seatId;
+    return { ok: true };
+  }
+  function roomSetDifficulty(room, actorId, diff) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    if (!roomIsHost(room, actorId)) return roomErr('只有房主可以调整难度');
+    if (!DIFFS[diff]) return roomErr('未知难度');
+    room.difficulty = diff; return { ok: true };
+  }
+  function roomSetAuto(room, actorId, seatId, auto) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    if (!roomIsHost(room, actorId)) return roomErr('只有房主可以设置托管');
+    const seat = roomSeat(room, seatId); if (!seat) return roomErr('没有这个座位');
+    seat.auto = !!auto; return { ok: true };
+  }
+  function roomStart(room, actorId) {
+    if (room.stage !== 'lobby') return roomErr('远征已经开始');
+    if (!roomIsHost(room, actorId)) return roomErr('只有房主可以开始远征');
+    if (!room.seats.length) return roomErr('至少需要一名玩家');
+    room.stage = 'started';
+    return {
+      ok: true,
+      config: {
+        difficulty: room.difficulty,
+        players: room.seats.map(s => ({ name: s.name, cls: s.cls, auto: !!s.auto })),
+      },
+    };
+  }
+  function roomRestart(room) {
+    room.stage = 'lobby';
+    room.seats.forEach(s => { s.auto = s.id === room.hostId ? false : s.auto; });
+    room.viewerId = room.hostId;
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 远征 Run：创建、遗物、金币
+  // ---------------------------------------------------------------------------
+  function currentAct(run) { return ACTS[run.act - 1]; }
+  function hasRelic(run, id) { return run.relics.indexOf(id) >= 0; }
+  function addGold(run, delta) {
+    delta = Math.round(Number(delta) || 0);
+    if (delta > 0) { run.gold += delta; run.score += delta; run.goldEarned = (run.goldEarned || 0) + delta; }
+    else { run.gold = Math.max(0, run.gold + delta); }
+    return run.gold;
+  }
+  function addCardToPlayer(run, playerId, cardId, upgraded) {
+    const p = run.players.find(x => x.id === playerId);
+    if (!p || !CARDS[cardId]) return null;
+    const inst = makeCardInst(run, cardId, upgraded);
+    p.deck.push(inst);
+    return inst;
+  }
+  function grantRelic(run, id) {
+    const def = RELICS[id];
+    if (!def || run.relics.indexOf(id) >= 0) return null;
+    run.relics.push(id);
+    if (id === 'r_doll') run.players.forEach(p => { p.maxHp += 10; p.hp = Math.min(p.maxHp, p.hp + 10); });
+    if (id === 'r_heart') run.players.forEach(p => { p.maxHp += 18; p.hp = Math.min(p.maxHp, p.hp + 18); });
+    return def.name;
+  }
+  function randomRelicId(run, kind) {
+    let pool;
+    if (kind === 'boss') pool = BOSS_RELIC_POOL.filter(id => run.relics.indexOf(id) < 0);
+    else if (kind === 'elite') pool = ELITE_RELIC_POOL.filter(id => run.relics.indexOf(id) < 0);
+    else pool = SHOP_RELIC_POOL.filter(id => run.relics.indexOf(id) < 0);
+    if (!pool.length) return null;
+    return weightedPick(run, pool, id => RELIC_RARITY_WEIGHT[RELICS[id].rarity] || 10);
+  }
+  function createRun(opts) {
+    opts = opts || {};
+    const diffId = DIFFS[opts.difficulty] ? opts.difficulty : 'normal';
+    const diff = DIFFS[diffId];
+    const rawPlayers = (Array.isArray(opts.players) && opts.players.length ? opts.players.slice(0, 4) : [{ name: '豆沙队长', cls: 'brawler' }]);
+    const seed = seededDefault(opts.seed);
+    const run = {
+      v: 1, seed, rngState: seed, difficulty: diffId,
+      players: [], relics: [], gold: 0, goldEarned: 0, score: 0,
+      act: 1, step: 0, stage: 'map', choices: [],
+      battle: null, reward: null, event: null, shop: null,
+      usedEvents: [], shopRemovals: 0, cardSeq: 1,
+      battlesWon: 0, elitesWon: 0, bossesWon: 0, turnsTotal: 0, battleCount: 0,
+      damageDealt: 0, lastNormal: {}, notice: null, noticeSeq: 0, actIntro: true,
+      hostId: opts.hostId || 1, result: null,
+    };
+    rawPlayers.forEach((rp, i) => {
+      const cls = CLASSES[rp.cls] ? rp.cls : 'brawler';
+      let nm = String(rp.name == null ? '' : rp.name).trim().slice(0, 12) || ('队员' + (i + 1));
+      const p = { id: i + 1, name: nm, cls, auto: !!rp.auto, hp: CLASSES[cls].hp, maxHp: CLASSES[cls].hp, deck: [] };
+      STARTING_DECKS[cls].forEach(id => p.deck.push(makeCardInst(run, id, false)));
+      run.players.push(p);
+      const rid = CLASSES[cls].relic;
+      if (RELICS[rid] && run.relics.indexOf(rid) < 0) run.relics.push(rid);
+    });
+    run.gold = diff.startGold;
+    run.score = 0;
+    run.choices = genChoices(run);
+    return run;
+  }
+  function finalScoreOf(run) {
+    const diff = DIFFS[run.difficulty] || DIFFS.normal;
+    const modeFactor = MODE_FACTOR[run.players.length] || 1;
+    return Math.max(0, Math.floor(run.score * diff.score * modeFactor));
+  }
+  function pushNotice(run, text) {
+    run.notice = { text: String(text), seq: ++run.noticeSeq };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 地图节点
+  // ---------------------------------------------------------------------------
+  function genChoices(run) {
+    const act = currentAct(run);
+    if (run.step >= act.steps) return [{ type: 'boss' }];
+    if (run.step === 0) return [{ type: 'battle' }, { type: 'event' }];
+    if (run.step === act.steps - 1) return [{ type: 'rest' }, { type: 'shop' }];
+    const pool = [
+      { type: 'battle', w: 55 }, { type: 'elite', w: 38 }, { type: 'event', w: 40 },
+      { type: 'shop', w: 30 }, { type: 'rest', w: 28 },
+    ];
+    const picked = [];
+    while (picked.length < 2) {
+      const avail = pool.filter(x => picked.indexOf(x.type) < 0);
+      const c = weightedPick(run, avail, x => x.w);
+      if (c) picked.push(c.type);
+    }
+    if (!picked.some(t => t === 'battle' || t === 'elite')) {
+      picked[1] = rand(run) < 0.45 ? 'elite' : 'battle';
+      if (picked[0] === picked[1]) picked[1] = picked[1] === 'battle' ? 'elite' : 'battle';
+    }
+    shuffle(run, picked);
+    return picked.map(type => ({ type }));
+  }
+  function advanceStep(run) {
+    const act = currentAct(run);
+    if (run.step < act.steps) run.step += 1;
+    run.choices = genChoices(run);
+    run.stage = 'map';
+  }
+  function chooseNode(run, index) {
+    if (run.stage !== 'map') return { ok: false, error: '当前不在选路阶段' };
+    const opt = run.choices && run.choices[index];
+    if (!opt) return { ok: false, error: '无效的节点' };
+    const act = currentAct(run);
+    run.notice = null;
+    run.actIntro = false;
+    if (opt.type === 'boss') { startBattle(run, [act.boss], 'boss'); return { ok: true, kind: 'battle' }; }
+    if (opt.type === 'elite') { startBattle(run, pick(run, act.elites), 'elite'); return { ok: true, kind: 'battle' }; }
+    if (opt.type === 'battle') {
+      let keys = pick(run, act.normals);
+      if (act.normals.length > 1 && keys.join('+') === run.lastNormal[run.act]) keys = pick(run, act.normals);
+      run.lastNormal[run.act] = keys.join('+');
+      startBattle(run, keys, 'battle');
+      return { ok: true, kind: 'battle' };
+    }
+    if (opt.type === 'event') { startEvent(run); return { ok: true, kind: 'event' }; }
+    if (opt.type === 'shop') { startShop(run); return { ok: true, kind: 'shop' }; }
+    if (opt.type === 'rest') { run.stage = 'rest'; run.restInfo = null; return { ok: true, kind: 'rest' }; }
+    return { ok: false, error: '未知节点' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 战斗：初始化 / 敌人生成 / 意图
+  // ---------------------------------------------------------------------------
+  function syncPlayersFromBattle(run, B) {
+    B.players.forEach((bp, i) => { const rp = run.players[i]; if (rp) rp.hp = Math.max(0, bp.hp); });
+  }
+  function alivePlayers(B) { return B.players.filter(p => !p.down && p.hp > 0); }
+  function aliveEnemies(B) { return B.enemies.filter(e => e.hp > 0); }
+  function activePlayer(B) {
+    if (!B) return null;
+    const p = B.players[B.active];
+    return p && !p.down && p.hp > 0 ? p : null;
+  }
+  function playerById(B, id) { return B.players.find(p => p.id === id) || null; }
+  function enemyById(B, id) { return B.enemies.find(e => e.id === id) || null; }
+  function logBattle(run, B, text) {
+    if (!B) return;
+    B.log.push(String(text));
+    if (B.log.length > 120) B.log.splice(0, B.log.length - 120);
+  }
+  function nextAlivePlayer(B, startIdx) {
+    for (let i = startIdx; i < B.players.length; i++) if (!B.players[i].down && B.players[i].hp > 0) return B.players[i];
+    return null;
+  }
+  function spawnEnemy(run, key, idx) {
+    const def = ENEMIES[key];
+    if (!def) throw new Error('未知敌人: ' + key);
+    const diff = DIFFS[run.difficulty];
+    const n = run.players.length;
+    const actIdx = run.act - 1;
+    const actHp = def.noActScale ? 1 : ACT_HP[actIdx];
+    const actDmg = def.noActScale ? 1 : ACT_DMG[actIdx];
+    const hpScale = 1 + (n - 1) * (def.boss ? 1.55 : def.elite ? 1.5 : 1.45);
+    const hp = Math.max(1, Math.round(def.hp * actHp * diff.hp * hpScale));
+    const blockMult = (def.noActScale ? 1 : ACT_HP[actIdx]) * diff.hp * (1 + (n - 1) * 0.7);
+    return {
+      id: idx + 1, key, name: def.name, emote: def.emote, elite: !!def.elite, boss: !!def.boss,
+      hp, maxHp: hp, block: 0, strength: 0, weak: 0, vulnerable: 0, poison: 0, stun: 0,
+      phase: 1, phase2: def.phase2 || null, moves: def.moves,
+      dmgMult: diff.dmg * actDmg * (1 + (n - 1) * (def.boss ? 0.66 : 0.58)),
+      aoeMult: diff.dmg * actDmg * (1 + (n - 1) * 0.34),
+      blockMult: blockMult, lastMove: null, intent: null,
+    };
+  }
+  function rollEnemyIntent(run, B, e) {
+    if (e.hp <= 0) { e.intent = null; return; }
+    let cands = e.moves.filter(m => (m.phase || 1) <= e.phase);
+    if (cands.length > 1) {
+      const alt = cands.filter(m => m.name !== e.lastMove);
+      if (alt.length) cands = alt;
+    }
+    const m = weightedPick(run, cands, x => x.weight || 1);
+    if (!m) { e.intent = null; return; }
+    const aliveP = alivePlayers(B);
+    let targetId = null;
+    const needsTarget = (m.dmg && !m.aoe) || ((!m.aoe) && (m.debuffWeak || m.debuffVuln));
+    if (needsTarget && aliveP.length) targetId = pick(run, aliveP).id;
+    e.intent = { move: m, targetId: targetId };
+    e.lastMove = m.name;
+  }
+  function enemyHitBase(B, e, m) {
+    let d = Math.round((m.dmg || 0) * (m.aoe ? e.aoeMult : e.dmgMult));
+    d += e.strength || 0;
+    if (e.weak > 0) d = Math.floor(d * 0.75);
+    return Math.max(0, d);
+  }
+  function effectiveEnemyTarget(B, e) {
+    if (B.tauntId != null) {
+      const t = B.players.find(p => p.id === B.tauntId && !p.down);
+      if (t) return t.id;
+    }
+    const tid = e.intent && e.intent.targetId;
+    let p = null;
+    if (tid != null) p = B.players.find(x => x.id === tid && !x.down);
+    if (p) return p.id;
+    const aliveP = alivePlayers(B);
+    return aliveP.length ? aliveP[0].id : null;
+  }
+  function enemyIntentInfo(B, e) {
+    if (!e || !e.intent) return null;
+    const m = e.intent.move;
+    const parts = [];
+    if (e.stun > 0) parts.push({ icon: '💫', text: '眩晕中' });
+    if (m.dmg) {
+      const d = enemyHitBase(B, e, m);
+      parts.push({ icon: m.aoe ? '💥' : '⚔️', text: `${d}${m.hits > 1 ? '×' + m.hits : ''}${m.aoe ? ' 全体' : ''}` });
+    }
+    if (m.block) parts.push({ icon: '🛡️', text: String(Math.round(m.block * e.blockMult)) });
+    if (m.buffStr) parts.push({ icon: '💪', text: '+' + m.buffStr });
+    if (m.debuffWeak) parts.push({ icon: '🌀', text: '虚弱 ' + m.debuffWeak });
+    if (m.debuffVuln) parts.push({ icon: '💔', text: '易伤 ' + m.debuffVuln });
+    if (m.heal) parts.push({ icon: '💚', text: '+' + Math.round(m.heal * e.blockMult * 0.8) });
+    if (m.phase && m.phase > 1 && e.phase < m.phase) parts.push({ icon: '😡', text: '狂暴' });
+    const tid = effectiveEnemyTarget(B, e);
+    const single = !m.aoe && ((m.dmg) || (m.debuffWeak || m.debuffVuln));
+    const tp = single && tid != null ? playerById(B, tid) : null;
+    return {
+      name: m.name, parts, label: parts.map(p => p.icon + (p.text ? ' ' + p.text : '')).join(' '),
+      targetId: single && tid != null ? tid : null, targetName: tp ? tp.name : null,
+      stunned: e.stun > 0, aoe: !!m.aoe, isAttack: !!m.dmg,
+    };
+  }
+  function startBattle(run, enemyKeys, kind) {
+    const B = {
+      round: 0, active: 0, players: [], enemies: [], kind: kind || 'battle',
+      over: false, tauntId: null, log: [], kindLabel: kind || 'battle',
+    };
+    run.battleCount += 1;
+    run.players.forEach((rp, i) => {
+      const bp = {
+        id: rp.id, idx: i, name: rp.name, cls: rp.cls, auto: !!rp.auto,
+        hp: Math.max(1, rp.hp), maxHp: rp.maxHp,
+        block: 0, energy: 0, hand: [], drawPile: [], discardPile: [], exhaustPile: [],
+        strength: 0, dex: 0, thorns: 0, weak: 0, vulnerable: 0,
+        combo: 0, fans: 0, insight: 0, down: false,
+        bonusNextEnergy: 0, bonusNextDraw: 0, flags: {},
+      };
+      bp.drawPile = shuffle(run, rp.deck.map(inst => ({ uid: inst.uid, id: inst.id, upgraded: !!inst.upgraded })));
+      B.players.push(bp);
+    });
+    enemyKeys.forEach((key, i) => B.enemies.push(spawnEnemy(run, key, i)));
+    // 遗物：战斗开始效果
+    if (hasRelic(run, 'r_glove')) B.players.forEach(p => { p.combo += 2; });
+    if (hasRelic(run, 'r_amp')) B.players.forEach(p => { p.strength += 2; });
+    if (hasRelic(run, 'r_helmet')) B.players.forEach(p => { p.dex += 1; });
+    if (hasRelic(run, 'r_fish')) {
+      const add = 2 + (hasRelic(run, 'r_mushroom') ? 1 : 0);
+      B.enemies.forEach(e => { e.poison += add; });
+    }
+    B.enemies.forEach(e => rollEnemyIntent(run, B, e));
+    run.battle = B;
+    run.stage = 'battle';
+    run.turnsTotal = run.turnsTotal || 0;
+    const first = B.players.find(p => !p.down);
+    if (!first) { resolveDefeat(run, B); return; }
+    B.active = first.idx;
+    B.round = 1;
+    run.turnsTotal += 1;
+    logBattle(run, B, `—— 第 1 回合 · ${first.name} 的回合 ——`);
+    beginPlayerTurn(run, B, true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 战斗：基础数值与效果
+  // ---------------------------------------------------------------------------
+  function gainBlock(p, n) {
+    const amt = Math.max(0, Math.floor(n) + (p.dex || 0));
+    if (amt > 0) p.block += amt;
+    return amt;
+  }
+  function healBattlePlayer(p, n) {
+    if (!p || p.down) return 0;
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + Math.max(0, Math.floor(n)));
+    return p.hp - before;
+  }
+  function addCombo(p, n) { p.combo = (p.combo || 0) + Math.max(0, Math.floor(n)) + (p.flags && p.flags.extraCombo ? 1 : 0); }
+  function addFans(p, n) { p.fans = (p.fans || 0) + Math.max(0, Math.floor(n)) + (p.flags && p.flags.extraFans ? 1 : 0); }
+  function applyPlayerBuff(p, obj) {
+    if (!p || !obj) return;
+    if (obj.strength) p.strength += obj.strength;
+    if (obj.dex) p.dex += obj.dex;
+    if (obj.thorns) p.thorns += obj.thorns;
+  }
+  function applyPoison(run, B, source, e, n) {
+    if (!e || e.hp <= 0 || n <= 0) return 0;
+    let amt = Math.floor(n);
+    if (hasRelic(run, 'r_mushroom')) amt += 1;
+    if (source && source.flags && source.flags.poisonBonus) amt += source.flags.poisonBonus;
+    e.poison += amt;
+    return amt;
+  }
+  function applyEnemyStatus(run, B, source, e, obj) {
+    if (!e || e.hp <= 0 || !obj) return;
+    if (obj.poison) applyPoison(run, B, source, e, obj.poison);
+    if (obj.weak) e.weak += obj.weak;
+    if (obj.vuln) e.vulnerable += obj.vuln;
+    if (obj.stun) e.stun += obj.stun;
+  }
+  function damageEnemy(run, B, e, amount, opts) {
+    if (!e || e.hp <= 0) return 0;
+    opts = opts || {};
+    let amt = Math.max(0, Math.floor(amount));
+    if (!opts.ignoreBlock) {
+      const absorbed = Math.min(e.block, amt);
+      e.block -= absorbed; amt -= absorbed;
+    }
+    if (amt <= 0) return 0;
+    e.hp = Math.max(0, e.hp - amt);
+    run.damageDealt = (run.damageDealt || 0) + amt;
+    if (e.hp <= 0) {
+      e.intent = null;
+      logBattle(run, B, `${e.name} 被击败了！`);
+    } else if (e.phase === 1 && e.phase2 && e.hp <= Math.floor(e.maxHp * 0.5)) {
+      e.phase = 2;
+      e.strength += e.phase2.str || 0;
+      e.block += Math.round((e.phase2.block || 0) * e.blockMult);
+      logBattle(run, B, e.phase2.text);
+    }
+    return amt;
+  }
+  function triggerPoisonOnEnemy(run, B, e) {
+    if (!e || e.hp <= 0 || !(e.poison > 0)) return 0;
+    const dmg = e.poison;
+    const dealt = damageEnemy(run, B, e, dmg, { ignoreBlock: true });
+    logBattle(run, B, `${e.name} 受到 ${dealt} 点毒素伤害`);
+    return dealt;
+  }
+  function calcPlayerHit(run, p, e, base) {
+    let dmg = Math.max(0, Math.floor(base) + (p.strength || 0));
+    if (hasRelic(run, 'r_claw')) dmg += 1;
+    if (p.weak > 0) dmg = Math.floor(dmg * 0.75);
+    if (e && e.vulnerable > 0) dmg = Math.floor(dmg * 1.5);
+    return Math.max(0, dmg);
+  }
+  function attackEnemy(run, B, p, e, base) {
+    if (!e || e.hp <= 0) return 0;
+    const dmg = calcPlayerHit(run, p, e, base);
+    const dealt = damageEnemy(run, B, e, dmg);
+    if (dmg > 0) logBattle(run, B, `${p.name} 对 ${e.name} 造成 ${dmg} 点伤害${dealt < dmg ? '（被格挡 ' + (dmg - dealt) + '）' : ''}`);
+    return dmg;
+  }
+  function damagePlayer(run, B, target, amount, srcLabel) {
+    if (!target || target.down) return 0;
+    let amt = Math.max(0, Math.floor(amount));
+    const absorbed = Math.min(target.block, amt);
+    target.block -= absorbed; amt -= absorbed;
+    let loss = 0;
+    if (amt > 0) {
+      loss = Math.min(target.hp, amt);
+      target.hp = Math.max(0, target.hp - amt);
+      if (target.hp <= 0) {
+        target.down = true; target.hp = 0; target.block = 0; target.hand = [];
+        logBattle(run, B, `${target.name} 倒下了！`);
+      }
+    }
+    if (srcLabel) logBattle(run, B, `${target.name} 受到 ${loss} 点伤害${absorbed > 0 ? '（格挡 ' + absorbed + '）' : ''}`);
+    return loss;
+  }
+  function enemyDamageToPlayer(target, rawBase) {
+    let d = Math.max(0, rawBase);
+    if (target.vulnerable > 0) d = Math.floor(d * 1.5);
+    return d;
+  }
+  function performEnemyMove(run, B, e) {
+    const it = e.intent; if (!it) return;
+    const m = it.move;
+    if (!alivePlayers(B).length) return;
+    logBattle(run, B, `${e.name} 使用了「${m.name}」`);
+    if (m.dmg) {
+      const dmgBase = enemyHitBase(B, e, m);
+      const hits = m.hits || 1;
+      if (m.aoe) {
+        for (let h = 0; h < hits; h++) {
+          alivePlayers(B).slice().forEach(tp => {
+            if (e.hp <= 0 || tp.down) return;
+            const d = enemyDamageToPlayer(tp, dmgBase);
+            damagePlayer(run, B, tp, d, `${e.name} 的攻击`);
+            if (tp.thorns > 0 && e.hp > 0) {
+              const td = Math.max(0, tp.thorns);
+              damageEnemy(run, B, e, td, { ignoreBlock: true });
+              logBattle(run, B, `${tp.name} 的荆棘对 ${e.name} 造成 ${td} 点伤害`);
+            }
+          });
+        }
+      } else {
+        const tp = playerById(B, effectiveEnemyTarget(B, e));
+        if (tp) {
+          for (let h = 0; h < hits; h++) {
+            if (e.hp <= 0 || tp.down) break;
+            const d = enemyDamageToPlayer(tp, dmgBase);
+            damagePlayer(run, B, tp, d, `${e.name} 的攻击`);
+            if (tp.thorns > 0 && e.hp > 0) {
+              const td = Math.max(0, tp.thorns);
+              damageEnemy(run, B, e, td, { ignoreBlock: true });
+              logBattle(run, B, `${tp.name} 的荆棘对 ${e.name} 造成 ${td} 点伤害`);
+            }
+          }
+        }
+      }
+    }
+    if (e.hp <= 0) return;
+    if (m.block) e.block += Math.round(m.block * e.blockMult);
+    if (m.buffStr) e.strength += m.buffStr;
+    if (m.heal) e.hp = Math.min(e.maxHp, e.hp + Math.round(m.heal * e.blockMult * 0.8));
+    if (m.debuffWeak || m.debuffVuln) {
+      const targets = m.aoe ? alivePlayers(B) : [playerById(B, effectiveEnemyTarget(B, e))].filter(Boolean);
+      targets.forEach(tp => {
+        if (tp && !tp.down) {
+          if (m.debuffWeak) tp.weak += m.debuffWeak;
+          if (m.debuffVuln) tp.vulnerable += m.debuffVuln;
+        }
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 战斗：抽牌、回合流转、出牌
+  // ---------------------------------------------------------------------------
+  function drawCards(run, B, p, n) {
+    let drawn = 0;
+    for (let i = 0; i < n; i++) {
+      if (p.hand.length >= MAX_HAND) break;
+      if (!p.drawPile.length) {
+        if (!p.discardPile.length) break;
+        p.drawPile = shuffle(run, p.discardPile.splice(0, p.discardPile.length));
+      }
+      const c = p.drawPile.pop();
+      if (c) { p.hand.push(c); drawn++; }
+    }
+    return drawn;
+  }
+  function beginPlayerTurn(run, B, isFirst) {
+    const p = B.players[B.active];
+    if (!p || p.down) return;
+    p.flags = p.flags || {};
+    p.flags.cardsPlayedThisTurn = 0;
+    p.flags.attacksThisTurn = 0;
+    p.flags.aiPlaysThisTurn = 0;
+    // 格挡：守卫保留一半（不动如山则全部），其他职业清零
+    let keep = 0;
+    if (p.cls === 'guardian') keep = p.flags.fullKeepBlock ? p.block : Math.floor(p.block * 0.5);
+    p.block = Math.max(0, keep);
+    // 能量
+    const maxE = 3 + (hasRelic(run, 'r_bottle') ? 1 : 0);
+    p.energy = maxE + (p.bonusNextEnergy || 0);
+    p.bonusNextEnergy = 0;
+    // 回合开始遗物格挡
+    let startBlock = 0;
+    if (hasRelic(run, 'r_shell')) startBlock += 3;
+    if (hasRelic(run, 'r_belt')) startBlock += 2;
+    if (startBlock > 0) gainBlock(p, startBlock);
+    // 抽牌
+    let drawN = 5 + (hasRelic(run, 'r_shades') ? 1 : 0) - (hasRelic(run, 'r_bottle') ? 1 : 0);
+    drawN = Math.max(1, drawN);
+    drawN += (p.bonusNextDraw || 0);
+    p.bonusNextDraw = 0;
+    if (isFirst && hasRelic(run, 'r_clock')) drawN += 2;
+    drawCards(run, B, p, drawN);
+  }
+  function cardCost(run, p, inst) {
+    let cost = cardInstBaseCost(inst);
+    if (hasRelic(run, 'r_book') && p && p.flags && (p.flags.cardsPlayedThisTurn || 0) === 0) cost = Math.max(0, cost - 1);
+    return Math.max(0, cost);
+  }
+  function targetRequirement(run, handIndex) {
+    const B = run.battle;
+    if (!B) return { kind: 'none', auto: null };
+    const p = activePlayer(B);
+    if (!p) return { kind: 'none', auto: null };
+    const inst = p.hand[handIndex];
+    if (!inst) return { kind: 'none', auto: null };
+    const def = CARDS[inst.id];
+    if (def.target === 'enemy') {
+      const list = aliveEnemies(B);
+      return { kind: 'enemy', auto: list.length === 1 ? list[0].id : null };
+    }
+    if (def.target === 'ally') {
+      const list = alivePlayers(B);
+      return { kind: 'ally', auto: list.length === 1 ? list[0].id : null };
+    }
+    return { kind: 'none', auto: null };
+  }
+  function makeCardCtx(run, B, p, inst, enemy, ally) {
+    const v = cardInstValues(inst);
+    return {
+      run: run, B: B, p: p, card: inst, def: CARDS[inst.id], v: v, target: enemy, ally: ally,
+      aliveEnemies: () => aliveEnemies(B),
+      alivePlayers: () => alivePlayers(B),
+      attack: (e, base) => attackEnemy(run, B, p, e, base),
+      attackTimes: (e, base, times) => {
+        let tot = 0;
+        for (let i = 0; i < times; i++) { if (!e || e.hp <= 0) break; tot += attackEnemy(run, B, p, e, base); }
+        return tot;
+      },
+      attackAll: (base) => {
+        let tot = 0;
+        aliveEnemies(B).slice().forEach(e => { if (e.hp > 0) tot += attackEnemy(run, B, p, e, base); });
+        return tot;
+      },
+      block: (n) => gainBlock(p, n),
+      blockFor: (t, n) => gainBlock(t || p, n),
+      blockAll: (n) => { alivePlayers(B).forEach(x => gainBlock(x, n)); },
+      poison: (e, n) => applyPoison(run, B, p, e, n),
+      poisonAll: (n) => { aliveEnemies(B).forEach(e => applyPoison(run, B, p, e, n)); },
+      apply: (e, obj) => applyEnemyStatus(run, B, p, e, obj),
+      applyAll: (obj) => { aliveEnemies(B).forEach(e => applyEnemyStatus(run, B, p, e, obj)); },
+      triggerPoison: (e) => triggerPoisonOnEnemy(run, B, e),
+      buff: (obj) => applyPlayerBuff(p, obj),
+      buffAll: (obj) => { alivePlayers(B).forEach(x => applyPlayerBuff(x, obj)); },
+      combo: (n) => addCombo(p, n),
+      fans: (n) => addFans(p, n),
+      insight: (n) => { p.insight = (p.insight || 0) + n; },
+      comboValue: () => p.combo || 0,
+      fansValue: () => p.fans || 0,
+      insightValue: () => p.insight || 0,
+      takeCombo: () => { const c = p.combo || 0; p.combo = 0; return c; },
+      takeInsight: () => { const c = p.insight || 0; p.insight = 0; return c; },
+      draw: (n) => drawCards(run, B, p, n),
+      drawFor: (t, n) => {
+        const tp = t || p;
+        if (B.players[B.active] === tp) drawCards(run, B, tp, n);
+        else tp.bonusNextDraw = (tp.bonusNextDraw || 0) + n;
+      },
+      energy: (n) => { p.energy += n; },
+      energyFor: (t, n) => {
+        const tp = t || p;
+        if (B.players[B.active] === tp) tp.energy += n;
+        else tp.bonusNextEnergy = (tp.bonusNextEnergy || 0) + n;
+      },
+      heal: (n) => healBattlePlayer(p, n),
+      healAll: (n) => { alivePlayers(B).forEach(x => healBattlePlayer(x, n)); },
+      gold: (n) => { addGold(run, n); },
+      taunt: () => { B.tauntId = p.id; },
+    };
+  }
+  function playCard(run, handIndex, targetId) {
+    if (!run || run.stage !== 'battle' || !run.battle) return { ok: false, error: '当前不在战斗中' };
+    const B = run.battle;
+    if (B.over) return { ok: false, error: '战斗已结束' };
+    const p = activePlayer(B);
+    if (!p) return { ok: false, error: '没有可行动的玩家' };
+    if (!Number.isInteger(handIndex) || handIndex < 0 || handIndex >= p.hand.length) return { ok: false, error: '手牌不存在' };
+    const inst = p.hand[handIndex];
+    const def = CARDS[inst.id];
+    const cost = cardCost(run, p, inst);
+    if (p.energy < cost) return { ok: false, error: '能量不足' };
+    let enemy = null, ally = null;
+    if (def.target === 'enemy') {
+      const list = aliveEnemies(B);
+      if (!list.length) return { ok: false, error: '没有敌人' };
+      if (targetId != null) {
+        enemy = list.find(e => e.id === targetId) || null;
+        if (!enemy) return { ok: false, needTarget: 'enemy', error: '目标无效' };
+      } else if (list.length === 1) enemy = list[0];
+      else return { ok: false, needTarget: 'enemy', error: '请选择目标' };
+    } else if (def.target === 'ally') {
+      const list = alivePlayers(B);
+      if (targetId != null) {
+        ally = list.find(x => x.id === targetId) || null;
+        if (!ally) return { ok: false, needTarget: 'ally', error: '目标无效' };
+      } else if (list.length === 1) ally = list[0];
+      else return { ok: false, needTarget: 'ally', error: '请选择目标' };
+    }
+    p.energy -= cost;
+    p.hand.splice(handIndex, 1);
+    p.flags.cardsPlayedThisTurn = (p.flags.cardsPlayedThisTurn || 0) + 1;
+    p.flags.totalCardsPlayed = (p.flags.totalCardsPlayed || 0) + 1;
+    if (def.type === 'attack') p.flags.attacksThisTurn = (p.flags.attacksThisTurn || 0) + 1;
+    // 职业被动资源（在卡牌结算前获得）
+    if (p.cls === 'brawler' && def.type === 'attack') addCombo(p, 1);
+    if (p.cls === 'idol') addFans(p, 1);
+    if (p.cls === 'warlock' && (def.type === 'skill' || def.type === 'power')) p.insight = (p.insight || 0) + 1;
+    const ctx = makeCardCtx(run, B, p, inst, enemy, ally);
+    logBattle(run, B, `${p.name} 打出「${cardInstName(inst)}」`);
+    def.play(ctx);
+    // 遗物：出牌后效果
+    if (hasRelic(run, 'r_stick') && p.flags.cardsPlayedThisTurn === 1) addFans(p, 1);
+    if (hasRelic(run, 'r_band') && p.flags.cardsPlayedThisTurn === 3) gainBlock(p, 4);
+    // 卡牌去向
+    if (def.exhaust || def.type === 'power') p.exhaustPile.push(inst);
+    else p.discardPile.push(inst);
+    // 战斗结束判定
+    if (aliveEnemies(B).length === 0) resolveBattleWin(run, B);
+    return { ok: true, played: def.name, cost: cost };
+  }
+  function endTurn(run) {
+    if (!run || run.stage !== 'battle' || !run.battle) return { ok: false, error: '当前不在战斗中' };
+    const B = run.battle;
+    if (B.over) return { ok: false, error: '战斗已结束' };
+    const p = activePlayer(B);
+    if (!p) return { ok: false, error: '没有可行动的玩家' };
+    // 弃掉手牌
+    if (p.hand.length) { Array.prototype.push.apply(p.discardPile, p.hand); p.hand = []; }
+    // 回合结束：自身虚弱 / 易伤衰减
+    if (p.weak > 0) p.weak -= 1;
+    if (p.vulnerable > 0) p.vulnerable -= 1;
+    // 下一位存活玩家
+    const next = nextAlivePlayer(B, B.active + 1);
+    if (next) {
+      B.active = next.idx;
+      run.turnsTotal += 1;
+      logBattle(run, B, `—— 第 ${B.round} 回合 · ${next.name} 的回合 ——`);
+      beginPlayerTurn(run, B, false);
+      return { ok: true, next: next.id };
+    }
+    // 敌人行动
+    enemyPhase(run, B);
+    if (run.stage !== 'battle' || B.over) return { ok: true, enemyPhase: true, stage: run.stage };
+    const first = nextAlivePlayer(B, 0);
+    if (!first) { resolveDefeat(run, B); return { ok: true, enemyPhase: true, stage: 'result' }; }
+    B.round += 1;
+    B.tauntId = null;
+    B.active = first.idx;
+    run.turnsTotal += 1;
+    logBattle(run, B, `—— 第 ${B.round} 回合 · ${first.name} 的回合 ——`);
+    beginPlayerTurn(run, B, false);
+    return { ok: true, newRound: true };
+  }
+  function enemyPhase(run, B) {
+    // 敌人行动前清空格挡
+    B.enemies.forEach(e => { if (e.hp > 0) e.block = 0; });
+    // 毒素结算
+    for (const e of B.enemies) {
+      if (e.hp <= 0) continue;
+      if (e.poison > 0) {
+        triggerPoisonOnEnemy(run, B, e);
+        if (e.hp > 0) e.poison -= 1; else e.poison = 0;
+        if (aliveEnemies(B).length === 0) { resolveBattleWin(run, B); return; }
+      }
+    }
+    for (const e of B.enemies) {
+      if (e.hp <= 0) continue;
+      if (e.stun > 0) {
+        e.stun -= 1;
+        logBattle(run, B, `${e.name} 被眩晕，无法行动`);
+      } else {
+        performEnemyMove(run, B, e);
+      }
+      if (aliveEnemies(B).length === 0) { resolveBattleWin(run, B); return; }
+      if (alivePlayers(B).length === 0) { resolveDefeat(run, B); return; }
+    }
+    B.enemies.forEach(e => {
+      if (e.hp <= 0) return;
+      if (e.weak > 0) e.weak -= 1;
+      if (e.vulnerable > 0) e.vulnerable -= 1;
+      rollEnemyIntent(run, B, e);
+    });
+  }
+  function rollCardRarity(run, boosted) {
+    const act = run.act;
+    const rare = 8 + (act - 1) * 5 + (boosted ? 8 : 0);
+    const uncommon = 32 + (act - 1) * 2 + (boosted ? 2 : 0);
+    const common = Math.max(5, 100 - rare - uncommon);
+    const r = rand(run) * (common + uncommon + rare);
+    if (r < rare) return 'rare';
+    if (r < rare + uncommon) return 'uncommon';
+    return 'common';
+  }
+  function genCardReward(run, count, boosted) {
+    const clsList = [];
+    run.players.forEach(p => { if (clsList.indexOf(p.cls) < 0) clsList.push(p.cls); });
+    clsList.push('neutral');
+    const opts = [];
+    const used = {};
+    let guard = 0;
+    while (opts.length < count && guard++ < 120) {
+      const rarity = rollCardRarity(run, boosted);
+      const cls = pick(run, clsList);
+      let pool = REWARD_BY_CLASS[cls].filter(id => CARDS[id].rarity === rarity && !used[id]);
+      if (!pool.length) pool = REWARD_BY_CLASS[cls].filter(id => !used[id]);
+      if (!pool.length) continue;
+      const id = pick(run, pool);
+      used[id] = true;
+      const upChance = (boosted ? 0.14 : 0.04) + (run.act - 1) * 0.04;
+      opts.push({ cardId: id, upgraded: rand(run) < upChance });
+    }
+    return opts;
+  }
+  function resolveBattleWin(run, B) {
+    if (B.over) return;
+    B.over = true;
+    syncPlayersFromBattle(run, B);
+    const kind = B.kind;
+    const act = run.act;
+    run.battlesWon += 1;
+    if (kind === 'elite') run.elitesWon += 1;
+    if (kind === 'boss') run.bossesWon += 1;
+    const baseScore = kind === 'boss' ? (400 + act * 100) : kind === 'elite' ? (160 + act * 30) : (60 + act * 20);
+    run.score += baseScore;
+    // 复活倒地队友
+    const reviveRatio = hasRelic(run, 'r_medkit') ? 0.5 : 0.3;
+    run.players.forEach(p => { if (p.hp <= 0) p.hp = Math.max(1, Math.floor(p.maxHp * reviveRatio)); });
+    // 战斗胜利回血遗物
+    const healN = (hasRelic(run, 'r_badge') ? 4 : 0) + (hasRelic(run, 'r_medkit') ? 3 : 0);
+    if (healN > 0) run.players.forEach(p => { p.hp = Math.min(p.maxHp, p.hp + healN); });
+    // 金币
+    const diff = DIFFS[run.difficulty];
+    let gold = kind === 'boss' ? (75 + act * 10) : kind === 'elite' ? (42 + act * 8) : (18 + act * 4);
+    gold = Math.round(gold * diff.gold) + randInt(run, 9) - 4;
+    if (hasRelic(run, 'r_trophy')) gold += 25;
+    if (hasRelic(run, 'r_egg')) gold += 40;
+    gold = Math.max(0, gold);
+    addGold(run, gold);
+    logBattle(run, B, `战斗胜利！获得 ${gold} 金币`);
+    // 奖励
+    const isBoss = kind === 'boss';
+    const isElite = kind === 'elite';
+    const cardCount = (isBoss || isElite ? 4 : 3) + (hasRelic(run, 'r_clover') ? 1 : 0);
+    const cardOptions = genCardReward(run, cardCount, isBoss || isElite);
+    let relicOptions = [];
+    if (isBoss) {
+      const pool = BOSS_RELIC_POOL.filter(id => run.relics.indexOf(id) < 0);
+      const copy = pool.slice();
+      for (let i = 0; i < 2 && copy.length; i++) {
+        const id = weightedPick(run, copy, x => x === 'r_bottle' ? 45 : 55);
+        if (id) { relicOptions.push(id); copy.splice(copy.indexOf(id), 1); }
+      }
+    } else if (isElite) {
+      const id = randomRelicId(run, 'elite');
+      if (id) relicOptions = [id];
+    }
+    run.reward = {
+      kind: kind, act: act, boss: isBoss, elite: isElite, gold: gold,
+      cardOptions: cardOptions, relicOptions: relicOptions,
+      cardPicked: false, cardSkipped: false, pickedIndex: -1, pickedCard: null,
+      relicTaken: false, pickedRelicIndex: -1, pickedRelic: null,
+      scoreGain: baseScore + gold,
+    };
+    run.stage = 'reward';
+    B.players.forEach(p => { p.hand = []; });
+  }
+  function resolveDefeat(run, B) {
+    if (B) {
+      if (B.over) return;
+      B.over = true;
+      syncPlayersFromBattle(run, B);
+    }
+    finishRun(run, false);
+  }
+  function finishRun(run, victory) {
+    if (run.stage === 'result') return;
+    const diff = DIFFS[run.difficulty] || DIFFS.normal;
+    const n = run.players.length;
+    const modeFactor = MODE_FACTOR[n] || 1;
+    if (victory) run.score += 1500;
+    const finalScore = Math.max(0, Math.floor(run.score * diff.score * modeFactor));
+    run.stage = 'result';
+    run.reward = null;
+    run.result = {
+      victory: !!victory, score: finalScore, rawScore: run.score,
+      difficulty: run.difficulty, diffName: diff.name, diffFactor: diff.score,
+      players: n, modeFactor: modeFactor,
+      act: run.act, actName: currentAct(run).name,
+      bosses: run.bossesWon, battles: run.battlesWon, elites: run.elitesWon,
+      goldEarned: run.goldEarned || 0,
+      classes: run.players.map(p => p.cls), names: run.players.map(p => p.name),
+      victory: !!victory,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 奖励流程
+  // ---------------------------------------------------------------------------
+  function eligibleOwnersForCard(run, cardId) {
+    const def = CARDS[cardId];
+    if (!def) return [];
+    return run.players.filter(p => def.cls === 'neutral' || p.cls === def.cls).map(p => p.id);
+  }
+  function rewardPickCard(run, index, ownerId) {
+    if (!run || run.stage !== 'reward' || !run.reward) return { ok: false, error: '当前没有奖励' };
+    const R = run.reward;
+    if (R.cardPicked) return { ok: false, error: '已经选过卡牌' };
+    const opt = R.cardOptions && R.cardOptions[index];
+    if (!opt) return { ok: false, error: '无效的卡牌选项' };
+    const eligible = eligibleOwnersForCard(run, opt.cardId);
+    if (!eligible.length) return { ok: false, error: '没有可用该卡牌的玩家' };
+    let pid = ownerId;
+    if (pid == null) {
+      if (eligible.length === 1) pid = eligible[0];
+      else return { ok: false, needOwner: true, eligible: eligible };
+    }
+    if (eligible.indexOf(pid) < 0) return { ok: false, needOwner: true, eligible: eligible, error: '该玩家无法使用这张牌' };
+    addCardToPlayer(run, pid, opt.cardId, opt.upgraded);
+    R.cardPicked = true; R.cardSkipped = false; R.pickedIndex = index;
+    R.pickedCard = { cardId: opt.cardId, upgraded: opt.upgraded, ownerId: pid };
+    return { ok: true };
+  }
+  function rewardSkipCard(run) {
+    if (!run || run.stage !== 'reward' || !run.reward) return { ok: false, error: '当前没有奖励' };
+    const R = run.reward;
+    if (R.cardPicked) return { ok: false, error: '已经选过卡牌' };
+    R.cardPicked = true; R.cardSkipped = true;
+    addGold(run, 10);
+    return { ok: true };
+  }
+  function rewardPickRelic(run, index) {
+    if (!run || run.stage !== 'reward' || !run.reward) return { ok: false, error: '当前没有奖励' };
+    const R = run.reward;
+    if (R.relicTaken) return { ok: false, error: '已经选过遗物' };
+    const id = R.relicOptions && R.relicOptions[index];
+    if (!id) return { ok: false, error: '无效的遗物选项' };
+    grantRelic(run, id);
+    R.relicTaken = true; R.pickedRelicIndex = index; R.pickedRelic = id;
+    return { ok: true };
+  }
+  function rewardContinue(run) {
+    if (!run || run.stage !== 'reward' || !run.reward) return { ok: false, error: '当前没有奖励' };
+    const R = run.reward;
+    if (!R.cardPicked) return { ok: false, error: '请先选择一张卡牌或跳过' };
+    if (R.relicOptions && R.relicOptions.length && !R.relicTaken) return { ok: false, error: '请先选择一件遗物' };
+    const wasBoss = R.boss;
+    run.reward = null;
+    run.battle = null;
+    if (wasBoss) {
+      if (run.act >= ACTS.length) { finishRun(run, true); return { ok: true, victory: true }; }
+      run.act += 1; run.step = 0;
+      if (hasRelic(run, 'r_map')) run.players.forEach(p => { p.hp = Math.min(p.maxHp, p.hp + 10); });
+      run.choices = genChoices(run);
+      run.stage = 'map';
+      run.actIntro = true;
+      pushNotice(run, `进入${currentAct(run).name}，全队稍作调整。`);
+      return { ok: true, nextAct: true };
+    }
+    advanceStep(run);
+    return { ok: true, next: 'map' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 奇遇事件：流程与奖励辅助
+  // ---------------------------------------------------------------------------
+  function grantRandomCardToRun(run, opts) {
+    opts = opts || {};
+    const poolCls = [];
+    run.players.forEach(p => { if (poolCls.indexOf(p.cls) < 0) poolCls.push(p.cls); });
+    poolCls.push('neutral');
+    const boosted = opts.rarity === 'high';
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const rarity = rollCardRarity(run, boosted);
+      for (let tries = 0; tries < 12; tries++) {
+        const cls = pick(run, poolCls);
+        const ids = REWARD_BY_CLASS[cls].filter(id => CARDS[id].rarity === rarity);
+        if (!ids.length) continue;
+        const cardId = pick(run, ids);
+        const owners = run.players.filter(p => (CARDS[cardId].cls === 'neutral' || p.cls === CARDS[cardId].cls) && p.deck.length < 40);
+        if (!owners.length) continue;
+        const owner = pick(run, owners);
+        const inst = addCardToPlayer(run, owner.id, cardId, false);
+        if (inst) return CARDS[cardId].name + '（' + owner.name + '）';
+      }
+    }
+    return null;
+  }
+  function upgradeRandomCards(run, n) {
+    const cands = [];
+    run.players.forEach(p => p.deck.forEach(inst => { if (!inst.upgraded) cands.push(inst); }));
+    shuffle(run, cands);
+    const names = [];
+    for (let i = 0; i < Math.min(n, cands.length); i++) {
+      cands[i].upgraded = true;
+      names.push(cardInstName(cands[i]));
+    }
+    return names;
+  }
+  function removeStarterCardsRandom(run, n) {
+    const removed = [];
+    const isStarter = inst => CARDS[inst.id] && CARDS[inst.id].rarity === 'starter';
+    if (n == null) {
+      run.players.forEach(p => {
+        if (p.deck.length <= 5) return;
+        const cands = p.deck.filter(isStarter);
+        if (!cands.length) return;
+        const inst = pick(run, cands);
+        const idx = p.deck.indexOf(inst);
+        if (idx >= 0) { p.deck.splice(idx, 1); removed.push(CARDS[inst.id].name); }
+      });
+      return removed;
+    }
+    for (let k = 0; k < n; k++) {
+      const cands = [];
+      run.players.forEach(p => {
+        if (p.deck.length <= 5) return;
+        p.deck.forEach(inst => { if (isStarter(inst)) cands.push({ p: p, inst: inst }); });
+      });
+      if (!cands.length) break;
+      const c = pick(run, cands);
+      const idx = c.p.deck.indexOf(c.inst);
+      if (idx >= 0) { c.p.deck.splice(idx, 1); removed.push(CARDS[c.inst.id].name); }
+    }
+    return removed;
+  }
+  function eventApi(run) {
+    return {
+      healAll: function (n) {
+        let healed = 0;
+        run.players.forEach(p => {
+          const before = p.hp;
+          p.hp = Math.min(p.maxHp, p.hp + Math.max(0, Math.floor(n)));
+          healed += p.hp - before;
+        });
+        return healed;
+      },
+      addMaxHpAll: function (m, heal) {
+        run.players.forEach(p => {
+          p.maxHp += Math.max(0, Math.floor(m));
+          if (heal) p.hp = Math.min(p.maxHp, p.hp + Math.max(0, Math.floor(heal)));
+        });
+      },
+      gold: function (n) { return addGold(run, n); },
+      damageAll: function (n) {
+        let lost = 0;
+        run.players.forEach(p => {
+          const before = p.hp;
+          p.hp = Math.max(1, p.hp - Math.max(0, Math.floor(n)));
+          lost += before - p.hp;
+        });
+        return lost;
+      },
+      grantRelic: function (kind) {
+        const id = randomRelicId(run, kind && kind !== 'random' ? kind : 'normal');
+        if (!id) return null;
+        return grantRelic(run, id);
+      },
+      grantRandomCard: function (opts) { return grantRandomCardToRun(run, opts); },
+      upgradeRandom: function (n) { return upgradeRandomCards(run, n); },
+      removeStarterRandom: function (n) { return removeStarterCardsRandom(run, n); },
+    };
+  }
+  function startEvent(run) {
+    let pool = EVENTS.filter(e => run.usedEvents.indexOf(e.id) < 0);
+    if (!pool.length) { run.usedEvents = []; pool = EVENTS.slice(); }
+    const ev = pick(run, pool);
+    run.usedEvents.push(ev.id);
+    run.event = { id: ev.id, done: false, choice: -1, result: null };
+    run.stage = 'event';
+  }
+  function eventChoose(run, index) {
+    if (!run || run.stage !== 'event' || !run.event) return { ok: false, error: '当前不在事件中' };
+    const st = run.event;
+    const ev = EVENT_MAP[st.id];
+    if (!ev) return { ok: false, error: '事件不存在' };
+    if (st.done) return { ok: false, error: '事件已经结束' };
+    const opt = ev.options[index];
+    if (!opt) return { ok: false, error: '无效的选项' };
+    if (opt.needGold && run.gold < opt.needGold) return { ok: false, error: '金币不足（需要 ' + opt.needGold + '）' };
+    let text = '';
+    try { text = opt.apply(run, eventApi(run)); } catch (err) { text = '事件结算完成。'; }
+    st.done = true; st.choice = index; st.result = String(text || '');
+    return { ok: true, text: st.result };
+  }
+  function eventContinue(run) {
+    if (!run || run.stage !== 'event' || !run.event) return { ok: false, error: '当前不在事件中' };
+    if (!run.event.done) return { ok: false, error: '请先做出选择' };
+    run.event = null;
+    advanceStep(run);
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 商店
+  // ---------------------------------------------------------------------------
+  function startShop(run) {
+    if (hasRelic(run, 'r_piggy')) addGold(run, 25);
+    const cardOpts = genCardReward(run, 5 + (run.act >= 3 ? 1 : 0), run.act >= 2);
+    const cards = cardOpts.map(o => {
+      const def = CARDS[o.cardId];
+      const base = SHOP_CARD_PRICE[def.rarity] || 45;
+      const price = Math.round(base * (1 + 0.12 * (run.act - 1)) * (o.upgraded ? 1.3 : 1));
+      return { cardId: o.cardId, upgraded: !!o.upgraded, price: price, sold: false, eligible: eligibleOwnersForCard(run, o.cardId) };
+    });
+    const relics = [];
+    const used = {};
+    let guard = 0;
+    while (relics.length < 3 && guard++ < 80) {
+      const id = randomRelicId(run, 'normal');
+      if (!id || used[id]) continue;
+      used[id] = true;
+      relics.push({ id: id, price: RELICS[id].price, sold: false });
+    }
+    run.shop = { cards: cards, relics: relics };
+    run.stage = 'shop';
+  }
+  function shopRemoveCost(run) { return 35 + (run.shopRemovals || 0) * 20; }
+  function shopBuyCard(run, index, ownerId) {
+    if (!run || run.stage !== 'shop' || !run.shop) return { ok: false, error: '当前不在商店' };
+    const item = run.shop.cards[index];
+    if (!item) return { ok: false, error: '商品不存在' };
+    if (item.sold) return { ok: false, error: '这件商品已经售出' };
+    if (run.gold < item.price) return { ok: false, error: '金币不足（需要 ' + item.price + '）' };
+    const eligible = eligibleOwnersForCard(run, item.cardId);
+    if (!eligible.length) return { ok: false, error: '队伍里没有能使用这张牌的玩家' };
+    let pid = ownerId;
+    if (pid == null) {
+      if (eligible.length === 1) pid = eligible[0];
+      else return { ok: false, needOwner: true, eligible: eligible, error: '请选择购买给谁' };
+    }
+    if (eligible.indexOf(pid) < 0) return { ok: false, needOwner: true, eligible: eligible, error: '该玩家无法使用这张牌' };
+    const owner = run.players.find(p => p.id === pid);
+    if (!owner) return { ok: false, error: '没有这个玩家' };
+    if (owner.deck.length >= 40) return { ok: false, error: '该玩家的牌组已满' };
+    addGold(run, -item.price);
+    addCardToPlayer(run, pid, item.cardId, item.upgraded);
+    item.sold = true; item.ownerId = pid;
+    return { ok: true, price: item.price };
+  }
+  function shopBuyRelic(run, index) {
+    if (!run || run.stage !== 'shop' || !run.shop) return { ok: false, error: '当前不在商店' };
+    const item = run.shop.relics[index];
+    if (!item) return { ok: false, error: '商品不存在' };
+    if (item.sold) return { ok: false, error: '这件遗物已经售出' };
+    if (run.relics.indexOf(item.id) >= 0) return { ok: false, error: '已经拥有这件遗物' };
+    if (run.gold < item.price) return { ok: false, error: '金币不足（需要 ' + item.price + '）' };
+    addGold(run, -item.price);
+    grantRelic(run, item.id);
+    item.sold = true;
+    return { ok: true, price: item.price };
+  }
+  function shopRemoveCard(run, ownerId, cardUid) {
+    if (!run || run.stage !== 'shop' || !run.shop) return { ok: false, error: '当前不在商店' };
+    if (run.shop.removed) return { ok: false, error: '这次商店已经删过一张牌了' };
+    const price = shopRemoveCost(run);
+    if (run.gold < price) return { ok: false, error: '金币不足（需要 ' + price + '）' };
+    const owner = run.players.find(p => p.id === ownerId);
+    if (!owner) return { ok: false, error: '没有这个玩家' };
+    const idx = owner.deck.findIndex(inst => inst.uid === cardUid);
+    if (idx < 0) return { ok: false, error: '牌组里没有这张牌' };
+    if (owner.deck.length <= 5) return { ok: false, error: '牌组至少要保留 5 张牌' };
+    const name = cardInstName(owner.deck[idx]);
+    owner.deck.splice(idx, 1);
+    addGold(run, -price);
+    run.shopRemovals = (run.shopRemovals || 0) + 1;
+    run.shop.removed = true; run.shop.removedName = name; run.shop.removedOwner = owner.name;
+    return { ok: true, price: price };
+  }
+  function shopLeave(run) {
+    if (!run || run.stage !== 'shop') return { ok: false, error: '当前不在商店' };
+    run.shop = null;
+    advanceStep(run);
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 休整点
+  // ---------------------------------------------------------------------------
+  function restHeal(run) {
+    if (!run || run.stage !== 'rest') return { ok: false, error: '当前不在休整点' };
+    if (run.restInfo && run.restInfo.done) return { ok: false, error: '已经选择过休整方式' };
+    const cup = hasRelic(run, 'r_cup') ? 12 : 0;
+    let total = 0;
+    run.players.forEach(p => {
+      const amt = Math.floor(p.maxHp * 0.3) + cup;
+      const before = p.hp;
+      p.hp = Math.min(p.maxHp, p.hp + amt);
+      total += p.hp - before;
+    });
+    run.restInfo = { done: true, type: 'heal', result: '全队好好休息了一晚，共回复 ' + total + ' 点生命。' };
+    return { ok: true, text: run.restInfo.result };
+  }
+  function restUpgrade(run, ownerId, cardUid) {
+    if (!run || run.stage !== 'rest') return { ok: false, error: '当前不在休整点' };
+    if (run.restInfo && run.restInfo.done) return { ok: false, error: '已经选择过休整方式' };
+    const owner = run.players.find(p => p.id === ownerId);
+    if (!owner) return { ok: false, error: '没有这个玩家' };
+    const inst = owner.deck.find(c => c.uid === cardUid);
+    if (!inst) return { ok: false, error: '牌组里没有这张牌' };
+    if (inst.upgraded) return { ok: false, error: '这张牌已经强化过了' };
+    inst.upgraded = true;
+    run.restInfo = { done: true, type: 'upgrade', result: owner.name + ' 顿悟了，「' + cardInstName(inst) + '」强化成功！' };
+    return { ok: true, text: run.restInfo.result };
+  }
+  function restTrain(run) {
+    if (!run || run.stage !== 'rest') return { ok: false, error: '当前不在休整点' };
+    if (run.restInfo && run.restInfo.done) return { ok: false, error: '已经选择过休整方式' };
+    run.players.forEach(p => { p.maxHp += 6; p.hp = Math.min(p.maxHp, p.hp + 6); });
+    run.restInfo = { done: true, type: 'train', result: '全队完成体能加练：最大生命 +6 并回复 6 点生命。' };
+    return { ok: true, text: run.restInfo.result };
+  }
+  function restContinue(run) {
+    if (!run || run.stage !== 'rest') return { ok: false, error: '当前不在休整点' };
+    if (!run.restInfo || !run.restInfo.done) return { ok: false, error: '请先选择休整方式' };
+    run.restInfo = null;
+    advanceStep(run);
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI：战斗威胁与出牌评估
+  // ---------------------------------------------------------------------------
+  function aiThreatByPlayer(B) {
+    const t = {};
+    B.players.forEach(p => { if (!p.down && p.hp > 0) t[p.id] = 0; });
+    B.enemies.forEach(e => {
+      if (e.hp <= 0 || !e.intent || e.stun > 0) return;
+      const m = e.intent.move;
+      if (m.dmg) {
+        const base = enemyHitBase(B, e, m);
+        const hits = m.hits || 1;
+        if (m.aoe) {
+          alivePlayers(B).forEach(p => { t[p.id] += enemyDamageToPlayer(p, base) * hits; });
+        } else {
+          const tid = effectiveEnemyTarget(B, e);
+          const tp = tid != null ? playerById(B, tid) : null;
+          if (tp && t[tid] != null) t[tid] += enemyDamageToPlayer(tp, base) * hits;
+        }
+      }
+    });
+    return t;
+  }
+  function aiBlockValue(B, p, amount, threat) {
+    if (!p || amount <= 0) return 0;
+    const inc = threat[p.id] || 0;
+    if (inc <= 0) return amount * 0.12;
+    const need = Math.max(0, inc - p.block);
+    const eff = Math.min(amount, need);
+    let val = eff * 1.38;
+    if (inc >= p.hp && eff >= p.hp - p.block) val += 16;
+    else if (p.hp - Math.max(0, inc - p.block) < p.maxHp * 0.32) val += eff * 0.55;
+    const extra = amount - eff;
+    if (extra > 0) val += extra * (p.cls === 'guardian' ? 0.42 : 0.05);
+    return val;
+  }
+  function aiStunValue(B, e) {
+    if (!e || e.hp <= 0) return 0;
+    if (e.stun > 0) return 1.5;
+    let t = 6;
+    if (e.intent && e.intent.move && e.intent.move.dmg) {
+      const m = e.intent.move;
+      t += enemyHitBase(B, e, m) * (m.hits || 1) * (m.aoe ? alivePlayers(B).length : 1) * 0.7;
+    }
+    return Math.min(t, 34);
+  }
+  function aiEvalCard(run, B, p, inst, enemy, ally, info) {
+    const def = CARDS[inst.id];
+    const v = cardInstValues(inst);
+    const threat = info.threat;
+    const allies = alivePlayers(B);
+    const enemies = aliveEnemies(B);
+    const hand = p.hand;
+    const handIds = hand.map(c => c.id);
+    const fansV = p.fans || 0;
+    const comboV = p.combo || 0;
+    const insightV = p.insight || 0;
+    const deckIds = (run.players[p.idx] && run.players[p.idx].deck) ? run.players[p.idx].deck.map(c => c.id) : [];
+    const allIds = deckIds.concat(handIds);
+    const hasFinisher = handIds.some(id => id === 'b_whirl' || id === 'b_finish' || id === 'b_barrage' || id === 'b_charge');
+    const comboUseful = allIds.some(id => id === 'b_whirl' || id === 'b_finish' || id === 'b_barrage' || id === 'b_charge' || id === 'b_shoulder' || id === 'b_twin');
+    const hasOmen = handIds.indexOf('w_omen') >= 0;
+    const insightUseful = allIds.indexOf('w_omen') >= 0;
+    const hasCata = handIds.indexOf('w_catalyze') >= 0 || deckIds.indexOf('w_catalyze') >= 0;
+    const hasFanCard = handIds.some(id => id === 'i_beam' || id === 'i_handshake' || id === 'i_shine' || id === 'i_concert');
+    const fanUseful = allIds.some(id => id === 'i_beam' || id === 'i_handshake' || id === 'i_shine' || id === 'i_concert');
+    const buffMult = clamp(1.7 - B.round * 0.16, 0.35, 1.7);
+
+    function dmgVal(e, base, hits) {
+      if (!e || e.hp <= 0) return 0;
+      hits = hits || 1;
+      let val = 0;
+      let left = e.hp + e.block;
+      for (let i = 0; i < hits; i++) {
+        if (left <= 0) break;
+        const d = calcPlayerHit(run, p, e, base);
+        const eff = Math.min(left, d);
+        val += eff * 1.06;
+        left -= eff;
+      }
+      if (left <= 0) {
+        let tb = 0;
+        if (e.intent && e.stun <= 0 && e.intent.move && e.intent.move.dmg) {
+          const m = e.intent.move;
+          tb = enemyHitBase(B, e, m) * (m.hits || 1) * (m.aoe ? allies.length : 1) * 0.55;
+        }
+        val += 16 + Math.min(28, tb);
+        if (e.boss || e.elite) val += 6;
+      }
+      return val;
+    }
+    function aoeDmgVal(base, hits) {
+      let val = 0;
+      enemies.forEach(e => { val += dmgVal(e, base, hits); });
+      return val;
+    }
+    function poisonVal(e, n) {
+      if (!e || e.hp <= 0 || n <= 0) return 0;
+      const bonus = (hasRelic(run, 'r_mushroom') ? 1 : 0) + (p.flags && p.flags.poisonBonus ? p.flags.poisonBonus : 0);
+      const total = n + bonus;
+      const per = clamp(1.2 + e.hp / 40, 1.2, 3.2);
+      return total * per;
+    }
+    function poisonAllVal(n) {
+      let val = 0;
+      enemies.forEach(e => { val += poisonVal(e, n); });
+      return val;
+    }
+    function weakVal(e, n) {
+      if (!e || e.hp <= 0 || n <= 0) return 0;
+      let est = 8;
+      if (e.intent && e.intent.move && e.intent.move.dmg) {
+        const m = e.intent.move;
+        est = enemyHitBase(B, e, m) * (m.hits || 1) * (m.aoe ? allies.length : 1);
+      }
+      est = Math.min(est, 26);
+      const fresh = e.weak <= 0 ? n : Math.max(0, n - 1) * 0.35;
+      return fresh * 0.25 * est * 1.15;
+    }
+    function vulnVal(e, n) {
+      if (!e || e.hp <= 0 || n <= 0) return 0;
+      const estDmg = 7 + p.energy * 2.6 + (enemies.length > 1 ? 2 : 0);
+      const fresh = e.vulnerable <= 0 ? n : Math.max(0, n - 1) * 0.3;
+      return fresh * 0.5 * estDmg * 0.9;
+    }
+    function blkSelf(n) { return aiBlockValue(B, p, n, threat); }
+    function blkAlly(n) { return aiBlockValue(B, ally || p, n, threat); }
+    function blkAll(n) {
+      let val = 0;
+      allies.forEach(a => { val += aiBlockValue(B, a, n, threat) * 0.95; });
+      return val;
+    }
+    function drawVal(n) { return n * (p.hand.length >= 8 ? 2.0 : 3.4); }
+    function energyVal(n) { return n * 4.6; }
+    function fansVal(n) {
+      if (!fanUseful) return n * 0.15;
+      let mult = 1.0;
+      if (hasFanCard) mult += 0.35;
+      if (p.flags && p.flags.extraFans) mult += 0.3;
+      return n * mult;
+    }
+    function comboVal(n) {
+      if (!comboUseful) return n * 0.12;
+      let mult = 1.0;
+      if (hasFinisher) mult += 0.45;
+      if (p.flags && p.flags.extraCombo) mult += 0.25;
+      return n * mult;
+    }
+    function insightVal(n) {
+      if (!insightUseful) return n * 0.15;
+      let mult = 1.0;
+      if (hasOmen) mult += 0.5;
+      return n * mult;
+    }
+    function healVal(amt) {
+      const miss = Math.max(0, p.maxHp - p.hp);
+      const eff = Math.min(amt, miss);
+      return eff * (p.hp < p.maxHp * 0.45 ? 1.3 : 0.85);
+    }
+    function healAllVal(amt) {
+      let val = 0;
+      allies.forEach(a => {
+        const miss = Math.max(0, a.maxHp - a.hp);
+        val += Math.min(amt, miss) * (a.hp < a.maxHp * 0.45 ? 1.35 : 0.9);
+      });
+      return val;
+    }
+    function strVal(n) { return n * 4.2 * buffMult; }
+    function dexVal(n) { return n * 2.0 * buffMult; }
+    function thornsVal(n) { return n * 2.4 * buffMult; }
+
+    switch (def.id) {
+      // ---- 拳师 ----
+      case 'b_punch': return dmgVal(enemy, v.dmg);
+      case 'b_guard': return blkSelf(v.blk);
+      case 'b_flurry': return dmgVal(enemy, v.dmg, v.hits);
+      case 'b_stoke': return comboVal(v.combo) + drawVal(1);
+      case 'b_charge': return dmgVal(enemy, v.dmg + (comboV + 1) * v.per);
+      case 'b_whirl': return dmgVal(enemy, v.dmg + comboV * v.per);
+      case 'b_parry': return blkSelf(v.blk) + comboVal(v.combo);
+      case 'b_twin': return dmgVal(enemy, v.dmg, comboV + 1 >= 4 ? v.hits * 2 : v.hits);
+      case 'b_roar': return strVal(v.str) + comboVal(v.combo);
+      case 'b_shoulder': return dmgVal(enemy, v.dmg) + (comboV + 1 >= 5 ? aiStunValue(B, enemy) : 0);
+      case 'b_barrage': { const n = Math.min(v.max, comboV + 1); return n > 0 ? dmgVal(enemy, v.dmg, n) : 0; }
+      case 'b_qi': return blkSelf(v.blk + comboV);
+      case 'b_burst': return comboVal(v.combo) + (comboUseful ? 11 * buffMult : 0.3);
+      case 'b_finish': return dmgVal(enemy, v.dmg + comboV * v.per);
+      // ---- 偶像 ----
+      case 'i_stick': return dmgVal(enemy, v.dmg);
+      case 'i_heart': return blkSelf(v.blk);
+      case 'i_call': return fansVal(v.fans) + drawVal(1);
+      case 'i_beam': return dmgVal(enemy, v.dmg + (fansV + 1) * v.per);
+      case 'i_glow': return dmgVal(enemy, v.dmg) + fansVal(v.fans);
+      case 'i_handshake': return blkAll(v.blk + Math.floor((fansV + 1) / v.div));
+      case 'i_cheer': return blkAlly(v.blk) + drawVal(1) * (ally === p ? 1 : 0.7);
+      case 'i_slogan': return blkAll(v.blk) + fansVal(v.fans);
+      case 'i_light': {
+        let val = fansVal(v.fans);
+        enemies.forEach(e => { val += vulnVal(e, v.vuln); });
+        return val;
+      }
+      case 'i_chorus': return allies.length * strVal(v.str);
+      case 'i_shine': return dmgVal(enemy, v.dmg + Math.floor((fansV + 1) / v.div)) + drawVal(1);
+      case 'i_encore': {
+        const en = ally === p ? energyVal(v.energy) : v.energy * 3.1;
+        const dr = drawVal(v.draw) * (ally === p ? 1 : 0.7);
+        return en + dr + fansVal(v.fans);
+      }
+      case 'i_super': return fansVal(v.fans) + (fanUseful ? 7 * buffMult : 0.3);
+      case 'i_concert': return aoeDmgVal(v.dmg + (fansV + 1) * v.per, 1);
+      // ---- 术士 ----
+      case 'w_bolt': return dmgVal(enemy, v.dmg) + poisonVal(enemy, v.poison);
+      case 'w_paddle': return blkSelf(v.blk);
+      case 'w_blame': return weakVal(enemy, v.weak) + insightVal(v.insight);
+      case 'w_slack': return blkSelf(v.blk) + drawVal(1);
+      case 'w_omen':
+        return dmgVal(enemy, v.dmg + insightV * v.per) + poisonVal(enemy, v.poison + insightV);
+      case 'w_spit': return poisonAllVal(v.poison);
+      case 'w_notes': return drawVal(v.draw) + insightVal(v.insight);
+      case 'w_saltfish': return dmgVal(enemy, v.dmg + (enemy && enemy.poison > 0 ? v.bonus : 0));
+      case 'w_nap': return blkSelf(v.blk) + drawVal(1);
+      case 'w_curse': return weakVal(enemy, v.weak) + vulnVal(enemy, v.vuln);
+      case 'w_barrier': return blkAll(v.blk) + poisonAllVal(v.poison);
+      case 'w_overtime': {
+        const base = dmgVal(enemy, v.dmg);
+        const d = enemy ? calcPlayerHit(run, p, enemy, v.dmg) : 0;
+        const kills = enemy && d >= enemy.hp + enemy.block;
+        return base + (kills ? energyVal(1) + drawVal(2) : 0);
+      }
+      case 'w_catalyze': {
+        let val = 0;
+        const bonus = (hasRelic(run, 'r_mushroom') ? 1 : 0) + (p.flags && p.flags.poisonBonus ? p.flags.poisonBonus : 0);
+        enemies.forEach(e => {
+          const add = v.add + bonus;
+          // 立刻触发一次当前毒伤（含新增层数）+ 新增的持续毒
+          const now = (e.poison + add) * 1.05;
+          val += now + poisonVal(e, add) * (hasCata ? 1.2 : 1);
+        });
+        return val;
+      }
+      case 'w_loop': return drawVal(v.draw) + insightVal(v.insight);
+      case 'w_dark': return insightVal(v.insight) + v.bonus * (2.6 + (hasCata ? 0.8 : 0)) * buffMult;
+      case 'w_field': {
+        let val = 0;
+        enemies.forEach(e => { val += weakVal(e, v.weak) + vulnVal(e, v.vuln) + poisonVal(e, v.poison); });
+        return val;
+      }
+      case 'w_fishking': return dmgVal(enemy, v.dmg) + poisonVal(enemy, v.poison) + drawVal(v.draw);
+      // ---- 守卫 ----
+      case 'g_sweep': return dmgVal(enemy, v.dmg);
+      case 'g_shield': return blkSelf(v.blk);
+      case 'g_cover': return blkAlly(v.blk);
+      case 'g_taunt': {
+        let otherThreat = 0;
+        allies.forEach(a => { if (a !== p) otherThreat += threat[a.id] || 0; });
+        const tv = (p.hp > p.maxHp * 0.5 ? Math.min(10, otherThreat * 0.28) : 0);
+        return blkSelf(v.blk) + tv;
+      }
+      case 'g_iron': return blkSelf(v.blk) + thornsVal(v.thorns);
+      case 'g_claw': return dmgVal(enemy, v.dmg) + blkSelf(v.blk);
+      case 'g_armor': return thornsVal(v.thorns);
+      case 'g_wall': return blkSelf(v.blk);
+      case 'g_guardall': return blkAll(v.blk);
+      case 'g_charge': {
+        const gain = dmgVal(enemy, v.dmg + Math.floor(p.block / v.div));
+        const lost = aiBlockValue(B, p, Math.floor(p.block / 2), threat);
+        return gain + p.block * 0.05 - lost * 0.85;
+      }
+      case 'g_burst': return dmgVal(enemy, v.dmg + (p.thorns || 0) * v.per);
+      case 'g_absolute': return blkAll(v.blkAll) + thornsVal(v.thorns);
+      case 'g_regen': return healVal(v.heal) + blkSelf(v.blk);
+      case 'g_form': return strVal(v.str) + dexVal(v.dex);
+      case 'g_aegis': {
+        const base = v.dmg + Math.floor(p.block / v.div);
+        return aoeDmgVal(base, 1);
+      }
+      case 'g_titan': return blkSelf(v.blk) + 7 * buffMult + p.block * 0.25;
+      // ---- 通用 ----
+      case 'n_milktea': return healVal(v.heal) + blkSelf(v.blk);
+      case 'n_poke': return dmgVal(enemy, v.dmg);
+      case 'n_peek': return drawVal(v.draw);
+      case 'n_ad': return dmgVal(enemy, v.dmg) + v.gold * 0.35;
+      case 'n_charge': return energyVal(v.energy) + (v.draw ? drawVal(v.draw) : 0);
+      default: return 0;
+    }
+  }
+  function aiChoosePlay(run, B, p) {
+    const threat = aiThreatByPlayer(B);
+    const enemies = aliveEnemies(B);
+    const allies = alivePlayers(B);
+    if (!allies.length) return null;
+    let best = null;
+    const hand = p.hand;
+    for (let i = 0; i < hand.length; i++) {
+      const inst = hand[i];
+      const def = CARDS[inst.id];
+      const cost = cardCost(run, p, inst);
+      if (cost > p.energy) continue;
+      const info = { threat: threat };
+      let targets = [null];
+      if (def.target === 'enemy') targets = enemies.map(e => e.id);
+      else if (def.target === 'ally') targets = allies.map(a => a.id);
+      for (let ti = 0; ti < targets.length; ti++) {
+        const tid = targets[ti];
+        const enemy = def.target === 'enemy' ? enemies.find(e => e.id === tid) : null;
+        const ally = def.target === 'ally' ? allies.find(a => a.id === tid) : null;
+        if (def.target === 'enemy' && !enemy) continue;
+        if (def.target === 'ally' && !ally) continue;
+        const val = aiEvalCard(run, B, p, inst, enemy, ally, info);
+        if (!(val > 0)) continue;
+        const ratio = cost === 0 ? val + 1000 : val / cost;
+        const score = ratio + (cost === p.energy ? 0.02 : 0);
+        if (!best || score > best.score) best = { handIndex: i, targetId: tid, score: score, val: val, cardId: inst.id };
+      }
+    }
+    if (!best || best.val < 0.4) return null;
+    return best;
+  }
+  function aiPlayStep(run) {
+    if (!run || run.stage !== 'battle' || !run.battle) return { ok: false, error: '当前不在战斗中' };
+    const B = run.battle;
+    if (B.over) return { ok: false, error: '战斗已结束' };
+    const p = activePlayer(B);
+    if (!p) return { ok: false, error: '没有可行动的玩家' };
+    const best = aiChoosePlay(run, B, p);
+    if (!best) {
+      endTurn(run);
+      return { ok: true, ended: true };
+    }
+    const res = playCard(run, best.handIndex, best.targetId);
+    if (!res.ok) {
+      if (res.ok === false && res.error === '能量不足') {
+        const b2 = aiChoosePlay(run, B, p);
+        if (b2 && b2.handIndex !== best.handIndex) {
+          const r2 = playCard(run, b2.handIndex, b2.targetId);
+          if (r2.ok) return { ok: true, played: r2.played, handIndex: b2.handIndex, cardId: b2.cardId };
+        }
+      }
+      endTurn(run);
+      return { ok: true, ended: true };
+    }
+    return { ok: true, played: res.played, handIndex: best.handIndex, cardId: best.cardId };
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI：地图 / 事件 / 奖励 / 商店 / 休整 决策
+  // ---------------------------------------------------------------------------
+  const AI_RELIC_SCORE = {
+    r_amp: 6.0, r_bottle: 5.2, r_book: 5.0, r_heart: 4.6, r_shades: 4.5, r_clock: 3.8, r_claw: 4.6, r_mushroom: 4.3,
+    r_doll: 4.0, r_medkit: 4.0, r_badge: 3.4, r_egg: 3.6, r_trophy: 3.1, r_helmet: 3.7, r_belt: 3.6, r_band: 3.2,
+    r_clover: 3.2, r_map: 3.0, r_piggy: 2.8, r_cup: 2.8,
+    r_glove: 3, r_stick: 3, r_fish: 3, r_shell: 3,
+  };
+  function aiAvgHpRatio(run) {
+    if (!run.players.length) return 0;
+    return run.players.reduce((s, p) => s + p.hp / p.maxHp, 0) / run.players.length;
+  }
+  function aiCardStaticScore(cardId, upgraded) {
+    const def = CARDS[cardId];
+    let sc = def.rarity === 'rare' ? 5.2 : def.rarity === 'uncommon' ? 3.4 : 2.2;
+    if (upgraded) sc += 0.8;
+    if (def.cls === 'neutral') {
+      if (cardId === 'n_charge') sc += 1.0;
+      else if (cardId === 'n_peek' || cardId === 'n_ad') sc += 0.3;
+      else sc -= 0.1;
+    } else sc += 0.3;
+    return sc;
+  }
+  function aiPickCardOption(run) {
+    const R = run.reward;
+    let best = -1, bestScore = 0;
+    R.cardOptions.forEach((o, i) => {
+      let sc = aiCardStaticScore(o.cardId, o.upgraded);
+      const elig = eligibleOwnersForCard(run, o.cardId);
+      const owner = run.players.find(p => p.id === elig[0]);
+      if (owner && owner.deck.length >= 26) sc -= 0.9;
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    });
+    return { index: best, score: bestScore };
+  }
+  function aiPickOwner(run, eligible) {
+    let pid = eligible[0];
+    eligible.forEach(id => {
+      const p = run.players.find(x => x.id === id);
+      const bp = run.players.find(x => x.id === pid);
+      if (p && bp && p.deck.length < bp.deck.length) pid = id;
+    });
+    return pid;
+  }
+  function aiRewardStep(run) {
+    const R = run.reward;
+    if (!R.cardPicked) {
+      const pick = aiPickCardOption(run);
+      if (pick.index >= 0 && pick.score >= 1.8) {
+        const cardId = R.cardOptions[pick.index].cardId;
+        const elig = eligibleOwnersForCard(run, cardId);
+        const pid = elig.length ? aiPickOwner(run, elig) : undefined;
+        let r = rewardPickCard(run, pick.index, pid);
+        if (!r.ok && r.needOwner && r.eligible && r.eligible.length) r = rewardPickCard(run, pick.index, r.eligible[0]);
+        if (r.ok) return { action: 'pickCard', cardId: cardId };
+      }
+      rewardSkipCard(run);
+      return { action: 'skipCard' };
+    }
+    if (!R.relicTaken && R.relicOptions && R.relicOptions.length) {
+      let bi = 0, bs = -1;
+      R.relicOptions.forEach((id, i) => { const sc = AI_RELIC_SCORE[id] || 3; if (sc > bs) { bs = sc; bi = i; } });
+      const r = rewardPickRelic(run, bi);
+      if (r.ok) return { action: 'pickRelic', relic: R.relicOptions[bi] };
+    }
+    const r = rewardContinue(run);
+    return { action: 'continue', ok: r.ok };
+  }
+  function aiMapChoice(run) {
+    const opts = run.choices || [];
+    const avg = aiAvgHpRatio(run);
+    let bestIdx = 0, bestScore = -Infinity;
+    opts.forEach((opt, i) => {
+      const hurt = 1 - avg;
+      let sc = 0;
+      if (opt.type === 'battle') sc = 3.0;
+      else if (opt.type === 'elite') sc = (avg > 0.78 ? 3.3 : avg > 0.6 ? 1.0 : 0.2) + (run.act >= 2 ? 0.3 : 0);
+      else if (opt.type === 'event') sc = 2.8;
+      else if (opt.type === 'shop') sc = run.gold >= 90 ? 3.0 : (run.gold >= 45 ? 1.9 : 1.0);
+      else if (opt.type === 'rest') sc = hurt > 0.2 ? 3.3 : (run.players.some(p => p.deck.some(c => !c.upgraded)) ? 2.7 : 1.9);
+      else if (opt.type === 'boss') sc = 5.0;
+      if ((opt.type === 'elite' || opt.type === 'battle') && avg < 0.4) sc -= 2.5;
+      if (opt.type === 'rest' && hurt > 0.4) sc += 0.6;
+      if (sc > bestScore) { bestScore = sc; bestIdx = i; }
+    });
+    return bestIdx;
+  }
+  function aiEventChoice(run) {
+    const ev = EVENT_MAP[run.event.id];
+    let best = 0, bestScore = -Infinity;
+    ev.options.forEach((opt, i) => {
+      if (opt.needGold && run.gold < opt.needGold) return;
+      let sc = opt.ai == null ? 1 : opt.ai;
+      if (opt.needGold) sc -= 0.35;
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    });
+    return best;
+  }
+  function aiShopStep(run) {
+    const S = run.shop;
+    // 1) 遗物
+    let bestRelic = -1, bestR = 0;
+    S.relics.forEach((it, i) => {
+      if (it.sold || run.gold < it.price) return;
+      const sc = AI_RELIC_SCORE[it.id] || 3;
+      if (sc > bestR) { bestR = sc; bestRelic = i; }
+    });
+    if (bestRelic >= 0 && bestR >= 3.6 && run.gold - S.relics[bestRelic].price >= 10) {
+      const r = shopBuyRelic(run, bestRelic);
+      if (r.ok) return { action: 'buyRelic', name: RELICS[S.relics[bestRelic].id].name };
+    }
+    // 2) 删牌
+    const rmCost = shopRemoveCost(run);
+    if (!S.removed && run.gold >= rmCost + 15) {
+      const order = ['b_guard', 'i_heart', 'w_paddle', 'w_bolt', 'g_shield', 'g_cover', 'b_stoke', 'i_call', 'w_slack'];
+      for (let pi = 0; pi < run.players.length; pi++) {
+        const p = run.players[pi];
+        if (p.deck.length <= 6) continue;
+        const cands = p.deck.filter(c => CARDS[c.id].rarity === 'starter' && !c.upgraded);
+        if (!cands.length) continue;
+        let target = null;
+        for (let oi = 0; oi < order.length && !target; oi++) target = cands.find(c => c.id === order[oi]);
+        if (!target) target = cands[0];
+        const r = shopRemoveCard(run, p.id, target.uid);
+        if (r.ok) return { action: 'remove', name: CARDS[target.id].name, owner: p.name };
+      }
+    }
+    // 3) 买牌
+    let bestCard = -1, bestC = 0;
+    S.cards.forEach((it, i) => {
+      if (it.sold || run.gold < it.price) return;
+      let sc = aiCardStaticScore(it.cardId, it.upgraded);
+      if (sc > bestC) { bestC = sc; bestCard = i; }
+    });
+    if (bestCard >= 0 && bestC >= 2.6) {
+      const it = S.cards[bestCard];
+      const elig = eligibleOwnersForCard(run, it.cardId);
+      if (elig.length) {
+        const pid = aiPickOwner(run, elig);
+        const r = shopBuyCard(run, bestCard, pid);
+        if (r.ok) return { action: 'buyCard', name: CARDS[it.cardId].name, owner: run.players.find(x => x.id === pid).name };
+      }
+    }
+    const r = shopLeave(run);
+    return { action: 'leave', ok: r.ok };
+  }
+  function aiRestStep(run) {
+    if (run.restInfo && run.restInfo.done) {
+      restContinue(run);
+      return { action: 'restContinue' };
+    }
+    const avg = aiAvgHpRatio(run);
+    if (avg < 0.72) { restHeal(run); return { action: 'heal' }; }
+    const cands = [];
+    run.players.forEach(p => p.deck.forEach(inst => { if (!inst.upgraded) cands.push({ p: p, inst: inst }); }));
+    if (cands.length) {
+      const rar = r => r === 'rare' ? 3 : r === 'uncommon' ? 2 : 1;
+      cands.sort((a, b) => rar(CARDS[b.inst.id].rarity) - rar(CARDS[a.inst.id].rarity));
+      const c = cands[0];
+      const r = restUpgrade(run, c.p.id, c.inst.uid);
+      if (r.ok) return { action: 'upgrade', name: cardInstName(c.inst) };
+    }
+    restTrain(run);
+    return { action: 'train' };
+  }
+  function aiStep(run) {
+    if (!run) return { action: 'none' };
+    switch (run.stage) {
+      case 'map': {
+        const idx = aiMapChoice(run);
+        const type = run.choices && run.choices[idx] ? run.choices[idx].type : '?';
+        const r = chooseNode(run, idx);
+        return { action: 'node', index: idx, type: type, ok: r.ok };
+      }
+      case 'battle': return Object.assign({ action: 'battle' }, aiPlayStep(run));
+      case 'reward': return aiRewardStep(run);
+      case 'event':
+        if (run.event && !run.event.done) {
+          const idx = aiEventChoice(run);
+          const r = eventChoose(run, idx);
+          return { action: 'event', index: idx, ok: r.ok };
+        }
+        eventContinue(run);
+        return { action: 'eventContinue' };
+      case 'shop': return aiShopStep(run);
+      case 'rest': return aiRestStep(run);
+      default: return { action: 'none' };
+    }
+  }
+
+  // ===========================================================================
+  // UI：豆沙牌局 · 表情包远征（仅浏览器环境挂载，Node 下纯引擎）
+  // ===========================================================================
+  const NODE_META = {
+    battle: { icon: '⚔️', name: '普通战斗', desc: '击败敌人，获得金币与卡牌奖励' },
+    elite: { icon: '👹', name: '精英战斗', desc: '更棘手的敌人，额外掉落一件遗物' },
+    event: { icon: '❓', name: '奇遇事件', desc: '未知的遭遇，可能带来机遇或小代价' },
+    shop: { icon: '🛒', name: '豆沙商店', desc: '购买卡牌、遗物，或花钱精简牌组' },
+    rest: { icon: '🏕️', name: '休整点', desc: '回复生命、体能特训或顿悟强化卡牌' },
+    boss: { icon: '👑', name: '首领战斗', desc: '本幕首领，击败后进入下一幕' },
+  };
+  const UI = {
+    room: null, run: null, pendingCard: null, ownerPick: null, overlay: null,
+    removeOpen: false, upgradeOpen: false, deckOwner: 1, shownResultFor: null,
+    toast: '', toastTimer: null, autoTimer: null, autoRunning: false,
+  };
+
+  function uiIsBrowser() { return typeof window !== 'undefined' && typeof document !== 'undefined'; }
+
+  function defaultNickname() {
+    try { return localStorage.getItem('lidousha_nickname') || ''; } catch (e) { return ''; }
+  }
+
+  function emoteUrl(file) {
+    const base = String((uiIsBrowser() && window.SITE_BASE) || '/').replace(/\/+$/, '');
+    return base + '/assets/images/emotes/thumbs/' + encodeURIComponent(String(file || '')) + '.webp';
+  }
+
+  function imgEmote(file, cls, alt) {
+    return '<img class="' + (cls || 'cr-emote') + '" src="' + esc(emoteUrl(file)) + '" alt="' + esc(alt || '') + '" loading="lazy" draggable="false">';
+  }
+
+  function refreshToastDom() {
+    if (!uiIsBrowser()) return;
+    const el = document.getElementById('cr-toast');
+    if (!el) return;
+    el.textContent = UI.toast || '';
+    el.classList.toggle('show', !!UI.toast);
+  }
+
+  function uiToast(msg) {
+    UI.toast = String(msg == null ? '' : msg);
+    if (UI.toastTimer) { clearTimeout(UI.toastTimer); UI.toastTimer = null; }
+    if (UI.toast && uiIsBrowser()) {
+      UI.toastTimer = setTimeout(function () {
+        UI.toast = '';
+        UI.toastTimer = null;
+        refreshToastDom();
+      }, 2800);
+    }
+    if (uiIsBrowser()) renderCurrent();
+  }
+
+  function isGameOpen() {
+    if (!uiIsBrowser()) return false;
+    const m = document.getElementById('game-modal');
+    return !!m && m.style.display !== 'none';
+  }
+
+  function playerLabel(run, id) {
+    const p = run.players.find(function (x) { return x.id === id; });
+    return p ? p.name : ('玩家' + id);
+  }
+
+  function classOf(cls) { return CLASSES[cls] || CLASSES.brawler; }
+
+  // ---------------------------------------------------------------------------
+  // 根渲染与自动托管调度
+  // ---------------------------------------------------------------------------
+  function renderCurrent() {
+    if (!uiIsBrowser()) return;
+    const root = document.getElementById('cr-app');
+    if (!root) return;
+    if (!UI.room) UI.room = createRoom({ name: defaultNickname(), cls: 'brawler' });
+    const room = UI.room;
+    const run = UI.run;
+    let html = '';
+    if (room.stage === 'lobby' || !run) html = renderLobby();
+    else html = renderRun(run);
+    if (UI.overlay && run) html += renderOverlay();
+    if (UI.ownerPick && run) html += renderOwnerPick();
+    html += '<div id="cr-toast" class="cr-toast' + (UI.toast ? ' show' : '') + '" role="status" aria-live="polite">' + esc(UI.toast || '') + '</div>';
+    root.innerHTML = html;
+    afterRender();
+  }
+
+  function afterRender() {
+    if (!uiIsBrowser()) return;
+    const logEl = document.getElementById('cr-battle-log');
+    if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    refreshToastDom();
+    scheduleAuto();
+  }
+
+  function clearAutoTimer() {
+    if (UI.autoTimer) { clearTimeout(UI.autoTimer); UI.autoTimer = null; }
+  }
+
+  function scheduleAuto() {
+    if (!uiIsBrowser()) return;
+    clearAutoTimer();
+    if (!UI.room || UI.room.stage === 'lobby' || !UI.run) return;
+    if (!isGameOpen()) return;
+    if (UI.ownerPick) return;
+    const run = UI.run;
+    if (run.stage === 'result') { handleRunResult(run); return; }
+    let fn = null;
+    let delay = 380;
+    if (run.stage === 'battle' && run.battle && !run.battle.over) {
+      const p = activePlayer(run.battle);
+      if (p && p.auto) { fn = function () { aiPlayStep(run); }; delay = 430; }
+    } else if (run.stage !== 'battle' && run.stage !== 'result') {
+      const allAuto = run.players.length > 0 && run.players.every(function (pl) { return pl.auto; });
+      if (allAuto) { fn = function () { aiStep(run); }; delay = 360; }
+    }
+    if (!fn) return;
+    UI.autoTimer = setTimeout(function () {
+      UI.autoTimer = null;
+      if (UI.run !== run || !isGameOpen()) return;
+      try { fn(); } catch (e) { if (typeof console !== 'undefined') console.error('card_rogue auto', e); }
+      renderCurrent();
+    }, delay);
+  }
+
+  function handleRunResult(run) {
+    const R = run.result;
+    if (!R) return;
+    // 记录本机最高分
+    try {
+      const prev = parseInt(localStorage.getItem('card_rogue_best') || '0', 10) || 0;
+      if (R.score > prev) localStorage.setItem('card_rogue_best', String(R.score));
+    } catch (e) {}
+    if (uiIsBrowser() && window.__gameModal && typeof window.__gameModal.refreshBest === 'function') {
+      try { window.__gameModal.refreshBest(); } catch (e) {}
+    }
+    if (UI.shownResultFor === run) return;
+    UI.shownResultFor = run;
+    if (uiIsBrowser() && window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.showResult === 'function') {
+      const diff = DIFFS[run.difficulty] || DIFFS.normal;
+      const R2 = run.result;
+      const stats = [
+        { label: '最终得分', value: R2.score },
+        { label: '难度', value: diff.name + ' ×' + diff.score },
+        { label: '模式', value: R2.players + ' 人 ×' + R2.modeFactor },
+        { label: '远征进度', value: '第 ' + R2.act + ' 幕 · ' + R2.actName },
+        { label: '击败首领', value: R2.bosses },
+        { label: '战斗胜利', value: R2.battles },
+        { label: '累计金币', value: R2.goldEarned },
+      ];
+      try {
+        window.LidoushaLeaderboard.showResult({
+          game: 'card_rogue',
+          icon: '🃏',
+          heading: R2.victory ? '远征成功！三幕通关' : '远征结束',
+          badge: R2.victory ? '胜利' : '止步 · ' + R2.actName,
+          score: R2.score,
+          stats: stats,
+          restartText: '再来一局',
+          extra: {
+            diff: R2.difficulty, players: R2.players, act: R2.act,
+            victory: R2.victory ? 1 : 0, bosses: R2.bosses,
+            classes: R2.classes.map(function (c) { return CLASSES[c] ? CLASSES[c].short : c; }).join('/'),
+          },
+          onRestart: function () { backToLobby(); },
+        });
+      } catch (e) { if (typeof console !== 'undefined') console.error('card_rogue showResult', e); }
+    }
+  }
+
+  function backToLobby() {
+    clearAutoTimer();
+    if (UI.room) {
+      // 回到大厅并保持房主视角
+      try { roomRestart(UI.room); } catch (e) { UI.room.stage = 'lobby'; }
+      UI.room.stage = 'lobby';
+      UI.room.viewerId = UI.room.hostId;
+    }
+    UI.run = null;
+    UI.pendingCard = null;
+    UI.ownerPick = null;
+    UI.overlay = null;
+    UI.removeOpen = false;
+    UI.upgradeOpen = false;
+    UI.shownResultFor = null;
+    renderCurrent();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 大厅：房间号 / 座位 / 职业 / 托管 / 房主权限 / 难度 / 出发
+  // ---------------------------------------------------------------------------
+  function renderLobby() {
+    const room = UI.room;
+    const viewer = room.viewerId;
+    const isHost = viewer === room.hostId;
+    const diff = DIFFS[room.difficulty] || DIFFS.normal;
+    let html = '<div class="cr-shell cr-lobby">';
+    html += '<div class="cr-lobby-head">';
+    html += '<div class="cr-lobby-title">';
+    html += '<h2>🃏 豆沙牌局 · 表情包远征</h2>';
+    html += '<p class="cr-sub">肉鸽卡牌闯关：三幕地图、四大职业、66 张卡牌、遗物与奇遇，支持 1–4 人同屏合作。</p>';
+    html += '</div>';
+    html += '<div class="cr-room-box">';
+    html += '<span class="cr-room-code">房间号 <b>' + esc(room.code) + '</b></span>';
+    html += '<button type="button" class="cr-btn small' + (isHost ? '' : ' cr-locked') + '" data-cr-action="new-code" title="仅房主可重新生成房间号">换房间号</button>';
+    html += '</div>';
+    html += '</div>';
+
+    html += '<div class="cr-lobby-grid">';
+
+    // 座位区
+    html += '<div class="cr-lobby-seats">';
+    html += '<div class="cr-sec-title">队伍座位（' + room.seats.length + '/4）<span class="cr-sec-hint">房主可添加本地玩家、设置托管与调整难度</span></div>';
+    html += '<div class="cr-seats">';
+    for (let i = 0; i < 4; i++) {
+      const seat = room.seats[i];
+      if (seat) html += renderSeat(seat, room, isHost);
+      else {
+        const canAdd = isHost && room.seats.length < 4 && i === room.seats.length;
+        if (i === room.seats.length) {
+          html += '<div class="cr-seat cr-seat-empty">';
+          html += '<div class="cr-empty-plus">＋</div>';
+          html += '<div class="cr-empty-text">空座位</div>';
+          html += '<button type="button" class="cr-btn small' + (canAdd ? '' : ' cr-locked') + '" data-cr-action="add-player" title="' + (isHost ? '添加一名本地玩家（默认托管）' : '只有房主可以添加本地玩家') + '">添加本地玩家</button>';
+          html += '</div>';
+        }
+      }
+    }
+    html += '</div>';
+
+    // 视角切换（演示房主权限）
+    html += '<div class="cr-viewer-bar">';
+    html += '<span class="cr-viewer-label">操作视角（演示权限）：</span>';
+    room.seats.forEach(function (s) {
+      const on = s.id === viewer;
+      html += '<button type="button" class="cr-viewer-btn' + (on ? ' active' : '') + '" data-cr-action="switch-viewer" data-id="' + s.id + '">' + (s.id === room.hostId ? '👑 ' : '') + esc(s.name) + (on ? '（当前）' : '') + '</button>';
+    });
+    html += '</div>';
+
+    html += '</div>'; // seats col
+
+    // 右侧设置
+    html += '<div class="cr-lobby-side">';
+    html += '<div class="cr-panel cr-diff-panel">';
+    html += '<div class="cr-sec-title">难度<span class="cr-sec-hint">仅房主可调整</span></div>';
+    html += '<div class="cr-diffs">';
+    Object.keys(DIFFS).forEach(function (id) {
+      const d = DIFFS[id];
+      const on = room.difficulty === id;
+      html += '<button type="button" class="cr-diff' + (on ? ' active' : '') + '" data-cr-action="set-diff" data-diff="' + id + '">';
+      html += '<span class="cr-diff-name">' + esc(d.name) + ' <em>×' + d.score + '</em></span>';
+      html += '<span class="cr-diff-desc">' + esc(d.desc) + '</span>';
+      html += '<span class="cr-diff-meta">初始金币 ' + d.startGold + '</span>';
+      html += '</button>';
+    });
+    html += '</div>';
+    html += '</div>';
+
+    html += '<div class="cr-panel cr-start-panel">';
+    html += '<div class="cr-start-info">';
+    html += '<div>当前房主：<b>' + esc(playerLabel({ players: room.seats }, room.hostId)) + '</b>' + (isHost ? '（你）' : '（仅房主可开始远征）') + '</div>';
+    html += '<div>队伍：' + room.seats.map(function (s) { return esc(s.name) + '·' + classOf(s.cls).short + (s.auto ? '(托管)' : ''); }).join('、') + '</div>';
+    html += '<div>计分：原始分（战斗 + 金币等）× 难度 ×' + diff.score + ' × 人数系数；三幕通关额外 +1500</div>';
+    html += '</div>';
+    html += '<button type="button" class="cr-btn primary big' + (isHost ? '' : ' cr-locked') + '" data-cr-action="start-run">🚩 出发远征</button>';
+    html += '</div>';
+    html += '</div>'; // side
+
+    html += '</div>'; // grid
+
+    // 规则
+    html += '<div class="cr-lobby-rules">';
+    html += '<span>🎯 每回合 3 点能量，打出手牌或结束回合。</span>';
+    html += '<span>🃏 战斗胜利选牌或跳过（+10 金币），精英掉遗物，首领通关进入下一幕。</span>';
+    html += '<span>🤖 队员默认由 AI 托管，可随时在战斗或大厅切换；多人时房主权限用于演示同屏配合。</span>';
+    html += '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  function renderSeat(seat, room, isHost) {
+    const viewer = room.viewerId;
+    const canEdit = viewer === room.hostId || viewer === seat.id;
+    const cls = classOf(seat.cls);
+    const isHostSeat = seat.id === room.hostId;
+    let html = '<div class="cr-seat' + (isHostSeat ? ' is-host' : '') + (viewer === seat.id ? ' is-viewer' : '') + '">';
+    html += '<div class="cr-seat-top">';
+    html += imgEmote(cls.emote, 'cr-seat-avatar', cls.name);
+    html += '<div class="cr-seat-id">';
+    html += '<input type="text" class="cr-name-input" data-cr-rename="' + seat.id + '" maxlength="12" value="' + esc(seat.name) + '" aria-label="玩家昵称"' + (canEdit ? '' : ' disabled') + '>';
+    html += '<div class="cr-seat-badges">' + (isHostSeat ? '<span class="cr-badge host">👑 房主</span>' : '') + '<span class="cr-badge">' + (seat.id === viewer ? '当前视角' : '玩家 ' + seat.id) + '</span></div>';
+    html += '</div>';
+    html += '</div>';
+    html += '<div class="cr-class-row">';
+    html += '<button type="button" class="cr-class-arrow' + (canEdit ? '' : ' cr-locked') + '" data-cr-action="cycle-class" data-id="' + seat.id + '" data-dir="-1" aria-label="上一个职业">◀</button>';
+    html += '<div class="cr-class-mid"><span class="cr-class-name" style="color:' + esc(cls.color) + '">' + esc(cls.name) + '</span><span class="cr-class-hp">HP ' + cls.hp + '</span></div>';
+    html += '<button type="button" class="cr-class-arrow' + (canEdit ? '' : ' cr-locked') + '" data-cr-action="cycle-class" data-id="' + seat.id + '" data-dir="1" aria-label="下一个职业">▶</button>';
+    html += '</div>';
+    html += '<div class="cr-class-desc">' + esc(cls.desc) + '</div>';
+    html += '<div class="cr-seat-actions">';
+    html += '<button type="button" class="cr-btn small' + (seat.auto ? ' on' : '') + (isHost ? '' : ' cr-locked') + '" data-cr-action="toggle-auto" data-id="' + seat.id + '" title="' + (isHost ? '切换该座位是否由 AI 托管' : '只有房主可以设置托管') + '">托管：' + (seat.auto ? '开' : '关') + '</button>';
+    if (!isHostSeat && isHost) {
+      html += '<button type="button" class="cr-btn small" data-cr-action="transfer-host" data-id="' + seat.id + '">移交房主</button>';
+      html += '<button type="button" class="cr-btn small danger" data-cr-action="kick" data-id="' + seat.id + '">踢出</button>';
+    }
+    if (room.seats.length > 1 && (isHost || viewer === seat.id)) {
+      html += '<button type="button" class="cr-btn small danger" data-cr-action="leave" data-id="' + seat.id + '">' + (seat.id === viewer ? '离开' : '移出') + '</button>';
+    }
+    html += '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 远征顶部 HUD
+  // ---------------------------------------------------------------------------
+  function renderRunHud(run) {
+    const diff = DIFFS[run.difficulty] || DIFFS.normal;
+    const act = currentAct(run);
+    const score = finalScoreOf(run);
+    const n = run.players.length;
+    const modeFactor = MODE_FACTOR[n] || 1;
+    let html = '<div class="cr-hud">';
+    html += '<div class="cr-hud-row">';
+    html += '<div class="cr-hud-brand"><span class="cr-hud-title">🃏 豆沙牌局</span><span class="cr-chip">房间 ' + esc(UI.room ? UI.room.code : '') + '</span></div>';
+    html += '<div class="cr-hud-stats">';
+    html += '<span class="cr-chip">第 ' + run.act + ' 幕 · ' + esc(act.short) + '</span>';
+    html += '<span class="cr-chip">进度 ' + Math.min(run.step + 1, act.steps + 1) + '/' + (act.steps + 1) + '</span>';
+    html += '<span class="cr-chip cr-score">得分 <b>' + score + '</b></span>';
+    html += '<span class="cr-chip cr-gold">💰 ' + run.gold + '</span>';
+    html += '<span class="cr-chip">' + esc(diff.name) + ' ×' + diff.score + '</span>';
+    html += '<span class="cr-chip">' + n + '人团 ×' + modeFactor + '</span>';
+    html += '</div>';
+    html += '<div class="cr-hud-actions">';
+    html += '<button type="button" class="cr-btn small" data-cr-action="open-deck">🃏 牌组</button>';
+    html += '<button type="button" class="cr-btn small" data-cr-action="open-relics">🎁 遗物 ' + run.relics.length + '</button>';
+    html += '</div>';
+    html += '</div>';
+    html += '<div class="cr-party">';
+    run.players.forEach(function (p, idx) {
+      const cls = classOf(p.cls);
+      const pct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
+      const dead = p.hp <= 0;
+      const canTarget = UI.run && UI.run.stage === 'battle' && UI.pendingCard && UI.pendingCard.kind === 'ally';
+      html += '<div class="cr-party-chip' + (dead ? ' down' : '') + (canTarget ? ' targetable' : '') + '"' + (canTarget ? ' data-cr-action="ally-target" data-id="' + p.id + '" role="button" tabindex="0"' : '') + '>';
+      html += imgEmote(cls.emote, 'cr-party-avatar', cls.name);
+      html += '<div class="cr-party-info">';
+      html += '<div class="cr-party-line"><span class="cr-party-name">' + esc(p.name) + '</span><span class="cr-party-cls" style="color:' + esc(cls.color) + '">' + esc(cls.short) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + (dead ? '<span class="cr-mini-tag down">倒地</span>' : '') + '</div>';
+      html += '<div class="cr-hpbar"><i style="width:' + pct + '%;background:' + esc(cls.color) + '"></i></div>';
+      html += '<div class="cr-party-hp">' + Math.max(0, p.hp) + ' / ' + p.maxHp + '</div>';
+      html += '</div>';
+      if (idx === 0) html += '';
+      html += '</div>';
+    });
+    html += '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 地图 / 选路
+  // ---------------------------------------------------------------------------
+  function renderMap(run) {
+    const act = currentAct(run);
+    const bossDef = ENEMIES[act.boss];
+    let html = '<div class="cr-map">';
+    html += '<div class="cr-act-banner">';
+    html += '<div class="cr-act-title">' + esc(act.name) + '</div>';
+    html += '<div class="cr-act-intro">' + esc(act.intro) + '</div>';
+    html += '</div>';
+    if (run.notice && run.notice.text) html += '<div class="cr-notice">📣 ' + esc(run.notice.text) + '</div>';
+
+    // 进度点
+    html += '<div class="cr-progress">';
+    for (let i = 0; i < act.steps; i++) {
+      const state = i < run.step ? 'done' : i === run.step ? 'now' : 'todo';
+      html += '<span class="cr-progress-dot ' + state + '">' + (i < run.step ? '✓' : (i + 1)) + '</span>';
+    }
+    html += '<span class="cr-progress-dot boss' + (run.step >= act.steps ? ' now' : '') + '">👑</span>';
+    html += '</div>';
+
+    html += '<div class="cr-map-prompt">选择下一步要前往的节点：</div>';
+    html += '<div class="cr-choices">';
+    (run.choices || []).forEach(function (c, i) {
+      const meta = NODE_META[c.type] || { icon: '❔', name: c.type, desc: '' };
+      let desc = meta.desc;
+      if (c.type === 'boss' && bossDef) desc += '：' + bossDef.name;
+      html += '<button type="button" class="cr-choice cr-choice-' + esc(c.type) + '" data-cr-action="choose-node" data-index="' + i + '">';
+      html += '<span class="cr-choice-icon">' + meta.icon + '</span>';
+      html += '<span class="cr-choice-name">' + esc(meta.name) + '</span>';
+      html += '<span class="cr-choice-desc">' + esc(desc) + '</span>';
+      html += '</button>';
+    });
+    html += '</div>';
+    html += '<div class="cr-map-foot">当前队伍：' + run.players.map(function (p) { return esc(p.name) + '（' + classOf(p.cls).short + ' ' + p.hp + '/' + p.maxHp + '）'; }).join('、') + '</div>';
+    html += '<div class="cr-rules-small">计分提示：最终得分 = 原始分 × 难度系数 × 人数系数；通关额外 +1500。普通/精英/首领战与金币均计入原始分。</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 卡牌 / 遗物通用渲染
+  // ---------------------------------------------------------------------------
+  function renderCard(cardId, upgraded, o) {
+    o = o || {};
+    const def = CARDS[cardId];
+    if (!def) return '';
+    const inst = { id: cardId, upgraded: !!upgraded };
+    const cost = o.cost != null ? o.cost : cardInstBaseCost(inst);
+    const clsDef = def.cls === 'neutral' ? null : CLASSES[def.cls];
+    const clsName = def.cls === 'neutral' ? '中立' : (CLASSES[def.cls] ? CLASSES[def.cls].short : def.cls);
+    const tag = o.tag || 'div';
+    const classes = ['cr-card', 'rarity-' + def.rarity, 'type-' + def.type];
+    if (o.playable === false) classes.push('unplayable');
+    if (o.selected) classes.push('selected');
+    if (o.disabled) classes.push('disabled');
+    if (o.compact) classes.push('compact');
+    if (o.extraClass) classes.push(o.extraClass);
+    const attrs = [];
+    if (tag === 'button') attrs.push('type="button"');
+    if (!o.disabled && tag === 'button') attrs.push('tabindex="0"');
+    if (o.action) attrs.push('data-cr-action="' + o.action + '"');
+    if (o.actionAttrs) attrs.push(o.actionAttrs);
+    if (o.disabled) attrs.push('disabled');
+    if (o.title) attrs.push('title="' + esc(o.title) + '"');
+    let html = '<' + tag + ' class="' + classes.join(' ') + '" ' + attrs.join(' ') + '>';
+    html += '<div class="cr-card-top"><span class="cr-card-cost">' + esc(String(o.costText != null ? o.costText : cost)) + '</span><span class="cr-card-cls"' + (clsDef ? ' style="color:' + esc(clsDef.color) + '"' : '') + '>' + esc(clsName) + '</span></div>';
+    html += '<div class="cr-card-art">' + imgEmote(def.emote, 'cr-card-img', def.name) + '</div>';
+    html += '<div class="cr-card-name">' + esc(cardInstName(inst)) + '</div>';
+    html += '<div class="cr-card-type">' + esc((RARITY_NAMES[def.rarity] || '') + ' · ' + (TYPE_NAMES[def.type] || def.type) + (def.exhaust || def.type === 'power' ? ' · 消耗' : '')) + '</div>';
+    html += '<div class="cr-card-desc">' + esc(cardInstDesc(inst)) + '</div>';
+    if (o.ownerLabel) html += '<div class="cr-card-owner">' + esc(o.ownerLabel) + '</div>';
+    if (o.price != null) html += '<div class="cr-card-price">💰 ' + o.price + '</div>';
+    html += '</' + tag + '>';
+    return html;
+  }
+
+  function renderRelicTile(id, o) {
+    o = o || {};
+    const r = RELICS[id];
+    if (!r) return '';
+    const tag = o.tag || 'div';
+    const attrs = [];
+    if (tag === 'button') attrs.push('type="button"');
+    if (o.action) attrs.push('data-cr-action="' + o.action + '"');
+    if (o.actionAttrs) attrs.push(o.actionAttrs);
+    if (o.selected) attrs.push('data-selected="1"');
+    if (o.disabled) attrs.push('disabled');
+    let html = '<' + tag + ' class="cr-relic' + (o.selected ? ' selected' : '') + (o.disabled ? ' disabled' : '') + (o.small ? ' small' : '') + '" ' + attrs.join(' ') + '>';
+    html += '<div class="cr-relic-art">' + imgEmote(r.emote, 'cr-relic-img', r.name) + '</div>';
+    html += '<div class="cr-relic-body"><div class="cr-relic-name">' + esc(r.name) + '<span class="cr-relic-rarity">' + esc(r.rarity === 'starter' ? '初始' : r.rarity === 'boss' ? '首领' : r.rarity === 'rare' ? '稀有' : r.rarity === 'uncommon' ? '精良' : '普通') + '</span></div>';
+    html += '<div class="cr-relic-desc">' + esc(r.desc) + '</div>';
+    if (o.price != null) html += '<div class="cr-relic-price">💰 ' + o.price + '</div>';
+    html += '</div></' + tag + '>';
+    return html;
+  }
+
+  function renderRun(run) {
+    let body = '';
+    if (run.stage === 'map') body = renderMap(run);
+    else if (run.stage === 'battle') body = renderBattle(run);
+    else if (run.stage === 'reward') body = renderReward(run);
+    else if (run.stage === 'event') body = renderEvent(run);
+    else if (run.stage === 'shop') body = renderShop(run);
+    else if (run.stage === 'rest') body = renderRest(run);
+    else if (run.stage === 'result') body = renderResult(run);
+    else body = '<div class="cr-panel">正在整理牌局…</div>';
+    return '<div class="cr-shell cr-run cr-stage-' + esc(run.stage) + '">' + renderRunHud(run) + '<div class="cr-main">' + body + '</div></div>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // 战斗
+  // ---------------------------------------------------------------------------
+  function statusTags(p) {
+    const out = [];
+    if (p.block > 0) out.push('<span class="cr-stat block">🛡️ ' + p.block + '</span>');
+    if (p.poison > 0) out.push('<span class="cr-stat poison">☠️ ' + p.poison + '</span>');
+    if (p.weak > 0) out.push('<span class="cr-stat weak">🌀 虚弱 ' + p.weak + '</span>');
+    if (p.vulnerable > 0) out.push('<span class="cr-stat vuln">💔 易伤 ' + p.vulnerable + '</span>');
+    if (p.stun > 0) out.push('<span class="cr-stat stun">💫 眩晕 ' + p.stun + '</span>');
+    if (p.strength > 0) out.push('<span class="cr-stat str">💪 力量 ' + p.strength + '</span>');
+    if (p.dex > 0) out.push('<span class="cr-stat dex">✨ 敏捷 ' + p.dex + '</span>');
+    if (p.thorns > 0) out.push('<span class="cr-stat thorns">🌵 荆棘 ' + p.thorns + '</span>');
+    if (p.phase && p.phase >= 2) out.push('<span class="cr-stat phase">😡 狂暴</span>');
+    return out.join('');
+  }
+
+  function renderEnemy(B, e) {
+    const info = enemyIntentInfo(B, e);
+    const alive = e.hp > 0;
+    const pct = Math.max(0, Math.min(100, Math.round((e.hp / Math.max(1, e.maxHp)) * 100)));
+    const targetable = alive && UI.pendingCard && UI.pendingCard.kind === 'enemy';
+    let html = '<button type="button" class="cr-enemy' + (alive ? '' : ' dead') + (targetable ? ' targetable' : '') + (e.boss ? ' boss' : '') + (e.elite ? ' elite' : '') + '" data-cr-action="enemy-target" data-id="' + e.id + '"' + (alive ? '' : ' disabled') + '>';
+    html += '<div class="cr-enemy-head">';
+    html += '<span class="cr-enemy-name">' + esc(e.name) + '</span>';
+    html += (e.boss ? '<span class="cr-tag boss">首领</span>' : e.elite ? '<span class="cr-tag elite">精英</span>' : '');
+    html += '<span class="cr-enemy-hp">' + e.hp + ' / ' + e.maxHp + '</span>';
+    html += '</div>';
+    html += '<div class="cr-enemy-art">' + imgEmote(e.emote, 'cr-enemy-img', e.name) + '</div>';
+    html += '<div class="cr-hpbar enemy"><i style="width:' + pct + '%"></i></div>';
+    html += '<div class="cr-enemy-status">' + statusTags(e) + '</div>';
+    if (alive) {
+      let label = info ? info.label : '';
+      if (!label) label = e.stun > 0 ? '💫 眩晕中' : '…';
+      let targetTxt = '';
+      if (info) {
+        if (info.aoe) targetTxt = '全体';
+        else if (info.targetName) targetTxt = info.targetName;
+      }
+      html += '<div class="cr-intent' + (info && info.isAttack ? ' attack' : '') + '">';
+      html += '<span class="cr-intent-label">意图：' + esc(label) + '</span>';
+      if (targetTxt) html += '<span class="cr-intent-target">→ ' + esc(targetTxt) + '</span>';
+      html += '</div>';
+    } else {
+      html += '<div class="cr-intent dead">已击败</div>';
+    }
+    html += '</button>';
+    return html;
+  }
+
+  function renderBattle(run) {
+    const B = run.battle;
+    if (!B) return '<div class="cr-panel">战斗数据缺失</div>';
+    let p = activePlayer(B);
+    // 清理失效的目标选择
+    if (UI.pendingCard) {
+      if (!p || !p.hand[UI.pendingCard.index]) UI.pendingCard = null;
+    }
+    const aliveP = alivePlayers(B);
+    const autoActive = !!(p && p.auto);
+    let html = '<div class="cr-battle">';
+
+    html += '<div class="cr-battle-head">';
+    html += '<span class="cr-round">第 ' + B.round + ' 轮</span>';
+    const kindLabel = B.kind === 'boss' ? '首领战' : B.kind === 'elite' ? '精英战' : '战斗';
+    html += '<span class="cr-kind-tag ' + esc(B.kind) + '">' + kindLabel + '</span>';
+    if (p) html += '<span class="cr-turn-player">当前行动：<b>' + esc(p.name) + '</b>' + (p.auto ? ' <em class="cr-auto-tag">AI 托管中…</em>' : '') + '</span>';
+    else html += '<span class="cr-turn-player">等待结算…</span>';
+    html += '<span class="cr-spacer"></span>';
+    if (p) {
+      html += '<button type="button" class="cr-btn small' + (p.auto ? ' on' : '') + '" data-cr-action="toggle-auto-active">' + (p.auto ? '接管操作' : '托管本回合') + '</button>';
+    }
+    html += '</div>';
+
+    // 敌人
+    html += '<div class="cr-enemies">';
+    B.enemies.forEach(function (e) { html += renderEnemy(B, e); });
+    html += '</div>';
+
+    // 当前玩家面板 + 战斗日志
+    html += '<div class="cr-battle-mid">';
+    if (p) {
+      const cls = classOf(p.cls);
+      const pct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
+      let resTxt = '';
+      if (p.cls === 'brawler') resTxt = '连击 ' + (p.combo || 0);
+      else if (p.cls === 'idol') resTxt = '粉丝 ' + (p.fans || 0);
+      else if (p.cls === 'warlock') resTxt = '灵感 ' + (p.insight || 0);
+      html += '<div class="cr-active-panel' + (autoActive ? ' is-auto' : '') + '">';
+      html += '<div class="cr-active-portrait">' + imgEmote(cls.emote, 'cr-active-avatar', cls.name) + '</div>';
+      html += '<div class="cr-active-info">';
+      html += '<div class="cr-active-name">' + esc(p.name) + ' <span style="color:' + esc(cls.color) + '">' + esc(cls.name) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + '</div>';
+      html += '<div class="cr-active-bars">';
+      html += '<div class="cr-hpbar big"><i style="width:' + pct + '%;background:' + esc(cls.color) + '"></i></div>';
+      html += '<span class="cr-hp-text">' + p.hp + '/' + p.maxHp + '</span>';
+      html += '<span class="cr-energy">⚡ ' + p.energy + '</span>';
+      if (resTxt) html += '<span class="cr-resource">' + esc(resTxt) + '</span>';
+      html += '</div>';
+      html += '<div class="cr-active-status">' + (statusTags(p) || '<span class="cr-stat none">无状态</span>') + '</div>';
+      html += '</div>';
+      html += '<div class="cr-active-actions">';
+      html += '<button type="button" class="cr-btn primary cr-endturn" data-cr-action="end-turn" title="结束当前玩家的回合">结束回合</button>';
+      html += '</div>';
+      html += '</div>';
+    } else {
+      html += '<div class="cr-active-panel"><div class="cr-active-info"><div class="cr-active-name">本回合无人可行动</div></div></div>';
+    }
+    html += '<div class="cr-battle-log-wrap"><div class="cr-log-title">📜 战斗记录</div><div class="cr-battle-log" id="cr-battle-log">';
+    (B.log || []).slice(-60).forEach(function (line) {
+      html += '<div class="cr-log-line">' + esc(line) + '</div>';
+    });
+    html += '</div></div>';
+    html += '</div>';
+
+    // 手牌区
+    html += '<div class="cr-hand-wrap">';
+    if (p && UI.pendingCard) {
+      const pc = UI.pendingCard;
+      const inst = p.hand[pc.index];
+      const nm = inst ? cardInstName(inst) : '卡牌';
+      const want = pc.kind === 'enemy' ? '点击一个敌人作为目标' : '点击一名队友（上方队伍栏高亮）作为目标';
+      html += '<div class="cr-target-bar"><span>🎯 「' + esc(nm) + '」：' + want + '</span><button type="button" class="cr-btn small" data-cr-action="cancel-target">取消</button></div>';
+    } else if (p && p.auto) {
+      html += '<div class="cr-auto-bar">🤖 <b>' + esc(p.name) + '</b> 正在托管出牌，可点击右上角「接管操作」手动控制。</div>';
+    } else if (p) {
+      html += '<div class="cr-hand-hint">点击手牌打出' + (p.cls === 'brawler' ? '，攻击牌会累积连击' : p.cls === 'idol' ? '，每张牌都会积累粉丝' : p.cls === 'warlock' ? '，技能牌会积累灵感' : '，回合开始保留一半格挡') + '</div>';
+    }
+    html += '<div class="cr-hand">';
+    if (p) {
+      if (!p.hand.length) html += '<div class="cr-hand-empty">手牌已打空，点击「结束回合」交给下一位或让敌人行动。</div>';
+      p.hand.forEach(function (inst, i) {
+        const cost = cardCost(run, p, inst);
+        const playable = p.energy >= cost;
+        const needTarget = targetRequirement(run, i);
+        const selected = !!(UI.pendingCard && UI.pendingCard.index === i);
+        html += renderCard(inst.id, inst.upgraded, {
+          tag: 'button',
+          cost: cost,
+          playable: playable && !p.auto,
+          selected: selected,
+          disabled: p.auto,
+          action: 'play-card',
+          actionAttrs: 'data-index="' + i + '"',
+          extraClass: 'cr-hand-card',
+          title: needTarget.kind === 'enemy' ? '需要选择一名敌人' : needTarget.kind === 'ally' ? '需要选择一名队友' : '直接打出',
+        });
+      });
+    }
+    html += '</div>';
+    html += '<div class="cr-battle-foot">';
+    if (p) {
+      html += '<span class="cr-pile">🂠 抽牌堆 <b>' + p.drawPile.length + '</b></span>';
+      html += '<span class="cr-pile">🗑️ 弃牌堆 <b>' + p.discardPile.length + '</b></span>';
+      html += '<span class="cr-pile">🔥 消耗堆 <b>' + p.exhaustPile.length + '</b></span>';
+      html += '<span class="cr-pile">🃏 牌组 <b>' + (run.players[p.idx] ? run.players[p.idx].deck.length : 0) + '</b></span>';
+    }
+    html += '<span class="cr-spacer"></span>';
+    if (p && !UI.pendingCard) html += '<button type="button" class="cr-btn primary" data-cr-action="end-turn">结束回合</button>';
+    html += '</div>';
+    html += '</div>';
+
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 奖励
+  // ---------------------------------------------------------------------------
+  function eligibleNames(run, cardId) {
+    const ids = eligibleOwnersForCard(run, cardId);
+    return ids.map(function (id) { return playerLabel(run, id); }).join(' / ');
+  }
+
+  function renderReward(run) {
+    const R = run.reward;
+    if (!R) return '';
+    const kindName = R.boss ? '首领战胜利' : R.elite ? '精英战胜利' : '战斗胜利';
+    let html = '<div class="cr-reward">';
+    html += '<div class="cr-reward-head">';
+    html += '<div><h3>🎉 ' + kindName + '</h3><div class="cr-reward-sub">本场原始分 +' + R.scoreGain + '（含金币 ' + R.gold + '） · 当前金币 ' + run.gold + '</div></div>';
+    if (R.boss) html += '<div class="cr-boss-reward-tip">' + (run.act >= ACTS.length ? '最后一幕首领已击败，领取奖励后远征通关！' : '击败首领后进入下一幕') + '</div>';
+    html += '</div>';
+
+    if (R.relicOptions && R.relicOptions.length) {
+      html += '<div class="cr-reward-section">';
+      html += '<div class="cr-sec-title">' + (R.relicOptions.length > 1 ? '选择一件首领遗物' : '获得遗物') + (R.relicTaken ? '（已领取）' : '') + '</div>';
+      html += '<div class="cr-relic-choices">';
+      R.relicOptions.forEach(function (id, i) {
+        const taken = R.relicTaken && R.pickedRelicIndex === i;
+        const dis = R.relicTaken && !taken;
+        html += renderRelicTile(id, { tag: 'button', action: 'reward-relic', actionAttrs: 'data-index="' + i + '"', selected: taken, disabled: dis });
+      });
+      html += '</div></div>';
+    }
+
+    html += '<div class="cr-reward-section">';
+    html += '<div class="cr-sec-title">选择一张卡牌加入牌组' + (R.cardPicked ? (R.cardSkipped ? '（已跳过，+10 金币）' : '（已选择）') : '') + '<span class="cr-sec-hint">卡牌只能给对应职业或中立适用者</span></div>';
+    html += '<div class="cr-card-choices">';
+    R.cardOptions.forEach(function (opt, i) {
+      const def = CARDS[opt.cardId];
+      const picked = R.cardPicked && !R.cardSkipped && R.pickedIndex === i;
+      const dis = R.cardPicked;
+      const eligible = eligibleOwnersForCard(run, opt.cardId);
+      html += renderCard(opt.cardId, opt.upgraded, {
+        tag: 'button',
+        action: 'reward-card',
+        actionAttrs: 'data-index="' + i + '"',
+        selected: picked,
+        disabled: dis,
+        ownerLabel: '适用：' + eligible.map(function (id) { return playerLabel(run, id); }).join(' / '),
+      });
+    });
+    html += '</div>';
+    html += '<div class="cr-reward-actions">';
+    if (!R.cardPicked) {
+      html += '<button type="button" class="cr-btn" data-cr-action="reward-skip">跳过卡牌（+10 金币）</button>';
+    } else if (R.cardSkipped) {
+      html += '<span class="cr-reward-picked">已跳过选牌，获得 10 金币。</span>';
+    } else if (R.pickedCard) {
+      html += '<span class="cr-reward-picked">已获得「' + esc(cardInstName({ id: R.pickedCard.cardId, upgraded: R.pickedCard.upgraded })) + '」→ ' + esc(playerLabel(run, R.pickedCard.ownerId)) + '</span>';
+    }
+    const canContinue = R.cardPicked && (!(R.relicOptions && R.relicOptions.length) || R.relicTaken);
+    html += '<button type="button" class="cr-btn primary' + (canContinue ? '' : ' cr-locked') + '" data-cr-action="reward-continue"' + (canContinue ? '' : ' disabled') + '>继续远征 →</button>';
+    html += '</div>';
+    if (!canContinue) html += '<div class="cr-reward-hint">' + (!R.cardPicked ? '请先选择一张卡牌或跳过。' : '请先选择一件遗物。') + '</div>';
+    html += '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 结算画面（排行榜结算弹窗之外的页内兜底）
+  // ---------------------------------------------------------------------------
+  function renderResult(run) {
+    const R = run.result;
+    if (!R) return '';
+    const diff = DIFFS[R.difficulty] || DIFFS.normal;
+    let html = '<div class="cr-result ' + (R.victory ? 'win' : 'lose') + '">';
+    html += '<div class="cr-result-icon">' + (R.victory ? '🏆' : '💤') + '</div>';
+    html += '<h2>' + (R.victory ? '远征成功！' : '远征结束') + '</h2>';
+    html += '<div class="cr-result-score">最终得分 <b>' + R.score + '</b></div>';
+    html += '<div class="cr-result-grid">';
+    html += '<div><span>难度</span><b>' + esc(diff.name) + ' ×' + R.diffFactor + '</b></div>';
+    html += '<div><span>模式</span><b>' + R.players + ' 人 ×' + R.modeFactor + '</b></div>';
+    html += '<div><span>远征进度</span><b>第 ' + R.act + ' 幕 · ' + esc(R.actName) + '</b></div>';
+    html += '<div><span>击败首领</span><b>' + R.bosses + ' / 3</b></div>';
+    html += '<div><span>战斗胜利</span><b>' + R.battles + ' 场</b></div>';
+    html += '<div><span>累计金币</span><b>' + R.goldEarned + '</b></div>';
+    html += '</div>';
+    html += '<div class="cr-result-team">' + R.names.map(function (nm, i) { return esc(nm) + '（' + classOf(R.classes[i]).short + '）'; }).join('、') + '</div>';
+    html += '<div class="cr-result-actions"><button type="button" class="cr-btn primary big" data-cr-action="back-lobby">返回大厅</button></div>';
+    html += '<div class="cr-result-note">如果排行榜结算弹窗没有出现，可点击上方按钮返回大厅；分数已记录到本机最高分。</div>';
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 奇遇事件
+  // ---------------------------------------------------------------------------
+  function renderEvent(run) {
+    const st = run.event;
+    if (!st) return '<div class="cr-panel">事件不存在</div>';
+    const ev = EVENT_MAP[st.id];
+    if (!ev) return '<div class="cr-panel">未知事件</div>';
+    let html = '<div class="cr-event">';
+    html += '<div class="cr-event-art">' + imgEmote(ev.emote, 'cr-event-img', ev.name) + '</div>';
+    html += '<div class="cr-event-body">';
+    html += '<h3>' + esc(ev.name) + '</h3>';
+    html += '<p class="cr-event-text">' + esc(ev.text) + '</p>';
+    if (!st.done) {
+      html += '<div class="cr-event-options">';
+      ev.options.forEach(function (opt, i) {
+        const noGold = opt.needGold && run.gold < opt.needGold;
+        html += '<button type="button" class="cr-option" data-cr-action="event-option" data-index="' + i + '"' + (noGold ? ' disabled' : '') + '>';
+        html += '<span class="cr-option-label">' + esc(opt.label) + (noGold ? ' <em class="cr-option-warn">金币不足</em>' : '') + '</span>';
+        if (opt.hint) html += '<span class="cr-option-hint">' + esc(opt.hint) + '</span>';
+        html += '</button>';
+      });
+      html += '</div>';
+      html += '<div class="cr-event-foot">当前金币：💰 ' + run.gold + '</div>';
+    } else {
+      html += '<div class="cr-event-result">' + esc(st.result || '事件结算完成。') + '</div>';
+      html += '<div class="cr-event-actions"><button type="button" class="cr-btn primary" data-cr-action="event-continue">继续远征 →</button></div>';
+    }
+    html += '</div></div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 商店
+  // ---------------------------------------------------------------------------
+  function renderShop(run) {
+    const S = run.shop;
+    if (!S) return '<div class="cr-panel">商店不存在</div>';
+    const remCost = shopRemoveCost(run);
+    let html = '<div class="cr-shop">';
+    html += '<div class="cr-shop-head">';
+    html += '<div><h3>🛒 豆沙商店</h3><div class="cr-shop-sub">当前金币 💰 <b>' + run.gold + '</b> · 金币消费只扣余额，不影响已获得的原始分</div></div>';
+    html += '<button type="button" class="cr-btn primary" data-cr-action="shop-leave">离开商店 →</button>';
+    html += '</div>';
+
+    if (UI.removeOpen) {
+      html += '<div class="cr-remove-panel">';
+      html += '<div class="cr-remove-head"><span>选择要精简（移除）的卡牌：花费 💰 ' + remCost + '</span><button type="button" class="cr-btn small" data-cr-action="shop-remove-cancel">取消</button></div>';
+      html += renderDeckPicker(run, 'remove', 'shop-remove-pick');
+      html += '</div>';
+    }
+
+    html += '<div class="cr-sec-title">卡牌（' + S.cards.length + '）<span class="cr-sec-hint">点击购买，多人时可选择交给哪位适用玩家</span></div>';
+    html += '<div class="cr-shop-cards">';
+    S.cards.forEach(function (it, i) {
+      const optTxt = it.sold ? '已售出' + (it.ownerId ? ' → ' + playerLabel(run, it.ownerId) : '') : '适用：' + eligibleNames(run, it.cardId);
+      html += renderCard(it.cardId, it.upgraded, {
+        tag: 'button',
+        action: 'shop-card',
+        actionAttrs: 'data-index="' + i + '"',
+        disabled: it.sold,
+        price: it.price,
+        ownerLabel: optTxt,
+        extraClass: 'cr-shop-card',
+      });
+    });
+    html += '</div>';
+
+    html += '<div class="cr-shop-bottom">';
+    html += '<div class="cr-shop-relics">';
+    html += '<div class="cr-sec-title">遗物（全队共享）</div>';
+    html += '<div class="cr-shop-relic-list">';
+    S.relics.forEach(function (it, i) {
+      const owned = run.relics.indexOf(it.id) >= 0;
+      html += renderRelicTile(it.id, {
+        tag: 'button',
+        action: 'shop-relic',
+        actionAttrs: 'data-index="' + i + '"',
+        price: it.price,
+        disabled: it.sold || owned,
+        selected: it.sold,
+      });
+    });
+    html += '</div></div>';
+    html += '<div class="cr-shop-service">';
+    html += '<div class="cr-sec-title">牌组精简服务</div>';
+    if (S.removed) {
+      html += '<div class="cr-service-done">已精简「' + esc(S.removedName || '') + '」（' + esc(S.removedOwner || '') + '），本次商店不能再删牌。</div>';
+    } else {
+      const canPay = run.gold >= remCost;
+      html += '<div class="cr-service-desc">从任意玩家的牌组中移除一张牌，本次花费 💰 ' + remCost + '（之后每次 +20）。牌组至少保留 5 张。</div>';
+      html += '<button type="button" class="cr-btn' + (canPay ? '' : ' cr-locked') + '" data-cr-action="shop-remove-open"' + (canPay ? '' : ' disabled') + '>精简一张牌（💰 ' + remCost + '）</button>';
+      if (!canPay) html += '<div class="cr-service-hint">金币不足</div>';
+    }
+    html += '</div></div>';
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 休整点
+  // ---------------------------------------------------------------------------
+  function renderRest(run) {
+    const info = run.restInfo;
+    let html = '<div class="cr-rest">';
+    html += '<div class="cr-rest-head"><div><h3>🏕️ 休整点</h3><div class="cr-rest-sub">团队休整片刻，三选一（离开后继续远征）</div></div></div>';
+    if (!info || !info.done) {
+      if (UI.upgradeOpen) {
+        html += '<div class="cr-upgrade-panel">';
+        html += '<div class="cr-remove-head"><span>选择一张未强化的卡牌进行顿悟强化：</span><button type="button" class="cr-btn small" data-cr-action="rest-upgrade-cancel">取消</button></div>';
+        html += renderDeckPicker(run, 'upgrade', 'rest-upgrade-pick');
+        html += '</div>';
+      } else {
+        html += '<div class="cr-rest-options">';
+        html += '<button type="button" class="cr-rest-opt" data-cr-action="rest-heal"><span class="cr-rest-icon">😴</span><span class="cr-rest-name">好好休息</span><span class="cr-rest-desc">全队回复 30% 最大生命（有保温杯额外 +12）</span></button>';
+        html += '<button type="button" class="cr-rest-opt" data-cr-action="rest-train"><span class="cr-rest-icon">💪</span><span class="cr-rest-name">体能特训</span><span class="cr-rest-desc">全队最大生命 +6，并回复 6 点生命</span></button>';
+        html += '<button type="button" class="cr-rest-opt" data-cr-action="rest-upgrade-open"><span class="cr-rest-icon">✨</span><span class="cr-rest-name">顿悟强化</span><span class="cr-rest-desc">选择一张卡牌升级为强化版（数值/效果提升）</span></button>';
+        html += '</div>';
+      }
+    } else {
+      html += '<div class="cr-rest-result">' + esc(info.result || '休整完成。') + '</div>';
+      html += '<div class="cr-rest-actions"><button type="button" class="cr-btn primary" data-cr-action="rest-continue">继续远征 →</button></div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  // 牌组选牌器：休整强化 / 商店删牌
+  function renderDeckPicker(run, mode, action) {
+    let html = '<div class="cr-deck-picker">';
+    run.players.forEach(function (p) {
+      const cls = classOf(p.cls);
+      const cards = p.deck.slice().sort(function (a, b) { return a.uid - b.uid; });
+      html += '<div class="cr-deck-group">';
+      html += '<div class="cr-deck-group-title">' + imgEmote(cls.emote, 'cr-deck-mini', cls.name) + esc(p.name) + ' · ' + esc(cls.short) + '（' + cards.length + ' 张）</div>';
+      html += '<div class="cr-deck-cards">';
+      cards.forEach(function (inst) {
+        const dis = mode === 'upgrade' && inst.upgraded;
+        html += renderCard(inst.id, inst.upgraded, {
+          tag: 'button',
+          action: action,
+          actionAttrs: 'data-owner="' + p.id + '" data-uid="' + inst.uid + '"',
+          disabled: dis,
+          compact: true,
+          title: dis ? '已强化' : (mode === 'upgrade' ? '点击强化这张牌' : '点击移除这张牌'),
+        });
+      });
+      html += '</div></div>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 浮层：牌组一览 / 遗物一览 / 归属选择
+  // ---------------------------------------------------------------------------
+  function renderOverlay() {
+    const run = UI.run;
+    if (!run) return '';
+    if (UI.overlay === 'relics') {
+      let html = '<div class="cr-overlay" data-cr-action="close-overlay-bg"><div class="cr-overlay-panel">';
+      html += '<div class="cr-overlay-head"><h3>🎁 遗物一览（全队共享 ' + run.relics.length + ' 件）</h3><button type="button" class="cr-btn small" data-cr-action="close-overlay">关闭</button></div>';
+      html += '<div class="cr-relic-grid">';
+      run.relics.forEach(function (id) { html += renderRelicTile(id, { small: true }); });
+      html += '</div></div></div>';
+      return html;
+    }
+    if (UI.overlay === 'deck') {
+      const owner = run.players.find(function (p) { return p.id === UI.deckOwner; }) || run.players[0];
+      UI.deckOwner = owner.id;
+      let html = '<div class="cr-overlay" data-cr-action="close-overlay-bg"><div class="cr-overlay-panel">';
+      html += '<div class="cr-overlay-head"><h3>🃏 牌组一览</h3><div class="cr-owner-tabs">';
+      run.players.forEach(function (p) {
+        html += '<button type="button" class="cr-owner-tab' + (p.id === owner.id ? ' active' : '') + '" data-cr-action="deck-owner" data-id="' + p.id + '">' + esc(p.name) + '（' + esc(classOf(p.cls).short) + '·' + p.deck.length + '）</button>';
+      });
+      html += '</div><button type="button" class="cr-btn small" data-cr-action="close-overlay">关闭</button></div>';
+      html += '<div class="cr-deck-cards overlay">';
+      owner.deck.slice().sort(function (a, b) { return a.uid - b.uid; }).forEach(function (inst) {
+        html += renderCard(inst.id, inst.upgraded, { compact: true });
+      });
+      html += '</div></div></div>';
+      return html;
+    }
+    return '';
+  }
+
+  function renderOwnerPick() {
+    const op = UI.ownerPick;
+    if (!op) return '';
+    const run = UI.run;
+    let html = '<div class="cr-overlay cr-owner-pick"><div class="cr-overlay-panel small">';
+    html += '<div class="cr-overlay-head"><h3>' + esc(op.title || '选择归属') + '</h3></div>';
+    html += '<div class="cr-owner-list">';
+    op.eligible.forEach(function (pid) {
+      const p = run.players.find(function (x) { return x.id === pid; });
+      if (!p) return;
+      const cls = classOf(p.cls);
+      html += '<button type="button" class="cr-owner-btn" data-cr-action="owner-pick" data-id="' + p.id + '">';
+      html += imgEmote(cls.emote, 'cr-owner-avatar', cls.name);
+      html += '<span class="cr-owner-name">' + esc(p.name) + '<em>' + esc(cls.short) + ' · 牌组 ' + p.deck.length + ' 张</em></span>';
+      html += '</button>';
+    });
+    html += '</div><div class="cr-owner-actions"><button type="button" class="cr-btn small" data-cr-action="owner-cancel">取消</button></div>';
+    html += '</div></div>';
+    return html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 事件处理
+  // ---------------------------------------------------------------------------
+  function onRootClick(e) {
+    const el = e.target && e.target.closest ? e.target.closest('[data-cr-action]') : null;
+    if (!el) return;
+    const action = el.getAttribute('data-cr-action');
+    const dataset = el.dataset || {};
+    const room = UI.room;
+    const run = UI.run;
+    const viewer = room ? room.viewerId : 1;
+
+    // ---- 浮层背景点击关闭 ----
+    if (action === 'close-overlay-bg') {
+      if (e.target !== el) return;
+      UI.overlay = null;
+      renderCurrent();
+      return;
+    }
+
+    // ---- 大厅操作 ----
+    if (action === 'new-code') {
+      if (!roomIsHost(room, viewer)) { uiToast('只有房主可以更换房间号'); return; }
+      room.code = randomRoomCode();
+      renderCurrent();
+      return;
+    }
+    if (action === 'add-player') {
+      const r = roomAddPlayer(room, viewer, {});
+      if (!r.ok) { uiToast(r.error || '无法添加玩家'); return; }
+      renderCurrent();
+      return;
+    }
+    if (action === 'cycle-class') {
+      const r = roomCycleClass(room, viewer, Number(dataset.id), Number(dataset.dir) || 1);
+      if (!r.ok) { uiToast(r.error || '无法更换职业'); return; }
+      renderCurrent();
+      return;
+    }
+    if (action === 'toggle-auto') {
+      const seat = roomSeat(room, Number(dataset.id));
+      if (!seat) return;
+      const r = roomSetAuto(room, viewer, seat.id, !seat.auto);
+      if (!r.ok) { uiToast(r.error || '无法设置托管'); return; }
+      renderCurrent();
+      return;
+    }
+    if (action === 'transfer-host') {
+      const sid = Number(dataset.id);
+      const r = roomTransferHost(room, viewer, sid);
+      if (!r.ok) { uiToast(r.error || '无法移交房主'); return; }
+      room.viewerId = sid;
+      renderCurrent();
+      return;
+    }
+    if (action === 'kick') {
+      const r = roomKick(room, viewer, Number(dataset.id));
+      if (!r.ok) { uiToast(r.error || '无法踢出玩家'); return; }
+      renderCurrent();
+      return;
+    }
+    if (action === 'leave') {
+      const sid = Number(dataset.id);
+      const r = roomLeave(room, viewer, sid);
+      if (!r.ok) { uiToast(r.error || '无法离开'); return; }
+      if (viewer === sid) room.viewerId = room.hostId;
+      renderCurrent();
+      return;
+    }
+    if (action === 'switch-viewer') {
+      const sid = Number(dataset.id);
+      if (roomSeat(room, sid)) { room.viewerId = sid; renderCurrent(); }
+      return;
+    }
+    if (action === 'set-diff') {
+      const r = roomSetDifficulty(room, viewer, dataset.diff);
+      if (!r.ok) { uiToast(r.error || '无法调整难度'); return; }
+      renderCurrent();
+      return;
+    }
+    if (action === 'start-run') {
+      const r = roomStart(room, viewer);
+      if (!r.ok) { uiToast(r.error || '无法开始远征'); return; }
+      UI.run = createRun({ difficulty: r.config.difficulty, players: r.config.players, hostId: room.hostId });
+      UI.pendingCard = null; UI.ownerPick = null; UI.overlay = null;
+      UI.removeOpen = false; UI.upgradeOpen = false; UI.shownResultFor = null;
+      renderCurrent();
+      return;
+    }
+
+    if (!run || !room || room.stage === 'lobby') return;
+
+    // ---- 浮层 / 通用 ----
+    if (action === 'open-deck') {
+      UI.overlay = 'deck'; UI.deckOwner = run.players[0] ? run.players[0].id : 1;
+      renderCurrent(); return;
+    }
+    if (action === 'open-relics') { UI.overlay = 'relics'; renderCurrent(); return; }
+    if (action === 'close-overlay') { UI.overlay = null; renderCurrent(); return; }
+    if (action === 'deck-owner') { UI.deckOwner = Number(dataset.id); renderCurrent(); return; }
+    if (action === 'back-lobby') { backToLobby(); return; }
+
+    // ---- 归属选择弹窗 ----
+    if (action === 'owner-cancel') { UI.ownerPick = null; renderCurrent(); return; }
+    if (action === 'owner-pick') {
+      const op = UI.ownerPick;
+      if (!op) return;
+      const pid = Number(dataset.id);
+      UI.ownerPick = null;
+      let r;
+      if (op.kind === 'reward-card') r = rewardPickCard(run, op.index, pid);
+      else if (op.kind === 'shop-card') r = shopBuyCard(run, op.index, pid);
+      if (r && !r.ok) { uiToast(r.error || '操作失败'); return; }
+      renderCurrent();
+      return;
+    }
+
+    // ---- 地图 ----
+    if (action === 'choose-node') {
+      const r = chooseNode(run, Number(dataset.index));
+      if (!r.ok) { uiToast(r.error || '无法前往'); return; }
+      UI.pendingCard = null; UI.removeOpen = false; UI.upgradeOpen = false; UI.overlay = null;
+      renderCurrent();
+      return;
+    }
+
+    // ---- 战斗 ----
+    if (action === 'play-card') {
+      if (run.stage !== 'battle' || !run.battle) return;
+      const p = activePlayer(run.battle);
+      if (!p || p.auto) return;
+      const idx = Number(dataset.index);
+      const inst = p.hand[idx];
+      if (!inst) return;
+      const cost = cardCost(run, p, inst);
+      if (p.energy < cost) { uiToast('能量不足（需要 ' + cost + ' 点）'); return; }
+      const req = targetRequirement(run, idx);
+      let res = null;
+      if (req.kind === 'none') res = playCard(run, idx);
+      else if (req.auto != null) res = playCard(run, idx, req.auto);
+      else {
+        if (UI.pendingCard && UI.pendingCard.index === idx) UI.pendingCard = null;
+        else UI.pendingCard = { index: idx, kind: req.kind };
+        renderCurrent();
+        return;
+      }
+      if (res && !res.ok) {
+        if (res.needTarget) { UI.pendingCard = { index: idx, kind: res.needTarget }; renderCurrent(); return; }
+        uiToast(res.error || '无法打出');
+        return;
+      }
+      UI.pendingCard = null;
+      renderCurrent();
+      return;
+    }
+    if (action === 'enemy-target') {
+      if (!UI.pendingCard || UI.pendingCard.kind !== 'enemy' || run.stage !== 'battle') return;
+      const res = playCard(run, UI.pendingCard.index, Number(dataset.id));
+      if (!res.ok) { UI.pendingCard = null; uiToast(res.error || '目标无效'); return; }
+      UI.pendingCard = null;
+      renderCurrent();
+      return;
+    }
+    if (action === 'ally-target') {
+      if (!UI.pendingCard || UI.pendingCard.kind !== 'ally' || run.stage !== 'battle') return;
+      const res = playCard(run, UI.pendingCard.index, Number(dataset.id));
+      if (!res.ok) { UI.pendingCard = null; uiToast(res.error || '目标无效'); return; }
+      UI.pendingCard = null;
+      renderCurrent();
+      return;
+    }
+    if (action === 'cancel-target') { UI.pendingCard = null; renderCurrent(); return; }
+    if (action === 'end-turn') {
+      if (run.stage !== 'battle') return;
+      UI.pendingCard = null;
+      const res = endTurn(run);
+      if (!res.ok) { uiToast(res.error || '无法结束回合'); return; }
+      renderCurrent();
+      return;
+    }
+    if (action === 'toggle-auto-active') {
+      if (run.stage !== 'battle' || !run.battle) return;
+      const p = activePlayer(run.battle);
+      if (!p) return;
+      const rp = run.players[p.idx];
+      if (rp) rp.auto = !rp.auto;
+      p.auto = !p.auto;
+      run.battle.players[p.idx].auto = p.auto;
+      UI.pendingCard = null;
+      renderCurrent();
+      return;
+    }
+
+    // ---- 奖励 ----
+    if (action === 'reward-card') {
+      const idx = Number(dataset.index);
+      const r = rewardPickCard(run, idx);
+      if (r.ok) { renderCurrent(); return; }
+      if (r.needOwner) {
+        UI.ownerPick = { kind: 'reward-card', index: idx, eligible: r.eligible, title: '把这张卡牌交给谁？' };
+        renderCurrent();
+        return;
+      }
+      uiToast(r.error || '无法选择');
+      return;
+    }
+    if (action === 'reward-skip') {
+      const r = rewardSkipCard(run);
+      if (!r.ok) { uiToast(r.error || '无法跳过'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'reward-relic') {
+      const r = rewardPickRelic(run, Number(dataset.index));
+      if (!r.ok) { uiToast(r.error || '无法选择遗物'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'reward-continue') {
+      const r = rewardContinue(run);
+      if (!r.ok) { uiToast(r.error || '暂时无法继续'); return; }
+      UI.overlay = null;
+      renderCurrent(); return;
+    }
+
+    // ---- 事件 ----
+    if (action === 'event-option') {
+      const r = eventChoose(run, Number(dataset.index));
+      if (!r.ok) { uiToast(r.error || '无法选择'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'event-continue') {
+      const r = eventContinue(run);
+      if (!r.ok) { uiToast(r.error || '无法继续'); return; }
+      renderCurrent(); return;
+    }
+
+    // ---- 商店 ----
+    if (action === 'shop-card') {
+      const idx = Number(dataset.index);
+      const r = shopBuyCard(run, idx);
+      if (r.ok) { renderCurrent(); return; }
+      if (r.needOwner) {
+        UI.ownerPick = { kind: 'shop-card', index: idx, eligible: r.eligible, title: '这张卡牌交给谁？' };
+        renderCurrent();
+        return;
+      }
+      uiToast(r.error || '无法购买');
+      return;
+    }
+    if (action === 'shop-relic') {
+      const r = shopBuyRelic(run, Number(dataset.index));
+      if (!r.ok) { uiToast(r.error || '无法购买'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'shop-remove-open') {
+      if (run.shop && run.shop.removed) { uiToast('这次商店已经删过一张牌了'); return; }
+      const cost = shopRemoveCost(run);
+      if (run.gold < cost) { uiToast('金币不足（需要 ' + cost + '）'); return; }
+      UI.removeOpen = true; renderCurrent(); return;
+    }
+    if (action === 'shop-remove-cancel') { UI.removeOpen = false; renderCurrent(); return; }
+    if (action === 'shop-remove-pick') {
+      const r = shopRemoveCard(run, Number(dataset.owner), Number(dataset.uid));
+      if (!r.ok) { uiToast(r.error || '无法移除'); return; }
+      UI.removeOpen = false;
+      renderCurrent(); return;
+    }
+    if (action === 'shop-leave') {
+      const r = shopLeave(run);
+      if (!r.ok) { uiToast(r.error || '无法离开商店'); return; }
+      UI.removeOpen = false;
+      renderCurrent(); return;
+    }
+
+    // ---- 休整 ----
+    if (action === 'rest-heal') {
+      const r = restHeal(run);
+      if (!r.ok) { uiToast(r.error || '无法休息'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'rest-train') {
+      const r = restTrain(run);
+      if (!r.ok) { uiToast(r.error || '无法特训'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'rest-upgrade-open') { UI.upgradeOpen = true; renderCurrent(); return; }
+    if (action === 'rest-upgrade-cancel') { UI.upgradeOpen = false; renderCurrent(); return; }
+    if (action === 'rest-upgrade-pick') {
+      const r = restUpgrade(run, Number(dataset.owner), Number(dataset.uid));
+      if (!r.ok) { uiToast(r.error || '无法强化'); return; }
+      UI.upgradeOpen = false;
+      renderCurrent(); return;
+    }
+    if (action === 'rest-continue') {
+      const r = restContinue(run);
+      if (!r.ok) { uiToast(r.error || '无法继续'); return; }
+      renderCurrent(); return;
+    }
+  }
+
+  function onRootChange(e) {
+    const t = e.target;
+    if (!t || !t.getAttribute) return;
+    const seatAttr = t.getAttribute('data-cr-rename');
+    if (seatAttr == null) return;
+    const room = UI.room;
+    if (!room) return;
+    const r = roomRename(room, room.viewerId, Number(seatAttr), t.value);
+    if (!r.ok) { uiToast(r.error || '无法改名'); return; }
+    renderCurrent();
+  }
+
+  function onRootKeydown(e) {
+    const t = e.target;
+    if (!t || !t.getAttribute) return;
+    if (t.getAttribute('data-cr-rename') != null && e.key === 'Enter') {
+      e.preventDefault();
+      if (typeof t.blur === 'function') t.blur();
+      return;
+    }
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (t.tagName !== 'BUTTON' && t.matches && t.matches('[data-cr-action][role="button"]')) {
+      e.preventDefault();
+      if (typeof t.click === 'function') t.click();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 启动 / 钩子
+  // ---------------------------------------------------------------------------
+  function openUI() {
+    clearAutoTimer();
+    if (!UI.room) UI.room = createRoom({ name: defaultNickname(), cls: 'brawler' });
+    renderCurrent();
+  }
+
+  function closeUI() {
+    clearAutoTimer();
+  }
+
+  let uiBooted = false;
+  function bootUI() {
+    if (uiBooted || !uiIsBrowser()) return;
+    uiBooted = true;
+    const app = document.getElementById('cr-app');
+    if (!app) return;
+    app.addEventListener('click', onRootClick);
+    app.addEventListener('change', onRootChange);
+    app.addEventListener('keydown', onRootKeydown);
+    window.__gameHooks = window.__gameHooks || {};
+    window.__gameHooks.card_rogue = function (action) {
+      if (action === 'open') openUI();
+      else if (action === 'close') closeUI();
+    };
+    if (typeof window.__gameHookReady === 'function') window.__gameHookReady('card_rogue');
+    else if (window.__gameModal && typeof window.__gameModal.current === 'function' && window.__gameModal.current() === 'card_rogue') openUI();
+  }
+  if (uiIsBrowser()) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootUI, { once: true });
+    else bootUI();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 导出（Node 仿真 / 浏览器调试）
+  // ---------------------------------------------------------------------------
+  const api = {
+    DIFFS: DIFFS, CLASSES: CLASSES, CLASS_IDS: CLASS_IDS, CARDS: CARDS, CARD_IDS: CARD_IDS,
+    RELICS: RELICS, RELIC_IDS: RELIC_IDS, ENEMIES: ENEMIES, EVENTS: EVENTS, EVENT_MAP: EVENT_MAP, ACTS: ACTS,
+    STARTING_DECKS: STARTING_DECKS, SHOP_CARD_PRICE: SHOP_CARD_PRICE, CARD_RARITY_WEIGHT: CARD_RARITY_WEIGHT,
+    cardInstValues: cardInstValues, cardInstName: cardInstName, cardInstDesc: cardInstDesc, cardInstBaseCost: cardInstBaseCost,
+    cardCost: cardCost, targetRequirement: targetRequirement,
+    createRoom: createRoom, roomSeat: roomSeat, roomSetClass: roomSetClass, roomCycleClass: roomCycleClass,
+    roomRename: roomRename, roomAddPlayer: roomAddPlayer, roomKick: roomKick, roomLeave: roomLeave,
+    roomTransferHost: roomTransferHost, roomSetDifficulty: roomSetDifficulty, roomSetAuto: roomSetAuto,
+    roomStart: roomStart, roomRestart: roomRestart,
+    createRun: createRun, finalScoreOf: finalScoreOf, chooseNode: chooseNode, playCard: playCard, endTurn: endTurn,
+    activePlayer: activePlayer, aliveEnemies: aliveEnemies, alivePlayers: alivePlayers, enemyIntentInfo: enemyIntentInfo,
+    rewardPickCard: rewardPickCard, rewardSkipCard: rewardSkipCard, rewardPickRelic: rewardPickRelic, rewardContinue: rewardContinue,
+    eventChoose: eventChoose, eventContinue: eventContinue,
+    shopBuyCard: shopBuyCard, shopBuyRelic: shopBuyRelic, shopRemoveCard: shopRemoveCard, shopRemoveCost: shopRemoveCost, shopLeave: shopLeave,
+    restHeal: restHeal, restUpgrade: restUpgrade, restTrain: restTrain, restContinue: restContinue,
+    aiStep: aiStep, aiPlayStep: aiPlayStep, aiChoosePlay: aiChoosePlay, aiMapChoice: aiMapChoice, aiEventChoice: aiEventChoice,
+    eligibleOwnersForCard: eligibleOwnersForCard, hasRelic: hasRelic, grantRelic: grantRelic,
+    // UI 专用
+    openUI: openUI, closeUI: closeUI, renderUI: renderCurrent, emoteUrl: emoteUrl,
+    getUIState: function () { return { room: UI.room, run: UI.run, pendingCard: UI.pendingCard, ownerPick: UI.ownerPick, overlay: UI.overlay }; },
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.CardRogue = api;
+})(typeof window !== 'undefined' ? window : globalThis);

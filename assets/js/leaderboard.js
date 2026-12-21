@@ -24,8 +24,9 @@
     flappy: { title: 'Flappy 榜', heading: '李豆沙 Flappy', short: 'Flappy', icon: '🕊️' },
     jump: { title: '跳一跳榜', heading: '熊猫跳一跳', short: '跳一跳', icon: '🐾' },
     number: { title: '大胃王榜', heading: '熊猫大胃王', short: '大胃王', icon: '🍙' },
+    card_rogue: { title: '表情包远征榜', heading: '豆沙牌局 · 表情包远征', short: '表情包远征', icon: '🃏' },
   };
-  const GAME_ORDER = ['merge', 'merge_rogue', 'slot', 'breakout', 'flappy', 'jump', 'number'];
+  const GAME_ORDER = ['merge', 'merge_rogue', 'card_rogue', 'slot', 'breakout', 'flappy', 'jump', 'number'];
 
   function gameMeta(game) {
     return GAME_META[game] || { title: '小游戏榜', heading: '小游戏', icon: '🐼' };

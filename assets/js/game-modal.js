@@ -31,6 +31,7 @@
     set('breakout', best(readNum('breakout-best')));
     set('merge', best(readNum('panda_merge_high_score')));
     set('merge_rogue', best(readNum('panda_merge_rogue_high_score')));
+    set('card_rogue', best(readNum('card_rogue_best')));
     set('flappy', best(readNum('flappy_best')));
     set('jump', best(readNum('jump_best')));
     set('bamboo', best(readNum('bamboo_best')));
