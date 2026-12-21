@@ -2450,6 +2450,18 @@
     UI.drag = null;
   }
 
+  function positionDragGhost(ghost, x, y) {
+    if (!ghost) return;
+    // #game-card_rogue 带有 backdrop-filter，会成为 fixed 子元素的包含块，
+    // 因此需要把视口坐标换算成相对该容器的坐标，卡牌才能精确悬浮在鼠标指针下。
+    const anchor = document.getElementById('game-card_rogue') || document.getElementById('cr-app');
+    const r = anchor ? anchor.getBoundingClientRect() : { left: 0, top: 0 };
+    const ox = anchor ? (anchor.clientLeft || 0) : 0;
+    const oy = anchor ? (anchor.clientTop || 0) : 0;
+    ghost.style.left = (x - r.left - ox) + 'px';
+    ghost.style.top = (y - r.top - oy) + 'px';
+  }
+
   function onRootPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const card = e.target && e.target.closest ? e.target.closest('.cr-hand-card[data-cr-index]') : null;
@@ -2502,18 +2514,14 @@
       ghost.removeAttribute('data-cr-action');
       ghost.setAttribute('aria-hidden', 'true');
       ghost.style.width = rect.width + 'px';
-      ghost.style.left = d.x + 'px';
-      ghost.style.top = d.y + 'px';
       (root || document.body).appendChild(ghost);
+      positionDragGhost(ghost, d.x, d.y);
       d.ghost = ghost;
       d.cardEl.classList.add('dragging-source');
       if (root) root.classList.add('cr-dragging', 'cr-drag-' + d.kind);
     }
     if (e.cancelable) e.preventDefault();
-    if (d.ghost) {
-      d.ghost.style.left = d.x + 'px';
-      d.ghost.style.top = d.y + 'px';
-    }
+    if (d.ghost) positionDragGhost(d.ghost, d.x, d.y);
     updateDragHover(d);
   }
 
