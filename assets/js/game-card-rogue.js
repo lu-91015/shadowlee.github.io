@@ -55,19 +55,19 @@
   const ACTS = [
     {
       id: 1, name: '第一幕 · 竹林直播间', short: '竹林直播间', boss: 'boss_jiji', steps: 5,
-      intro: '开播第一天，弹幕里混进了奇怪的表情包。穿过竹林，把急急熊猫王请出直播间！',
+      intro: '开播第一天，秧歌星、龙秘宝、晚安云和 Kimo 熊就挤满了直播间。穿过竹林，把前来整活的东爱璃前辈请下台！',
       normals: [['slime'], ['slime', 'fishfan'], ['tv'], ['pandajing'], ['haqi', 'slime'], ['fishfan', 'tv'], ['slime', 'haqi']],
       elites: [['elite_box'], ['elite_naolong']],
     },
     {
       id: 2, name: '第二幕 · 摸鱼海滩', short: '摸鱼海滩', boss: 'boss_sleep', steps: 6,
-      intro: '海滩上全是摸鱼的观众，连海风都带着咸鱼味。击败摆烂大王，才能继续远征。',
+      intro: '海滩上全是摸鱼的粉丝，连海风都带着咸鱼味。击败躲在西瓜里的社恐小黑龙礼墨，才能继续远征。',
       normals: [['fishfan', 'fishfan'], ['bear', 'slime'], ['gas', 'tv'], ['heifen', 'pandajing'], ['bear', 'haqi'], ['gas', 'heifen'], ['fishfan', 'tv', 'slime']],
       elites: [['elite_subway', 'slime'], ['elite_box', 'fishfan'], ['elite_naolong', 'heifen']],
     },
     {
       id: 3, name: '第三幕 · 404 信号塔', short: '404 信号塔', boss: 'boss_404', steps: 6,
-      intro: '信号塔顶端，404 总台长正疯狂刷新雪花屏。全员集结，给这场直播一个完美的收尾！',
+      intro: '信号塔顶端，心理学大师安晚正用读心术和赛博算命把弹幕搅成一锅粥。全员集结，给这场直播一个完美的收尾！',
       normals: [['tv', 'tv'], ['heifen', 'heifen'], ['gas', 'heifen'], ['bear', 'tv'], ['pandajing', 'haqi', 'slime'], ['gas', 'gas'], ['bear', 'heifen', 'tv']],
       elites: [['elite_subway', 'gas'], ['elite_naolong', 'elite_box'], ['elite_box', 'heifen']],
     },
@@ -341,6 +341,79 @@
   }
   function cardRarityScore(rarity) { return rarity === 'rare' ? 3 : rarity === 'uncommon' ? 2 : rarity === 'common' ? 1 : 0; }
 
+  // 卡牌彩蛋 / 梗（来自本地弹幕库、P-SP 设定与萌百）
+  const CARD_FLAVORS = {
+    b_punch: '剑太快，连弹幕都追不上。',
+    b_guard: '先抱紧自己，再抱紧妈妈宝宝老公主人。',
+    b_flurry: '急急急急急——只要出剑够快，焦虑就追不上我。',
+    b_stoke: '别催，在蓄了在蓄了。',
+    b_charge: '蓄力五分钟，出剑一秒钟。',
+    b_whirl: '前有狗熊蹭树，今有熊猫蹭墙。',
+    b_parry: '你骂我？我记小本本上了。',
+    b_twin: '好东汐的默契：一个眼神，两刀到位。',
+    b_roar: '不许乳奈！不许乳豆！',
+    b_shoulder: '铁山靠，靠的就是一个硬气。',
+    b_barrage: '剑多不压身，乱砍也是艺术。',
+    b_qi: '气功变剑气，版本更新了。',
+    b_burst: '剑意上来了，谁都别拦我！',
+    b_finish: '最后一剑，收工下班。',
+    i_stick: 'lovely 一响，众星进场。',
+    i_heart: '比心是工作，嘴硬是生活。',
+    i_call: '打 call 可以，别掐残Tony输氧管。',
+    i_beam: 'kirakira 的眼睛会发射爱心。',
+    i_glow: '荧光棒挥起来，秧歌星集合！',
+    i_handshake: '握到手软，也不能放开。',
+    i_cheer: '别怕，Kimo熊给你打气！',
+    i_slogan: '妈妈宝宝老公主人！',
+    i_light: '灯光一打，过期女大也能发光。',
+    i_chorus: '粉丝合唱：今天七要嫁给塔！',
+    i_shine: '阳光女大！阳光女大！',
+    i_encore: '安可！再来一首《好き！雪！本気マジック》！',
+    i_super: '目标是苏啪偶像虚拟艺人！',
+    i_concert: '万人 KTV，人形唢呐主唱大璃。',
+    w_bolt: '上班摸鱼，下班也摸鱼。',
+    w_paddle: '带薪划水，是打工人的浪漫。',
+    w_blame: '怎么不早说！要你管！',
+    w_slack: '摆烂是一种态度，过期女大也能躺。',
+    w_omen: '摸鱼摸到最后，鱼都成精了。',
+    w_spit: '喷子虽迟但到，毒舌先行。',
+    w_notes: '摸鱼心得：先喝无糖可乐。',
+    w_saltfish: '咸鱼翻身，还是咸鱼，但会突刺。',
+    w_nap: '小睡一会儿，梦里还在直播。',
+    w_curse: '这锅我不背……好吧我背。',
+    w_barrier: '结界一开，残Tony也别想派活。',
+    w_overtime: '加班？不存在的，除非有加班费。',
+    w_catalyze: '星星之火，可以煮鱼。',
+    w_loop: '心理学：你的灵感其实来自 deadline。',
+    w_dark: '黑化吧，反正明天还要直播。',
+    w_field: '领域展开：大家一起摆烂！',
+    w_fishking: '摸鱼大魔王，打工人的顶点。',
+    g_sweep: '小黑龙的尾巴一甩，社恐都吓没了。',
+    g_shield: '奶龙护盾，安全感拉满。',
+    g_cover: '小七护你，未婚七放心。',
+    g_taunt: '看我！不准看别人！',
+    g_iron: '铁壁防御，社交恐惧专用。',
+    g_claw: '礼墨被逼急了也会挠人。',
+    g_armor: '谁打我，我就弹幕骂谁。',
+    g_wall: '岩石般稳定，就是不动如山。',
+    g_guardall: '礼墨溶于空气，但会护住同伴。',
+    g_charge: '奶龙冲锋，撞翻一切不开心。',
+    g_burst: '玫瑰有刺，奶龙有荆棘。',
+    g_absolute: '别怕，启动绝对守护！',
+    g_regen: '吸一口昏睡香薰，复活一下。',
+    g_form: '龙王形态：阳光女大（社恐版）！',
+    g_aegis: '摆尾清场，秧歌星全体退后。',
+    g_titan: '不动如山，连残Tony都喊不动。',
+    n_milktea: '奶茶续命，续的是命也是糖分。',
+    n_poke: '我就摸一下，真的只摸一下。',
+    n_peek: '弹幕已经围观到下一集了。',
+    n_ad: '广告招租：秧歌星、龙秘宝、晚安云、Kimo熊、未婚七都来投。',
+    n_charge: '充电宝给手机，也给自己充点电。',
+  };
+  Object.keys(CARD_FLAVORS).forEach(function (id) {
+    if (CARDS[id]) CARDS[id].flavor = CARD_FLAVORS[id];
+  });
+
   // ---------------------------------------------------------------------------
   // 遗物（全队共享）
   // ---------------------------------------------------------------------------
@@ -351,10 +424,10 @@
   defRelic({ id: 'r_fish', name: '咸鱼干', rarity: 'starter', emote: '摸鱼.jpg', price: 0, desc: '战斗开始时对所有敌人施加 2 层毒。' });
   defRelic({ id: 'r_shell', name: '奶龙壳', rarity: 'starter', emote: 'cute_白色奶龙.jpeg', price: 0, desc: '每回合开始时所有友方获得 3 点格挡。' });
   defRelic({ id: 'r_doll', name: '熊猫玩偶', rarity: 'common', emote: '熊猫_只是熊猫.jpg', price: 90, desc: '获得时：所有友方最大生命 +10 并回复 10 点生命。' });
-  defRelic({ id: 'r_badge', name: '粉丝徽章', rarity: 'common', emote: '爱心小李.jpg', price: 90, desc: '战斗胜利后所有友方回复 4 点生命。' });
+  defRelic({ id: 'r_badge', name: 'Kimo熊粉丝牌', rarity: 'common', emote: '爱心小李.jpg', price: 90, desc: '战斗胜利后所有友方回复 4 点生命（Kimo熊的牌面）。' });
   defRelic({ id: 'r_trophy', name: '应援计分板', rarity: 'common', emote: '比耶.jpg', price: 90, desc: '战斗胜利额外获得 25 金币（计入得分）。' });
   defRelic({ id: 'r_piggy', name: 'kimo存钱罐', rarity: 'common', emote: 'kimo猪.jpg', price: 90, desc: '进入商店时获得 25 金币。' });
-  defRelic({ id: 'r_cup', name: '保温杯', rarity: 'common', emote: '香.png', price: 90, desc: '休整时额外回复 12 点生命。' });
+  defRelic({ id: 'r_cup', name: '昏睡香薰', rarity: 'common', emote: '香.png', price: 90, desc: '休整时额外回复 12 点生命（一觉睡到自然醒）。' });
   defRelic({ id: 'r_claw', name: '猫爪手套', rarity: 'common', emote: '咬牙切齿.png', price: 90, desc: '所有攻击牌每次命中额外造成 1 点伤害。' });
   defRelic({ id: 'r_mushroom', name: '毒蘑菇', rarity: 'common', emote: '神金.png', price: 90, desc: '每次施加毒时额外 +1 层。' });
   defRelic({ id: 'r_band', name: '弹幕护盾', rarity: 'common', emote: '好.png', price: 90, desc: '每回合打出第 3 张牌时，为该玩家提供 4 点格挡。' });
@@ -363,13 +436,13 @@
   defRelic({ id: 'r_egg', name: '金蛋', rarity: 'uncommon', emote: '炒菜.png', price: 135, desc: '战斗胜利额外获得 40 金币（计入得分）。' });
   defRelic({ id: 'r_helmet', name: '防弹头盔', rarity: 'uncommon', emote: '顶天立地.jpg', price: 135, desc: '战斗开始时所有友方获得 1 点敏捷。' });
   defRelic({ id: 'r_belt', name: '冠军腰带', rarity: 'uncommon', emote: '帅.jpg', price: 135, desc: '每回合开始时所有友方获得 2 点格挡。' });
-  defRelic({ id: 'r_medkit', name: '急救包', rarity: 'uncommon', emote: '谢谢你.png', price: 135, desc: '战斗胜利后倒地友方以 50% 生命复活，其余友方额外回复 3 点生命。' });
+  defRelic({ id: 'r_medkit', name: '安晚的医疗箱', rarity: 'uncommon', emote: '谢谢你.png', price: 135, desc: '战斗胜利后倒地友方以 50% 生命复活，其余友方额外回复 3 点生命（圣诞交换会同款）。' });
   defRelic({ id: 'r_map', name: '直播间地图', rarity: 'uncommon', emote: '点子生成中.jpg', price: 135, desc: '进入新的一幕时所有友方回复 10 点生命。' });
   defRelic({ id: 'r_clover', name: '幸运四叶草', rarity: 'uncommon', emote: '熊猫是猫.jpg', price: 135, desc: '卡牌奖励多 1 个选项。' });
-  defRelic({ id: 'r_amp', name: '应援音响', rarity: 'rare', emote: '打call.png', price: 185, desc: '战斗开始时所有友方获得 2 点力量。' });
+  defRelic({ id: 'r_amp', name: '人形唢呐', rarity: 'rare', emote: '打call.png', price: 185, desc: '战斗开始时所有友方获得 2 点力量（唢呐一响，秧歌星集合）。' });
   defRelic({ id: 'r_book', name: '表情包合集', rarity: 'rare', emote: '魔法熊猫.jpg', price: 185, desc: '每回合打出的第一张牌费用 -1。' });
   defRelic({ id: 'r_heart', name: '熊猫抱枕', rarity: 'rare', emote: '熊猫_妈妈（1）！.jpg', price: 185, desc: '获得时：所有友方最大生命 +18 并回复 18 点生命。' });
-  defRelic({ id: 'r_bottle', name: '能量饮料', rarity: 'boss', emote: '举手.jpg', price: 0, desc: '所有友方每回合能量 +1，但每回合少抽 1 张牌。' });
+  defRelic({ id: 'r_bottle', name: '无糖可乐', rarity: 'boss', emote: '举手.jpg', price: 0, desc: '所有友方每回合能量 +1，但每回合少抽 1 张牌（无糖可乐不能处）。' });
   const RELIC_IDS = Object.keys(RELICS);
   const SHOP_RELIC_POOL = RELIC_IDS.filter(id => { const r = RELICS[id].rarity; return r === 'common' || r === 'uncommon' || r === 'rare'; });
   const ELITE_RELIC_POOL = SHOP_RELIC_POOL.slice();
@@ -380,34 +453,34 @@
   // 敌人
   // ---------------------------------------------------------------------------
   const ENEMIES = {
-    slime: { id: 'slime', name: '野生小豆', emote: '小豆_小豆无语.jpg', hp: 24, moves: [
-      { name: '豆沙冲击', weight: 5, dmg: 6 },
-      { name: '弹跳压扁', weight: 3, dmg: 4, block: 5 },
-      { name: '干饭蓄力', weight: 2, block: 4, buffStr: 1 },
+    slime: { id: 'slime', name: '小山猪', emote: '小豆_小豆无语.jpg', hp: 24, moves: [
+      { name: '山猪冲撞', weight: 5, dmg: 6 },
+      { name: '无糖可乐', weight: 3, dmg: 4, block: 5 },
+      { name: '醉酒蓄力', weight: 2, block: 4, buffStr: 1 },
     ] },
-    fishfan: { id: 'fishfan', name: '摸鱼观众', emote: '摸鱼.jpg', hp: 20, moves: [
-      { name: '推搡', weight: 4, dmg: 5 },
-      { name: '打哈欠', weight: 3, debuffWeak: 1 },
-      { name: '带薪划水', weight: 2, block: 6 },
+    fishfan: { id: 'fishfan', name: '未婚七', emote: '摸鱼.jpg', hp: 20, moves: [
+      { name: '催婚连环问', weight: 4, dmg: 5 },
+      { name: '假装未婚', weight: 3, debuffWeak: 1 },
+      { name: '随份子', weight: 2, block: 6 },
     ] },
-    tv: { id: 'tv', name: '摇摇小电视', emote: '小电视_摇摇晃晃.jpg', hp: 28, moves: [
-      { name: '摇摆撞击', weight: 4, dmg: 8 },
-      { name: '信号干扰', weight: 3, dmg: 4, debuffWeak: 1 },
-      { name: '雪花屏', weight: 2, block: 5, buffStr: 1 },
+    tv: { id: 'tv', name: '秧歌星', emote: '小电视_摇摇晃晃.jpg', hp: 28, moves: [
+      { name: '扭秧歌', weight: 4, dmg: 8 },
+      { name: '事故现场', weight: 3, dmg: 4, debuffWeak: 1 },
+      { name: '下地种田', weight: 2, block: 5, buffStr: 1 },
     ] },
-    pandajing: { id: 'pandajing', name: '杠精熊猫', emote: '熊猫_让我看看.jpg', hp: 34, moves: [
-      { name: '抬杠', weight: 4, dmg: 7 },
-      { name: '阴阳怪气', weight: 2, debuffVuln: 2 },
-      { name: '杠上开花', weight: 2, block: 4, buffStr: 2 },
+    pandajing: { id: 'pandajing', name: '龙秘宝', emote: '熊猫_让我看看.jpg', hp: 34, moves: [
+      { name: '死鬼~', weight: 4, dmg: 7 },
+      { name: '社恐低气压', weight: 2, debuffVuln: 2 },
+      { name: '瓜咪护体', weight: 2, block: 4, buffStr: 2 },
     ] },
-    haqi: { id: 'haqi', name: '哈气猫', emote: '哈气.png', hp: 24, moves: [
-      { name: '哈气', weight: 3, dmg: 3, debuffWeak: 1 },
-      { name: '猫爪连抓', weight: 4, dmg: 3, hits: 2 },
+    haqi: { id: 'haqi', name: '晚安云', emote: '哈气.png', hp: 24, moves: [
+      { name: '晚安轰炸', weight: 3, dmg: 3, debuffWeak: 1 },
+      { name: '熬夜连击', weight: 4, dmg: 3, hits: 2 },
     ] },
-    bear: { id: 'bear', name: '啵啵小熊', emote: '啵啵小熊.gif', hp: 42, moves: [
-      { name: '熊抱', weight: 4, dmg: 9 },
-      { name: '缩壳', weight: 2, block: 8, buffStr: 1 },
-      { name: '拍打', weight: 3, dmg: 5, block: 4 },
+    bear: { id: 'bear', name: 'Kimo熊', emote: '啵啵小熊.gif', hp: 42, moves: [
+      { name: 'Kimo熊抱', weight: 4, dmg: 9 },
+      { name: '缩壳装死', weight: 2, block: 8, buffStr: 1 },
+      { name: '拍打投喂', weight: 3, dmg: 5, block: 4 },
     ] },
     heifen: { id: 'heifen', name: '黑粉', emote: '黑条遮眼.jpeg', hp: 30, moves: [
       { name: '抹黑', weight: 4, dmg: 8 },
@@ -420,48 +493,48 @@
       { name: '危险蓄压', weight: 1, block: 6, buffStr: 2 },
       { name: '小爆炸', weight: 2, dmg: 4, aoe: true },
     ] },
-    elite_box: { id: 'elite_box', name: '剑道熊猫', emote: '拳击熊猫.gif', hp: 62, elite: true, moves: [
-      { name: '刺剑连打', weight: 4, dmg: 4, hits: 3 },
-      { name: '重剑斩', weight: 2, dmg: 13 },
-      { name: '防守反击', weight: 2, block: 10, buffStr: 1 },
-      { name: '组合剑', weight: 2, dmg: 7, debuffVuln: 1 },
+    elite_box: { id: 'elite_box', name: '秧歌星领舞', emote: '打call.png', hp: 62, elite: true, moves: [
+      { name: '应援连打', weight: 4, dmg: 4, hits: 3 },
+      { name: '人形唢呐', weight: 2, dmg: 13 },
+      { name: '狗熊蹭树', weight: 2, block: 10, buffStr: 1 },
+      { name: '秧歌步', weight: 2, dmg: 7, debuffVuln: 1 },
     ] },
-    elite_naolong: { id: 'elite_naolong', name: '暴躁奶龙', emote: 'cute_白色奶龙.jpeg', hp: 68, elite: true, moves: [
-      { name: '奶龙冲撞', weight: 4, dmg: 11 },
-      { name: '甩尾', weight: 3, dmg: 6, hits: 2 },
-      { name: '龙威', weight: 2, block: 8, buffStr: 2 },
-      { name: '吐息', weight: 1, debuffWeak: 2, debuffVuln: 1 },
+    elite_naolong: { id: 'elite_naolong', name: '龙秘宝头子', emote: 'cute_白色奶龙.jpeg', hp: 68, elite: true, moves: [
+      { name: '死鬼音波', weight: 4, dmg: 11 },
+      { name: '龙尾横扫', weight: 3, dmg: 6, hits: 2 },
+      { name: '龙秘宝集合', weight: 2, block: 8, buffStr: 2 },
+      { name: '社恐领域', weight: 1, debuffWeak: 2, debuffVuln: 1 },
     ] },
-    elite_subway: { id: 'elite_subway', name: '地铁老人', emote: '地铁老人.png', hp: 80, elite: true, moves: [
-      { name: '看手机', weight: 4, dmg: 11 },
-      { name: '让座风波', weight: 2, dmg: 5, aoe: true },
-      { name: '眯眼审视', weight: 2, debuffWeak: 2, debuffVuln: 2 },
-      { name: '装聋作哑', weight: 1, block: 12, heal: 6 },
+    elite_subway: { id: 'elite_subway', name: '晚安云学长', emote: '地铁老人.png', hp: 80, elite: true, moves: [
+      { name: '心理侧写', weight: 4, dmg: 11 },
+      { name: '熬夜开黑', weight: 2, dmg: 5, aoe: true },
+      { name: '考前焦虑', weight: 2, debuffWeak: 2, debuffVuln: 2 },
+      { name: '摆烂小憩', weight: 1, block: 12, heal: 6 },
     ] },
-    boss_jiji: { id: 'boss_jiji', name: '急急熊猫王', emote: '熊猫_急急熊猫头.gif', hp: 125, boss: true, noActScale: true,
-      phase2: { str: 2, block: 8, text: '急急熊猫王进入暴走状态！' }, moves: [
-        { name: '急急剑', weight: 4, dmg: 7, hits: 2 },
-        { name: '急急冲撞', weight: 3, dmg: 14 },
-        { name: '急急咆哮', weight: 2, block: 8, buffStr: 1 },
-        { name: '急急乱打', weight: 1, dmg: 7, aoe: true },
+    boss_jiji: { id: 'boss_jiji', name: '东爱璃Lovely', emote: 'card-rogue/boss-dongaili.webp', hp: 125, boss: true, noActScale: true,
+      phase2: { str: 2, block: 8, text: '东爱璃掏出人形唢呐：秧歌星们，全体集合！' }, moves: [
+        { name: '人形唢呐', weight: 4, dmg: 7, hits: 2 },
+        { name: '大璃冲撞', weight: 3, dmg: 14 },
+        { name: '种田系偶像', weight: 2, block: 8, buffStr: 1 },
+        { name: '事故现场', weight: 1, dmg: 7, aoe: true },
       ] },
-    boss_sleep: { id: 'boss_sleep', name: '摆烂大王', emote: '挂机.png', hp: 210, boss: true, noActScale: true,
-      phase2: { str: 2, block: 12, text: '摆烂大王不装了，开始暴走加班！' }, moves: [
-        { name: '咸鱼翻身', weight: 4, dmg: 14 },
-        { name: '带薪拉屎', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
-        { name: '摆烂领域', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
-        { name: '摸鱼养生', weight: 1, block: 14, heal: 6 },
-        { name: '暴走加班', weight: 3, phase: 2, dmg: 9, hits: 2 },
+    boss_sleep: { id: 'boss_sleep', name: '礼墨Sumi', emote: 'card-rogue/boss-limo.webp', hp: 210, boss: true, noActScale: true,
+      phase2: { str: 2, block: 12, text: '礼墨被逼到社恐极限，死鬼病毒全面爆发！' }, moves: [
+        { name: '死鬼~', weight: 4, dmg: 14 },
+        { name: '龙尾横扫', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
+        { name: '社恐低气压', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
+        { name: '西瓜龙伪装', weight: 1, block: 14, heal: 6 },
+        { name: '阳光女大形态', weight: 3, phase: 2, dmg: 9, hits: 2 },
       ] },
-    boss_404: { id: 'boss_404', name: '404 总台长', emote: '小电视_404.jpg', hp: 310, boss: true, noActScale: true,
-      phase2: { str: 2, block: 12, text: '404 总台长开启了最终错误模式！' }, moves: [
-        { name: '404 斩', weight: 4, dmg: 17 },
-        { name: '错误连击', weight: 3, dmg: 6, hits: 3 },
-        { name: '信号风暴', weight: 2, dmg: 10, aoe: true, debuffWeak: 1 },
-        { name: '雪花屏障', weight: 2, block: 20, buffStr: 2 },
-        { name: '断线重连', weight: 1, block: 8, heal: 10 },
-        { name: '删库跑路', weight: 3, phase: 2, dmg: 12, hits: 2, debuffVuln: 2 },
-        { name: '致命 404', weight: 3, phase: 2, dmg: 22 },
+    boss_404: { id: 'boss_404', name: '安晚aWa', emote: 'card-rogue/boss-anwan.webp', hp: 310, boss: true, noActScale: true,
+      phase2: { str: 2, block: 12, text: '安晚开启终极心理学答辩：你的弱点我都看到了！' }, moves: [
+        { name: '心理侧写', weight: 4, dmg: 17 },
+        { name: '高速咏唱', weight: 3, dmg: 6, hits: 3 },
+        { name: '赛博算命', weight: 2, dmg: 10, aoe: true, debuffWeak: 1 },
+        { name: '小土豆护盾', weight: 2, block: 20, buffStr: 2 },
+        { name: '过期女大补觉', weight: 1, block: 8, heal: 10 },
+        { name: '读心暴击', weight: 3, phase: 2, dmg: 12, hits: 2, debuffVuln: 2 },
+        { name: '破防一击', weight: 3, phase: 2, dmg: 22 },
       ] },
   };
   const SHOP_CARD_PRICE = { common: 45, uncommon: 70, rare: 105 };
@@ -471,11 +544,11 @@
   // 奇遇事件
   // ---------------------------------------------------------------------------
   const EVENTS = [
-    { id: 'e_tea', name: '豆沙茶话会', emote: '可爱李.jpg', text: '热情的粉丝端来热茶和点心，邀请远征队歇歇脚。',
+    { id: 'e_tea', name: '豆沙茶话会', emote: '可爱李.jpg', text: 'Kimo熊端来热茶和点心，邀请远征队歇歇脚：“妈妈宝宝老公主人，先喝口茶再打！”',
       options: [
-        { label: '接受招待', hint: '全体回复 18 点生命', ai: 3, apply: (run, a) => { a.healAll(18); return '大家喝下热茶，感觉浑身暖暖的。'; } },
+        { label: '接受招待', hint: '全体回复 18 点生命', ai: 3, apply: (run, a) => { a.healAll(18); return '大家喝下热茶，感觉浑身暖暖的（Kimo熊表示很欣慰）。'; } },
         { label: '打包点心', hint: '全体最大生命 +6 并回复 6', ai: 2, apply: (run, a) => { a.addMaxHpAll(6, 6); return '把点心打包带走，全队最大生命提升了！'; } },
-        { label: '留下买茶钱', hint: '获得 35 金币', ai: 2, apply: (run, a) => { a.gold(35); return '留下一点茶钱，粉丝硬塞回 35 金币。'; } },
+        { label: '留下买茶钱', hint: '获得 35 金币', ai: 2, apply: (run, a) => { a.gold(35); return '留下一点茶钱，Kimo熊硬塞回 35 金币。'; } },
       ] },
     { id: 'e_gacha', name: '表情包扭蛋机', emote: '小电视_摇摇晃晃.jpg', text: '一台还在闪烁的扭蛋机，里面似乎藏着稀有遗物，也可能只是普通零食。',
       options: [
@@ -491,56 +564,56 @@
         { label: '请它吃竹子（15 金币）', needGold:15, hint: '随机获得一张卡牌', ai: 2, apply: (run, a) => { a.gold(-15); const c = a.grantRandomCard(); return c ? '吃饱的熊猫送了你一张卡牌「' + c + '」。' : '熊猫吃饱后开心地走了。'; } },
         { label: '顺走竹笋', hint: '获得 30 金币，全体失去 6 生命', ai: 1, apply: (run, a) => { a.gold(30); a.damageAll(6); return '你们顺走了竹笋，但心里有点不是滋味。'; } },
       ] },
-    { id: 'e_dealer', name: '神秘商人', emote: '地铁老人.png', text: '一位戴着口罩的神秘商人打开了黑色行李箱：“年轻人，来看看？”',
+    { id: 'e_dealer', name: '残Tony的副业', emote: 'card-rogue/npc-tony.webp', text: '残Tony戴着战术头盔从披萨盘后面探出头：“新手礼包？下次一定发。先来看看副业？”',
       options: [
-        { label: '花 35 金币买神秘卡包', needGold:35, hint: '随机获得一张卡牌并随机强化一张牌', ai: 3, apply: (run, a) => {
+        { label: '花 35 金币买新手礼包', needGold:35, hint: '随机获得一张卡牌并随机强化一张牌', ai: 3, apply: (run, a) => {
           a.gold(-35); const c = a.grantRandomCard(); const u = a.upgradeRandom(1);
-          return '卡包里是「' + (c || '神秘卡牌') + '」' + (u.length ? '，还附赠对「' + u.join('、') + '」的顿悟！' : '。'); } },
-        { label: '花 40 金币买神秘礼盒', needGold:40, hint: '随机获得一件遗物（遗物已集齐则返还 60 金币）', ai: 2, apply: (run, a) => {
+          return '礼包里是「' + (c || '神秘卡牌') + '」' + (u.length ? '，还附赠对「' + u.join('、') + '」的顿悟！' : '。') + '残Tony：这次真发了。'; } },
+        { label: '花 40 金币抽一个披萨盘', needGold:40, hint: '随机获得一件遗物（遗物已集齐则返还 60 金币）', ai: 2, apply: (run, a) => {
           a.gold(-40); const r = a.grantRelic('random');
-          if (!r) { a.gold(60); return '礼盒里是空的，商人赔了你 60 金币。'; }
-          return '礼盒里是遗物「' + r + '」！'; } },
-        { label: '看看就走', hint: '获得 10 金币', ai: 1, apply: (run, a) => { a.gold(10); return '商人塞给你 10 金币路费，祝你一路顺风。'; } },
+          if (!r) { a.gold(60); return '披萨盘是空的，残Tony赔了你 60 金币：“你试个锤子！”'; }
+          return '披萨盘里是遗物「' + r + '」！白射手表示这很合理。'; } },
+        { label: '看看就走', hint: '获得 10 金币', ai: 1, apply: (run, a) => { a.gold(10); return '残Tony塞给你 10 金币路费：“不许略残Tony！”'; } },
       ] },
-    { id: 'e_storm', name: '弹幕风暴', emote: '小豆无语.gif', text: '直播间突然涌入大量节奏弹幕，屏幕都快看不清了。',
+    { id: 'e_storm', name: '弹幕风暴', emote: '小豆无语.gif', text: '直播间突然涌入大量节奏弹幕：秧歌星、龙秘宝、晚安云、Kimo熊和未婚七吵成一团，屏幕都快看不清了。',
       options: [
         { label: '硬扛弹幕', hint: '全体失去 8 生命，获得 30 金币与一张随机卡牌', ai: 2, apply: (run, a) => {
           a.damageAll(8); a.gold(30); const c = a.grantRandomCard();
-          return '你们顶着弹幕打完广告，获得报酬' + (c ? '和卡牌「' + c + '」' : '') + '。'; } },
+          return '你们顶着弹幕打完广告，获得报酬' + (c ? '和卡牌「' + c + '」' : '') + '，弹幕直呼“kimo熊好有面子”。'; } },
         { label: '关闭弹幕', hint: '全体回复 12 生命', ai: 3, apply: (run, a) => { a.healAll(12); return '世界清静了，大家的心情和伤口都好了不少。'; } },
       ] },
-    { id: 'e_gym', name: '剑道馆特训', emote: '拳击熊猫.gif', text: '路边剑道馆的熊猫教练热情招手：“来都来了，练两组？”',
+    { id: 'e_gym', name: '礼墨的社恐剑道馆', emote: 'card-rogue/face-limo.webp', text: '小黑龙礼墨躲在剑道馆门后小声说：“死鬼~来都来了，练两组？”',
       options: [
         { label: '报名特训', hint: '全体失去 5 生命，随机强化两张牌', ai: 3, apply: (run, a) => {
           a.damageAll(5); const u = a.upgradeRandom(2);
-          return u.length ? '挥汗如雨！「' + u.join('」「') + '」变强了。' : '练得酣畅淋漓，可惜没有可强化的牌。'; } },
-        { label: '做做拉伸', hint: '全体回复 15 生命', ai: 2, apply: (run, a) => { a.healAll(15); return '拉伸之后浑身轻松。'; } },
-        { label: '把旧器材卖了', hint: '获得 30 金币', ai: 1, apply: (run, a) => { a.gold(30); return '教练买下了你们带来的旧器材。'; } },
+          return u.length ? '挥汗如雨！礼墨小声说“死鬼~”，「' + u.join('」「') + '」变强了。' : '练得酣畅淋漓，可惜没有可强化的牌。'; } },
+        { label: '做做拉伸', hint: '全体回复 15 生命', ai: 2, apply: (run, a) => { a.healAll(15); return '拉伸之后浑身轻松，社恐也缓解了一点。'; } },
+        { label: '把旧器材卖了', hint: '获得 30 金币', ai: 1, apply: (run, a) => { a.gold(30); return '龙秘宝们抢着买下了你们带来的旧器材。'; } },
       ] },
-    { id: 'e_pond', name: '摸鱼许愿池', emote: '摸鱼.jpg', text: '海滩边有一口会吐泡泡的许愿池，池子里游着几条咸鱼。',
+    { id: 'e_pond', name: '星汐的无糖可乐池', emote: 'card-rogue/face-xingxi.webp', text: '海滩边有一池冰镇无糖可乐，旁边立着“山猪王”的牌子，池里还漂着几条咸鱼。',
       options: [
         { label: '投入 20 金币许愿', needGold:20, hint: '随机强化一张牌并回复 8 生命', ai: 3, apply: (run, a) => {
           a.gold(-20); const u = a.upgradeRandom(1); a.healAll(8);
-          return u.length ? '许愿池泛起金光，「' + u.join('、') + '」得到了强化！' : '许愿池泛起金光，大家回复了 8 点生命。'; } },
-        { label: '捞一条咸鱼', hint: '获得 25 金币，全体失去 5 生命', ai: 1, apply: (run, a) => { a.gold(25); a.damageAll(5); return '徒手捞鱼被咸鱼拍了一脸，但卖了个好价钱。'; } },
-        { label: '合影留念', hint: '全体回复 10 生命', ai: 2, apply: (run, a) => { a.healAll(10); return '摆拍也很消耗体力的，好在心情变好了。'; } },
+          return u.length ? '许愿池泛起金光，「' + u.join('、') + '」得到了强化！星汐：怎么不早说！' : '许愿池泛起金光，大家回复了 8 点生命。'; } },
+        { label: '捞一条咸鱼', hint: '获得 25 金币，全体失去 5 生命', ai: 1, apply: (run, a) => { a.gold(25); a.damageAll(5); return '徒手捞鱼被咸鱼拍了一脸，但卖了个好价钱，山猪王看了都说值。'; } },
+        { label: '合影留念', hint: '全体回复 10 生命', ai: 2, apply: (run, a) => { a.healAll(10); return '和七宝合影也很消耗体力，好在心情变好了。'; } },
       ] },
-    { id: 'e_karaoke', name: '深夜 KTV', emote: '变身偶像李.gif', text: '远征队路过一家深夜 KTV，里面传来熟悉的应援声。',
+    { id: 'e_karaoke', name: '大璃的深夜KTV', emote: 'card-rogue/face-dongaili.webp', text: '远征队路过东爱璃的深夜 KTV，里面传来人形唢呐和秧歌星大合唱：“早知道还不如回老家种地！”',
       options: [
         { label: '高歌一曲', hint: '全体回复 12 生命，随机获得一张卡牌', ai: 3, apply: (run, a) => {
           a.healAll(12); const c = a.grantRandomCard();
-          return '唱得酣畅淋漓' + (c ? '，还从点歌机里掉出一张卡牌「' + c + '」' : '') + '。'; } },
-        { label: '给老板当托', hint: '获得 40 金币', ai: 2, apply: (run, a) => { a.gold(40); return '氛围组演员费到账：40 金币。'; } },
+          return '跟着大璃唱得酣畅淋漓' + (c ? '，还从点歌机里掉出一张卡牌「' + c + '」' : '') + '。'; } },
+        { label: '给大璃当托', hint: '获得 40 金币', ai: 2, apply: (run, a) => { a.gold(40); return '秧歌星氛围组演员费到账：40 金币。'; } },
       ] },
-    { id: 'e_museum', name: '表情包博物馆', emote: '熊猫_只是熊猫.jpg', text: '博物馆里收藏着历代经典表情包，管理员允许你们带走一张拓印。',
+    { id: 'e_museum', name: '豆沙衣柜', emote: 'card-rogue/face-dousha.webp', text: '打开豆沙衣柜，里面挂着历代立绘和一堆奇装异服，管理员允许你们带走一张拓印。',
       options: [
         { label: '做一张拓印', hint: '随机获得一张卡牌（稀有概率提升）', ai: 3, apply: (run, a) => {
-          const c = a.grantRandomCard({ rarity: 'high' }); return '你拓印了一张「' + c + '」。'; } },
+          const c = a.grantRandomCard({ rarity: 'high' }); return '你从衣柜里翻出一张「' + c + '」。'; } },
         { label: '捐赠展品', hint: '随机强化两张牌', ai: 2, apply: (run, a) => {
-          const u = a.upgradeRandom(2); return u.length ? '管理员回赠了顿悟：「' + u.join('」「') + '」变强了。' : '管理员鞠了一躬。'; } },
+          const u = a.upgradeRandom(2); return u.length ? '衣柜管理员回赠了顿悟：「' + u.join('」「') + '」变强了。' : '衣柜管理员鞠了一躬。'; } },
         { label: '买纪念币', hint: '获得 25 金币', ai: 1, apply: (run, a) => { a.gold(25); return '纪念币转手就卖了 25 金币。'; } },
       ] },
-    { id: 'e_clean', name: '牌组精简站', emote: '写不完了.png', text: '一名强迫症发作的观众拦住你们：“你们的牌组太臃肿了，让我精简一下！”',
+    { id: 'e_clean', name: '牌组精简站', emote: '写不完了.png', text: '一名强迫症发作的秧歌星拦住你们：“你们的牌组太臃肿了，让我精简一下！”',
       options: [
         { label: '接受精简', hint: '每名玩家随机移除一张初始牌', ai: 4, apply: (run, a) => {
           const r = a.removeStarterRandom(); return r.length ? '精简完成：移除了「' + r.join('」「') + '」。' : '实在没有可精简的初始牌了。'; } },
@@ -2450,8 +2523,19 @@
     return base + '/assets/images/emotes/thumbs/' + encodeURIComponent(String(file || '')) + '.webp';
   }
 
+  // 支持站内新素材（assets/images/card-rogue/...）与转义后的表情文件名
+  function gameImgUrl(file) {
+    const f = String(file || '');
+    const base = String((uiIsBrowser() && window.SITE_BASE) || '/').replace(/\/+$/, '');
+    if (f.indexOf('card-rogue/') === 0 || /^https?:\/\//.test(f) || f.indexOf('/') === 0) {
+      if (/^https?:\/\//.test(f) || f.indexOf('/') === 0) return f;
+      return base + '/assets/images/' + f.split('/').map(encodeURIComponent).join('/');
+    }
+    return emoteUrl(f);
+  }
+
   function imgEmote(file, cls, alt) {
-    return '<img class="' + (cls || 'cr-emote') + '" src="' + esc(emoteUrl(file)) + '" alt="' + esc(alt || '') + '" loading="lazy" draggable="false">';
+    return '<img class="' + (cls || 'cr-emote') + '" src="' + esc(gameImgUrl(file)) + '" alt="' + esc(alt || '') + '" loading="lazy" draggable="false">';
   }
 
   function refreshToastDom() {
@@ -2487,6 +2571,25 @@
   }
 
   function classOf(cls) { return CLASSES[cls] || CLASSES.brawler; }
+
+  // 豆沙衣柜抠图立绘（每个职业对应多套，按座位轮换）
+  const CLASS_STANDEES = {
+    brawler: ['card-rogue/standee/dousha-5.webp', 'card-rogue/standee/dousha-6.webp'],
+    idol: ['card-rogue/standee/dousha-0.webp', 'card-rogue/standee/dousha-9.webp'],
+    warlock: ['card-rogue/standee/dousha-11.webp', 'card-rogue/standee/dousha-1.webp'],
+    guardian: ['card-rogue/standee/dousha-3.webp', 'card-rogue/standee/dousha-2.webp', 'card-rogue/standee/dousha-4.webp'],
+  };
+  function standeeFor(cls, idx) {
+    const arr = CLASS_STANDEES[cls] || CLASS_STANDEES.brawler;
+    return arr[Math.max(0, idx || 0) % arr.length];
+  }
+  function playerStatusTags(p) {
+    const out = [];
+    if (p.cls === 'brawler') out.push('<span class="cr-stat combo">⚔️ 连击 ' + (p.combo || 0) + '</span>');
+    else if (p.cls === 'idol') out.push('<span class="cr-stat fans">💖 粉丝 ' + (p.fans || 0) + '</span>');
+    else if (p.cls === 'warlock') out.push('<span class="cr-stat insight">✨ 灵感 ' + (p.insight || 0) + '</span>');
+    return out.join('') + statusTags(p);
+  }
 
   // ---------------------------------------------------------------------------
   // 根渲染与自动托管调度
@@ -3290,6 +3393,7 @@
     if (!def) return '';
     const inst = { id: cardId, upgraded: !!upgraded };
     const cost = o.cost != null ? o.cost : cardInstBaseCost(inst);
+    const flavor = def.flavor || '';
     const clsDef = def.cls === 'neutral' ? null : CLASSES[def.cls];
     const clsName = def.cls === 'neutral' ? '中立' : (CLASSES[def.cls] ? CLASSES[def.cls].short : def.cls);
     const tag = o.tag || 'div';
@@ -3305,13 +3409,15 @@
     if (o.action) attrs.push('data-cr-action="' + o.action + '"');
     if (o.actionAttrs) attrs.push(o.actionAttrs);
     if (o.disabled) attrs.push('disabled');
-    if (o.title) attrs.push('title="' + esc(o.title) + '"');
+    const titleText = [o.title, flavor].filter(Boolean).join(' · ');
+    if (titleText) attrs.push('title="' + esc(titleText) + '"');
     let html = '<' + tag + ' class="' + classes.join(' ') + '" ' + attrs.join(' ') + '>';
     html += '<div class="cr-card-top"><span class="cr-card-cost">' + esc(String(o.costText != null ? o.costText : cost)) + '</span><span class="cr-card-cls"' + (clsDef ? ' style="color:' + esc(clsDef.color) + '"' : '') + '>' + esc(clsName) + '</span></div>';
     html += '<div class="cr-card-art">' + imgEmote(def.emote, 'cr-card-img', def.name) + '</div>';
     html += '<div class="cr-card-name">' + esc(cardInstName(inst)) + '</div>';
     html += '<div class="cr-card-type">' + esc((RARITY_NAMES[def.rarity] || '') + ' · ' + (TYPE_NAMES[def.type] || def.type) + (def.exhaust || def.type === 'power' ? ' · 消耗' : '')) + '</div>';
     html += '<div class="cr-card-desc">' + esc(cardInstDesc(inst)) + '</div>';
+    if (flavor) html += '<div class="cr-card-flavor">' + esc(flavor) + '</div>';
     if (o.ownerLabel) html += '<div class="cr-card-owner">' + esc(o.ownerLabel) + '</div>';
     if (o.price != null) html += '<div class="cr-card-price">💰 ' + o.price + '</div>';
     html += '</' + tag + '>';
@@ -3437,24 +3543,18 @@
     if (p) {
       const cls = classOf(p.cls);
       const pct = Math.max(0, Math.min(100, Math.round((p.hp / Math.max(1, p.maxHp)) * 100)));
-      let resTxt = '';
-      if (p.cls === 'brawler') resTxt = '⚔️ 连击 ' + (p.combo || 0);
-      else if (p.cls === 'idol') resTxt = '💖 粉丝 ' + (p.fans || 0);
-      else if (p.cls === 'warlock') resTxt = '✨ 灵感 ' + (p.insight || 0);
       const activeHit = fx && fx.hitsPlayer && fx.hitsPlayer[p.id] ? fx.hitsPlayer[p.id] : 0;
       const attackType = fx && fx.playerAttackers ? fx.playerAttackers[p.id] : null;
       const animCls = attackType === 'attack' ? ' cr-fx-player-attack' : (attackType === 'cast' ? ' cr-fx-cast' : '');
+      const standee = standeeFor(p.cls, p.idx);
       html += '<div class="cr-active-wrap' + (activeHit ? ' cr-fx-hit' : '') + '">';
       if (activeHit) html += '<span class="cr-float-dmg">-' + activeHit + '</span>';
       html += '<div class="cr-active-panel' + (autoActive ? ' is-auto' : '') + animCls + '">';
-      html += '<div class="cr-active-portrait" style="border-color:' + esc(cls.color) + '">' + imgEmote(cls.emote, 'cr-active-avatar', cls.name) + '</div>';
-      html += '<div class="cr-active-info">';
-      html += '<div class="cr-active-name">' + esc(p.name) + '<span class="cr-active-cls" style="color:' + esc(cls.color) + '">' + esc(cls.name) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + '</div>';
-      if (resTxt) html += '<div class="cr-active-bars"><span class="cr-resource">' + esc(resTxt) + '</span></div>';
-      html += '<div class="cr-active-status">' + (statusTags(p) || '<span class="cr-stat none">无状态</span>') + '</div>';
-      html += '</div>';
+      html += '<div class="cr-active-head"><div class="cr-active-name">' + esc(p.name) + '<span class="cr-active-cls" style="color:' + esc(cls.color) + '">' + esc(cls.name) + '</span>' + (p.auto ? '<span class="cr-mini-tag">托管</span>' : '') + '</div></div>';
+      html += '<div class="cr-active-figure" style="--cls-color:' + esc(cls.color) + '">' + imgEmote(standee, 'cr-active-standee', cls.name + '立绘') + '</div>';
       html += '</div>';
       html += '<div class="cr-active-hp"><div class="cr-hpbar big"><i style="width:' + pct + '%"></i><span class="cr-hpbar-text">❤ ' + p.hp + ' / ' + p.maxHp + '</span></div></div>';
+      html += '<div class="cr-active-status">' + (playerStatusTags(p) || '<span class="cr-stat none">无状态</span>') + '</div>';
       html += '</div>';
     } else {
       html += '<div class="cr-active-panel"><div class="cr-active-info"><div class="cr-active-name">本回合无人可行动</div></div></div>';
@@ -3663,9 +3763,20 @@
     const S = run.shop;
     if (!S) return '<div class="cr-panel">商店不存在</div>';
     const remCost = shopRemoveCost(run);
+    const tonyLines = [
+      '欢迎光临残Tony的披萨盘小店！新手礼包？下次一定发。',
+      '白射手是PSP的IT达人，修电脑找他，买卡包找我。',
+      '你试个锤子？不买也来看看嘛，又不要钱。',
+      '不许略残Tony！今天的披萨盘擦得可亮了。',
+      'Kimo熊好有面子，今天多送你一句吉祥话。',
+      '山猪王来了也得先付钱，本店概不赊账。',
+      '别掐输氧管，残Tony还要继续营业呢。',
+    ];
+    const tonyLine = tonyLines[(run.bossesWon + run.act + run.step + run.seed) % tonyLines.length];
     let html = '<div class="cr-shop">';
     html += '<div class="cr-shop-head">';
-    html += '<div><h3>🛒 豆沙商店</h3><div class="cr-shop-sub">当前金币 💰 <b>' + run.gold + '</b> · 金币消费只扣余额，不影响已获得的原始分</div></div>';
+    html += '<div class="cr-shop-npc">' + imgEmote('card-rogue/npc-tony.webp', 'cr-shop-npc-img', '残Tony') + '<div class="cr-shop-npc-say"><b>残Tony</b><span>“' + esc(tonyLine) + '”</span></div></div>';
+    html += '<div class="cr-shop-head-main"><h3>🛒 残Tony的披萨盘小店</h3><div class="cr-shop-sub">当前金币 💰 <b>' + run.gold + '</b> · 金币消费只扣余额，不影响已获得的原始分</div></div>';
     html += '<button type="button" class="cr-btn primary" data-cr-action="shop-leave">离开商店 →</button>';
     html += '</div>';
 
