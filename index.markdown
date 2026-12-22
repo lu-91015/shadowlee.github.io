@@ -677,7 +677,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
 <script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=24" defer></script>
-<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=10" defer></script>
+<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=11" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
 <script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=44" defer></script>

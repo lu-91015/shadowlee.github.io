@@ -583,7 +583,7 @@
     setResultFeedback('正在提交…', 'info');
     let res;
     try {
-      res = await submit(state.game, { name, score: state.score, extra: state.extra });
+      res = await submit(state.game, { name, score: state.score, extra: state.extra, board: state.board });
     } catch (e) {
       res = { ok: false, error: String(e && e.message ? e.message : e) };
     }
