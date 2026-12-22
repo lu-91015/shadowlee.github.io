@@ -19,10 +19,56 @@ const EMOTE_DIR = 'assets/images/emotes';
 
 // ---------- 排行榜（Cloudflare KV） ----------
 const LB_PREFIX = 'leaderboard:v1:';
-const LB_GAMES = ['merge', 'slot', 'breakout', 'flappy', 'jump', 'number'];
+const LB_GAMES = ['merge', 'slot', 'breakout', 'flappy', 'jump', 'number', 'card_rogue'];
 const LB_MAX_ENTRIES = 500;
 const LB_RETURN_LIMIT = 50;
 const LB_MAX_SCORE = 100000000;
+
+// 表情包远征：按单人职业 / 多人人数分榜，各难度合并
+const CARD_ROGUE_BOARDS = ['brawler', 'idol', 'warlock', 'guardian', 'multi2', 'multi3', 'multi4'];
+const CARD_ROGUE_BOARD_RE = /^(?:brawler|idol|warlock|guardian|multi2|multi3|multi4)$/;
+const CARD_ROGUE_LEGACY_BOARD_RE = /^n(?:[1-9]|10):(brawler|idol|warlock|guardian|multi2|multi3|multi4)$/;
+const CARD_ROGUE_CLASS_ALIASES = {
+  brawler: 'brawler', idol: 'idol', warlock: 'warlock', guardian: 'guardian',
+  '剑客': 'brawler', '熊猫剑客': 'brawler',
+  '偶像': 'idol', '应援偶像': 'idol',
+  '术士': 'warlock', '摸鱼术士': 'warlock',
+  '守卫': 'guardian', '奶龙守卫': 'guardian',
+};
+
+function lbNormalizeCardRogueBoard(raw) {
+  let b = String(raw == null ? '' : raw).trim().toLowerCase();
+  const legacy = CARD_ROGUE_LEGACY_BOARD_RE.exec(b);
+  if (legacy) b = legacy[1];
+  return CARD_ROGUE_BOARD_RE.test(b) ? b : '';
+}
+
+function lbDeriveCardRogueBoard(extra) {
+  if (!extra || typeof extra !== 'object') return '';
+  let rawClasses = extra.classes;
+  if (Array.isArray(rawClasses)) rawClasses = rawClasses.map(String).join('/');
+  const clsParts = String(rawClasses || '').split('/').map(s => s.trim()).filter(Boolean);
+  let players = Math.round(Number(extra.players));
+  if (!Number.isFinite(players) || players <= 0) players = clsParts.length;
+  if (players >= 2 && players <= 4) return 'multi' + players;
+  if (players !== 1) return '';
+  const key = String(clsParts[0] || '').trim();
+  return CARD_ROGUE_CLASS_ALIASES[key] || CARD_ROGUE_CLASS_ALIASES[key.toLowerCase()] || '';
+}
+
+function lbResolveBoard(game, rawBoard, extra) {
+  if (game !== 'card_rogue') return { ok: true, board: '' };
+  if (rawBoard == null || String(rawBoard).trim() === '') {
+    return { ok: true, board: lbDeriveCardRogueBoard(extra) };
+  }
+  const board = lbNormalizeCardRogueBoard(rawBoard);
+  if (!board) return { ok: false, error: '排行榜分类无效' };
+  return { ok: true, board };
+}
+
+function lbStoreKey(game, board) {
+  return LB_PREFIX + game + (board ? ':' + board : '');
+}
 
 function lbSanitizeName(raw) {
   const text = String(raw == null ? '' : raw)
@@ -55,9 +101,9 @@ function lbJson(data, status, corsHeaders) {
   });
 }
 
-async function lbRead(env, game) {
+async function lbRead(env, storeKey) {
   if (!env.LEADERBOARD) throw Object.assign(new Error('排行榜 KV 未绑定'), { code: 'NO_KV' });
-  const raw = await env.LEADERBOARD.get(LB_PREFIX + game);
+  const raw = await env.LEADERBOARD.get(storeKey);
   if (!raw) return [];
   try {
     const arr = JSON.parse(raw);
@@ -68,8 +114,8 @@ async function lbRead(env, game) {
   }
 }
 
-async function lbWrite(env, game, entries) {
-  await env.LEADERBOARD.put(LB_PREFIX + game, JSON.stringify(entries));
+async function lbWrite(env, storeKey, entries) {
+  await env.LEADERBOARD.put(storeKey, JSON.stringify(entries));
 }
 
 function lbRanked(entries, scope) {
@@ -105,10 +151,14 @@ async function handleLeaderboard(action, body, env, corsHeaders) {
   if (!env.LEADERBOARD) {
     return lbJson({ ok: false, error: '排行榜存储未配置' }, 503, corsHeaders);
   }
+  const resolved = lbResolveBoard(game, body.board, body.extra);
+  if (!resolved.ok) return lbJson({ ok: false, error: resolved.error }, 400, corsHeaders);
+  const board = resolved.board;
+  const storeKey = lbStoreKey(game, board);
   if (action === 'leaderboard-list') {
-    const entries = await lbRead(env, game);
+    const entries = await lbRead(env, storeKey);
     const scope = body.scope === 'week' ? 'week' : 'all';
-    return lbJson({ ok: true, game, scope, entries: lbRanked(entries, scope) }, 200, corsHeaders);
+    return lbJson({ ok: true, game, board: board || undefined, scope, entries: lbRanked(entries, scope) }, 200, corsHeaders);
   }
 
   // leaderboard-submit
@@ -122,7 +172,7 @@ async function handleLeaderboard(action, body, env, corsHeaders) {
   }
   const score = Math.round(scoreNum);
   const extra = lbSanitizeExtra(body.extra);
-  const entries = await lbRead(env, game);
+  const entries = await lbRead(env, storeKey);
   const key = name.toLowerCase();
   const existingIdx = entries.findIndex(e => String(e.name).toLowerCase() === key);
   const existing = existingIdx >= 0 ? entries[existingIdx] : null;
@@ -137,13 +187,14 @@ async function handleLeaderboard(action, body, env, corsHeaders) {
     entries.push(entry);
     // 只保留分数最高的若干条，避免 KV 值无限增长
     entries.sort((a, b) => b.score - a.score || (Number(a.ts) || 0) - (Number(b.ts) || 0));
-    await lbWrite(env, game, entries.slice(0, LB_MAX_ENTRIES));
+    await lbWrite(env, storeKey, entries.slice(0, LB_MAX_ENTRIES));
   }
   const ranked = lbRanked(entries, 'all');
   const mine = ranked.find(e => String(e.name).toLowerCase() === key);
   return lbJson({
     ok: true,
     game,
+    board: board || undefined,
     improved,
     rank: mine ? mine.rank : 0,
     entry: { name: entry.name, score: entry.score, ts: entry.ts, extra: entry.extra || undefined },

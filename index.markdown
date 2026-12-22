@@ -665,8 +665,12 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
   window.UPLOAD_WORKER_URL = "https://shadowlee.1557852185.workers.dev";
-  // 排行榜已改为同源本地接口（PostgreSQL + 本地服务），不再依赖外部 Cloudflare Worker
+  // 服务器版使用同源本地接口（PostgreSQL + 本地服务）
   window.LEADERBOARD_API_URL = "{{ '/api/leaderboard' | relative_url }}";
+  // GitHub Pages 是纯静态站点，改用 Cloudflare Worker 的排行榜接口
+  if (/(^|\.)github\.io$/i.test(location.hostname)) {
+    window.LEADERBOARD_API_URL = "https://shadowlee.1557852185.workers.dev";
+  }
   // 表情元数据（构建时注入），用于分类管理与多分类渲染
   window.EMOTE_META = {{ site.data.emotes_meta | jsonify }};
 </script>
