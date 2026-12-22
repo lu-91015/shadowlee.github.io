@@ -57,7 +57,7 @@
     battle: [80, 100, 120], elite: [190, 220, 250], boss: [500, 600, 700, 700], win: 1500, node: 20,
     cleanElite: 250, cleanBoss: 500,
     bigHit: [[200, 500], [120, 250]], manyCards: { need: 8, pts: 250 },
-    unique: 1000, noRare: 500, fast: { need: 55, pts: 500 },
+    clinic: 1000, unique: 1000, noRare: 500, fast: { need: 55, pts: 500 },
   };
   const MAX_HAND = 10;
   const ACT_HP = [1, 1.38, 1.75];
@@ -117,7 +117,25 @@
       normals: [['tv', 'tv'], ['bao', 'bao'], ['boba', 'bao'], ['bear', 'tv'], ['pandajing', 'haqi', 'slime'], ['boba', 'boba'], ['bear', 'bao', 'tv']],
       elites: [['elite_subway', 'boba'], ['elite_naolong', 'elite_box'], ['elite_box', 'bao']],
     },
+    // 隐藏的一幕：三张单子集齐，打完第三幕才会来。这里输了也算通关
+    {
+      id: 4, name: '第四幕 · 咕咕诊所', short: '咕咕诊所', boss: 'boss_ludi', bosses: ['boss_ludi'], steps: 2, hidden: true,
+      intro: '三张单子交上去，咕咕诊所开门了。鸽鸽探出头：“露总说，PSP 是她的公司。”', normals: [], elites: [],
+    },
   ];
+  const LAST_ACT = 3;
+  // 去咕咕诊所要的三张单子，每张都要放弃点别的
+  const SLIPS = [
+    { id: 'ticket', name: '挂号单', from: 'rest', how: '在休整点挂号，那次就不能休息、特训或强化' },
+    { id: 'record', name: '病历本', from: 'elite', how: '打赢精英后选它，那次就没有遗物' },
+    { id: 'bill', name: '缴费单', from: 'shop', how: '在残Tony的商店花 90 金币买' },
+  ];
+  const BILL_PRICE = 90;
+  const SLIP_BY = {};
+  SLIPS.forEach(function (x) { SLIP_BY[x.id] = x; });
+  // 还缺这张单子，并且还来得及拿
+  function slipOpen(run, id) { return !run.slips[id] && run.act <= LAST_ACT; }
+  function allSlips(run) { return SLIPS.every(function (x) { return run.slips[x.id]; }); }
 
   function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
   function esc(s) {
@@ -580,65 +598,118 @@
       { name: '考前焦虑', weight: 2, debuffWeak: 2, debuffVuln: 2 },
       { name: '摆烂小憩', weight: 1, block: 12, heal: 6 },
     ] },
-    boss_jiji: { id: 'boss_jiji', name: '东爱璃Lovely', emote: 'card-rogue/boss-dongaili.webp', hp: 125, boss: true, noActScale: true,
-      phase2: { str: 2, block: 8, text: '东爱璃掏出人形唢呐：秧歌星们，全体集合！' }, moves: [
-        { name: '人形唢呐', weight: 4, dmg: 7, hits: 2 },
-        { name: '大璃冲撞', weight: 3, dmg: 14 },
+    dancer: { id: 'dancer', name: '伴舞秧歌星', emote: 'card-rogue/foe-tv.webp', hp: 10, noActScale: true, moves: [
+      { name: '伴舞', weight: 3, dmg: 3 },
+      { name: '举手花', weight: 2, block: 5 },
+    ] },
+    boss_jiji: { id: 'boss_jiji', name: '东爱璃Lovely', emote: 'card-rogue/boss-dongaili.webp', hp: 135, boss: true, noActScale: true, trait: 'call',
+      phase2: { str: 0, block: 0, summon: ['dancer', 'dancer'], text: '东爱璃掏出人形唢呐：秧歌星们，全体集合！' }, moves: [
+        { name: '人形唢呐', weight: 4, dmg: 4, hits: 3 },
+        { name: '大璃冲撞', weight: 3, dmg: 12 },
+        { name: '秧歌步', weight: 2, dmg: 9, debuffWeak: 1 },
         { name: '种田系偶像', weight: 2, block: 8, buffStr: 1 },
-        { name: '事故现场', weight: 1, dmg: 7, aoe: true },
+        { name: '事故现场', weight: 1, dmg: 7, aoe: true, debuffVuln: 1 },
+        { name: '全员合唱', weight: 2, phase: 2, dmg: 2, hits: 5 },
       ] },
-    boss_sleep: { id: 'boss_sleep', name: '礼墨Sumi', emote: 'card-rogue/boss-limo.webp', hp: 210, boss: true, noActScale: true,
+    boss_sleep: { id: 'boss_sleep', name: '礼墨Sumi', emote: 'card-rogue/boss-limo.webp', hp: 215, boss: true, noActScale: true, trait: 'shy',
       phase2: { str: 2, block: 12, text: '礼墨被逼到社恐极限，死鬼病毒全面爆发！' }, moves: [
-        { name: '死鬼~', weight: 4, dmg: 14 },
-        { name: '龙尾横扫', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
-        { name: '社恐低气压', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
-        { name: '西瓜龙伪装', weight: 1, block: 14, heal: 6 },
+        { name: '死鬼~', weight: 4, dmg: 12, debuffWeak: 1 },
+        { name: '龙尾横扫', weight: 3, dmg: 7, hits: 2 },
+        { name: '社恐低气压', weight: 2, aoe: true, debuffWeak: 2, debuffVuln: 1 },
+        { name: '躲进角落', weight: 2, dmg: 8, block: 10 },
+        { name: '西瓜龙伪装', weight: 1, block: 16, heal: 8 },
         { name: '阳光女大形态', weight: 3, phase: 2, dmg: 9, hits: 2 },
       ] },
-    boss_404: { id: 'boss_404', name: '安晚aWa', emote: 'card-rogue/boss-anwan.webp', hp: 310, boss: true, noActScale: true,
+    boss_404: { id: 'boss_404', name: '安晚aWa', emote: 'card-rogue/boss-anwan.webp', hp: 330, boss: true, noActScale: true, trait: 'read',
       phase2: { str: 2, block: 12, text: '安晚开启终极心理学答辩：你的弱点我都看到了！' }, moves: [
-        { name: '心理侧写', weight: 4, dmg: 17 },
-        { name: '高速咏唱', weight: 3, dmg: 6, hits: 3 },
+        { name: '心理侧写', weight: 4, dmg: 16 },
+        { name: '高速咏唱', weight: 3, dmg: 4, hits: 4 },
         { name: '赛博算命', weight: 2, dmg: 10, aoe: true, debuffWeak: 1 },
-        { name: '小土豆护盾', weight: 2, block: 20, buffStr: 2 },
-        { name: '过期女大补觉', weight: 1, block: 8, heal: 10 },
-        { name: '读心暴击', weight: 3, phase: 2, dmg: 12, hits: 2, debuffVuln: 2 },
+        { name: '破绽分析', weight: 2, dmg: 9, debuffVuln: 2 },
+        { name: '小土豆护盾', weight: 1, block: 20, buffStr: 1 },
+        { name: '过期女大补觉', weight: 1, block: 8, heal: 12 },
+        { name: '读心暴击', weight: 3, phase: 2, dmg: 11, hits: 2 },
         { name: '破防一击', weight: 3, phase: 2, dmg: 22 },
       ] },
-    boss_seki: { id: 'boss_seki', name: '星汐Seki', emote: 'card-rogue/boss-xingxi.webp', hp: 125, boss: true, noActScale: true,
-      phase2: { str: 2, block: 8, text: '星汐喝下无糖可乐进入山猪王模式：怎么不早说！要你管！' }, moves: [
-        { name: '山猪王冲撞', weight: 4, dmg: 7, hits: 2 },
-        { name: '无糖可乐', weight: 3, dmg: 14 },
-        { name: '游戏破防', weight: 2, block: 8, buffStr: 1 },
-        { name: '七七宝贝', weight: 1, dmg: 7, aoe: true },
+    boss_seki: { id: 'boss_seki', name: '星汐Seki', emote: 'card-rogue/boss-xingxi.webp', hp: 145, boss: true, noActScale: true, trait: 'cola',
+      phase2: { str: 1, block: 8, text: '星汐进入山猪王模式：怎么不早说！要你管！' }, moves: [
+        { name: '无糖可乐', every: 3, buffStr: 3 },
+        { name: '山猪王冲撞', weight: 4, dmg: 14 },
+        { name: '不耐烦', weight: 3, dmg: 9, block: 8 },
+        { name: '七七宝贝', weight: 2, dmg: 8, aoe: true },
+        { name: '游戏破防', weight: 2, dmg: 6, debuffVuln: 2 },
+        { name: '山猪王暴走', weight: 3, phase: 2, dmg: 8, hits: 2 },
       ] },
-    boss_haruka: { id: 'boss_haruka', name: '白神遥Haruka', emote: 'card-rogue/boss-haruka.webp', hp: 210, boss: true, noActScale: true,
-      phase2: { str: 2, block: 12, text: '白神遥被窝被掀，黑魔遥觉醒：反乳豹宣言！' }, moves: [
-        { name: '海豹拍肚皮', weight: 4, dmg: 14 },
-        { name: '豹怒砸琴', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
-        { name: '被窝封印', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
-        { name: '反乳豹宣言', weight: 1, block: 14, heal: 6 },
-        { name: '黑魔遥觉醒', weight: 3, phase: 2, dmg: 9, hits: 2 },
+    boss_haruka: { id: 'boss_haruka', name: '白神遥Haruka', emote: 'card-rogue/boss-haruka.webp', hp: 235, boss: true, noActScale: true, trait: 'nap',
+      phase2: { str: 2, block: 12, text: '白神遥彻底清醒，黑魔遥觉醒：反乳豹宣言！' }, moves: [
+        { name: '赖床', nap: true, buffStr: 1 },
+        { name: '海豹拍肚皮', weight: 4, dmg: 16 },
+        { name: '豹怒砸琴', weight: 3, dmg: 8, hits: 2 },
+        { name: '被窝封印', weight: 2, dmg: 9, aoe: true, debuffWeak: 1 },
+        { name: '抱抱充电', weight: 2, dmg: 10, heal: 8 },
+        { name: '反乳豹宣言', weight: 1, block: 14, buffStr: 1 },
+        { name: '黑魔遥觉醒', weight: 3, phase: 2, dmg: 21 },
       ] },
-    boss_yuka: { id: 'boss_yuka', name: '北柚香Yuka', emote: 'card-rogue/boss-yuka.webp', hp: 210, boss: true, noActScale: true,
+    boss_yuka: { id: 'boss_yuka', name: '北柚香Yuka', emote: 'card-rogue/boss-yuka.webp', hp: 220, boss: true, noActScale: true, trait: 'seize',
       phase2: { str: 2, block: 12, text: '北柚香合上小说：同学们，期末考试现在开始！' }, moves: [
-        { name: '恶魔生态学', weight: 4, dmg: 14 },
-        { name: '没收零食', weight: 3, dmg: 7, hits: 2, debuffWeak: 1 },
-        { name: '观察人类', weight: 2, dmg: 8, aoe: true, debuffWeak: 1 },
+        { name: '恶魔生态学', weight: 4, dmg: 11, debuffVuln: 1 },
+        { name: '随堂测验', weight: 3, dmg: 5, hits: 3 },
+        { name: '没收零食', weight: 2, dmg: 9, block: 9 },
+        { name: '观察人类', weight: 2, debuffWeak: 2, buffStr: 1 },
         { name: '看小说摸鱼', weight: 1, block: 14, heal: 6 },
-        { name: '期末考试', weight: 3, phase: 2, dmg: 9, hits: 2 },
+        { name: '期末考试', weight: 3, phase: 2, dmg: 13, aoe: true },
       ] },
-    boss_shengge: { id: 'boss_shengge', name: '笙歌Shengge', emote: 'card-rogue/boss-shengge.webp', hp: 310, boss: true, noActScale: true,
+    boss_shengge: { id: 'boss_shengge', name: '笙歌Shengge', emote: 'card-rogue/boss-shengge.webp', hp: 370, boss: true, noActScale: true, trait: 'song',
       phase2: { str: 2, block: 12, text: '笙歌收起温柔笑容：boba们，想你了牢塔！' }, moves: [
-        { name: '国风唱腔', weight: 4, dmg: 17 },
+        { name: '起音', every: 3, at: 2, block: 12, charge: '高音爆发' },
+        { name: '高音爆发', chained: true, dmg: 32, aoe: true },
+        { name: '国风唱腔', weight: 4, dmg: 15 },
         { name: '高音连击', weight: 3, dmg: 6, hits: 3 },
-        { name: 'boba 应援', weight: 2, dmg: 10, aoe: true, debuffWeak: 1 },
-        { name: '塔宝护体', weight: 2, block: 20, buffStr: 2 },
-        { name: '抱猫补觉', weight: 1, block: 8, heal: 10 },
-        { name: '土豆雷引爆', weight: 3, phase: 2, dmg: 12, hits: 2, debuffVuln: 2 },
-        { name: '想你了牢塔', weight: 3, phase: 2, dmg: 22 },
+        { name: 'boba 应援', weight: 2, block: 14, buffStr: 2 },
+        { name: '塔宝护体', weight: 1, dmg: 8, block: 18 },
+        { name: '抱猫补觉', weight: 1, block: 8, heal: 14 },
+        { name: '想你了牢塔', weight: 3, phase: 2, dmg: 20, debuffVuln: 1 },
       ] },
   };
+  // 首领的独有规则。count 是头顶标签上的数字，返回 null 就不显示数字
+  const TRAITS = {
+    limit: { name: '限号', hint: '每回合掉的生命有上限，你每出一张牌还要挨一针',
+      count: function (e) { return Math.max(0, e.need - e.tn); },
+      desc: function (e) { return '每回合最多失去 ' + e.need + ' 点生命，' + (e.tn < e.need ? '这回合还能打掉 ' + (e.need - e.tn) + ' 点' : '这回合已经打满了'); } },
+    drip: { name: '打吊针', hint: '你每出一张牌都要挨一针',
+      count: function (e) { return e.drip; },
+      desc: function (e) { return '你每打出一张牌，受到 ' + e.drip + ' 点伤害，格挡能挡住。她每次「鸽鸽上线」，这个伤害 +1'; } },
+    call: { name: '召集', hint: '半血时会叫来两只秧歌星',
+      count: function () { return null; },
+      desc: function (e) { return e.phase >= 2 ? '两只秧歌星已经到场。打倒东爱璃，它们会跟着离场' : '生命掉到一半时叫来两只秧歌星。打倒东爱璃，它们会跟着离场'; } },
+    cola: { name: '可乐', hint: '每三回合喝一罐可乐，越拖越疼',
+      count: function (e) { return (3 - e.turns % 3) % 3 || null; },
+      desc: function (e) { const n = (3 - e.turns % 3) % 3; return '每三回合喝一罐无糖可乐，力量 +3。' + (n ? n + ' 回合后喝下一罐' : '这回合就喝'); } },
+    shy: { name: '社恐', hint: '一回合出牌太多，她会不停加格挡',
+      count: function (e, p) { return Math.max(0, SHY_FREE - (p && p.flags.cardsPlayedThisTurn || 0)); },
+      desc: function (e, p) { const n = Math.max(0, SHY_FREE - (p && p.flags.cardsPlayedThisTurn || 0)); return '每名玩家一回合打出 ' + SHY_FREE + ' 张牌后，每再打出一张，她获得 ' + e.need + ' 点格挡。' + (n ? '这回合还能放心打 ' + n + ' 张' : '她已经警觉了'); } },
+    nap: { name: '赖床', hint: '开场裹着被窝睡觉，打穿才会提前醒',
+      count: function (e) { return e.asleep || null; },
+      desc: function (e) { return e.asleep ? '裹着被窝睡觉，格挡不会清零，每回合力量 +1，' + e.asleep + ' 回合后自己醒。打穿格挡会提前惊醒她，她那回合只会发呆' : '已经醒了'; } },
+    seize: { name: '没收', hint: '每回合没收你一张手牌，打疼她才还',
+      count: function (e, p) { return p && p.seized ? Math.max(0, e.need - e.tn) : null; },
+      desc: function (e, p) { return '每名玩家的回合开始时，没收一张手牌。这回合让她失去 ' + e.need + ' 点生命就立刻归还，否则回合结束时放进弃牌堆。' + (p && p.seized ? '现在没收了「' + cardInstName(p.seized) + '」，还差 ' + Math.max(0, e.need - e.tn) + ' 点' : '这回合没有被没收的牌'); } },
+    read: { name: '读心', hint: '连着出同一类牌，她下次攻击更疼',
+      count: function (e) { return e.read; },
+      desc: function (e) { return '每当有玩家连着打出两张同类牌（攻击、技能或能力），读心 +1。每层让她的攻击伤害增加 ' + e.need + '%，她行动后清零'; } },
+    song: { name: '高音', hint: '蓄力一回合后放大招，打够伤害能打断',
+      count: function (e) { return e.intent && e.intent.move.chained ? Math.max(0, e.need - e.tn) : null; },
+      desc: function (e) { return '每三回合起音一次，下一回合放出高音爆发。爆发前让她失去 ' + e.need + ' 点生命就能打断，' + (e.intent && e.intent.move.chained ? '现在还差 ' + Math.max(0, e.need - e.tn) + ' 点' : '起音后开始计算'); } },
+  };
+  const SHY_FREE = 3, SHY_BLOCK = 7, NAP_TURNS = 3, NAP_BLOCK = 45, SEIZE_NEED = 18, LUDI_LIMIT = 100, SONG_NEED = 46, READ_PCT = [12, 8, 6, 5];
+  // 最终首领：第一回合体检，之后两招攻击、一次鸽鸽上线，循环
+  ENEMIES.boss_ludi = { id: 'boss_ludi', name: '露蒂丝Rutice', emote: 'card-rogue/boss-ludi.webp', hp: 420, boss: true, noActScale: true, trait: 'limit', trait2: 'drip',
+    moves: [
+      { name: '全员体检', first: true, aoe: true, debuffWeak: 2, debuffVuln: 2, junk: 2 },
+      { name: '鸽鸽上线', every: 3, at: 1, block: 10, buffStr: 1, dripUp: 1, cleanse: true },
+      { name: '连环吊针', weight: 1, dmg: 5, hits: 3, aoe: true },
+      { name: '露总查岗', weight: 1, dmg: 22, aoe: true },
+    ] };
   const SHOP_CARD_PRICE = { common: 45, uncommon: 70, rare: 105 };
   const CARD_RARITY_WEIGHT = { common: 58, uncommon: 32, rare: 10 };
 
@@ -901,7 +972,7 @@
     const run = {
       v: 1, seed, rngState: seed, difficulty: diffId,
       players: [], relics: [], gold: 0, goldEarned: 0,
-      act: 1, step: 0, stage: 'map', choices: [], bossByAct: {},
+      act: 1, step: 0, stage: 'map', choices: [], bossByAct: {}, slips: {}, cleared: false, clinic: null,
       battle: null, reward: null, event: null, shop: null,
       usedEvents: [], shopRemovals: 0, cardSeq: 1,
       battlesWon: 0, elitesWon: 0, bossesWon: 0, turnsTotal: 0, battleCount: 0,
@@ -923,6 +994,7 @@
     run.choices = genChoices(run);
     // 每一幕的首领从该幕首领池随机抽取（每次开局随机组合）
     ACTS.forEach(function (a, i) {
+      if (a.hidden) { run.bossByAct[i + 1] = a.boss; return; }
       const pool = a.bosses && a.bosses.length ? a.bosses : [a.boss];
       run.bossByAct[i + 1] = pool[Math.floor(rand(run) * pool.length)] || a.boss;
     });
@@ -941,6 +1013,7 @@
     add('击败首领', run.bossesWon + ' 个', SCORE.boss.slice(0, run.bossesWon).reduce(function (a, b) { return a + b; }, 0));
     add('累计金币', '1 金币 1 分', run.goldEarned);
     if (victory) add('三幕通关', '', SCORE.win);
+    if (run.clinic === 'won') add('打赢露蒂丝', '咕咕诊所', SCORE.clinic);
     add('走过的站', T.nodes + ' 站', T.nodes * SCORE.node);
     add('无伤精英', T.cleanElites + ' 场没掉血', T.cleanElites * SCORE.cleanElite, true);
     add('无伤首领', T.cleanBosses + ' 场没掉血', T.cleanBosses * SCORE.cleanBoss, true);
@@ -956,7 +1029,7 @@
       });
     });
     if (victory) {
-      const rounds = Math.round(run.turnsTotal / n);
+      const rounds = Math.round((run.cleared || run.turnsTotal) / n); // 诊所里的回合不算
       if (!dup) add('绝不重样', '没拿过重复的牌', SCORE.unique, true);
       if (!rare) add('朴素牌组', '没用史诗牌', SCORE.noRare, true);
       if (rounds <= SCORE.fast.need) add('速战速决', rounds + ' 回合通关', SCORE.fast.pts, true);
@@ -965,7 +1038,7 @@
     return { lines: lines, sum: sum, factor: diff.score, total: Math.floor(sum * diff.score) };
   }
   function finalScoreOf(run) {
-    return run.result ? run.result.score : scoreSheet(run, false).total;
+    return run.result ? run.result.score : scoreSheet(run, !!run.cleared).total;
   }
   function pushNotice(run, text) {
     run.notice = { text: String(text), seq: ++run.noticeSeq };
@@ -977,6 +1050,7 @@
   function genChoices(run) {
     const act = currentAct(run);
     if (run.step >= act.steps) return [{ type: 'boss' }];
+    if (act.hidden) return [{ type: run.step ? 'shop' : 'rest' }];
     if (run.step === 0) return [{ type: 'battle' }, { type: 'event' }];
     if (run.step === act.steps - 1) return [{ type: 'rest' }, { type: 'shop' }];
     const diff = DIFFS[run.difficulty] || DIFFS.n1;
@@ -1042,6 +1116,7 @@
   function playerById(B, id) { return B.players.find(p => p.id === id) || null; }
   function enemyById(B, id) { return B.enemies.find(e => e.id === id) || null; }
   function logBattle(run, B, text) {
+    if (run.sim) return;
     if (!B) return;
     B.log.push(String(text));
     if (B.log.length > 120) B.log.splice(0, B.log.length - 120);
@@ -1069,11 +1144,21 @@
       dmgMult: crowd.dmg * diff.dmg * actDmg * (1 + (n - 1) * (def.boss ? 0.66 : 0.58)),
       aoeMult: crowd.aoe * diff.dmg * actDmg * (1 + (n - 1) * 0.34),
       blockMult: blockMult, lastMove: null, intent: null,
+      trait: def.trait || null, trait2: def.trait2 || null, drip: def.trait2 === 'drip' ? 1 : 0, turns: 0, tn: 0, read: 0, next: null, wait: false,
+      asleep: def.trait === 'nap' ? NAP_TURNS : 0,
+      need: def.trait === 'limit' ? Math.round(LUDI_LIMIT * diff.hp * hpScale) : def.trait === 'seize' ? Math.round(SEIZE_NEED * diff.hp) : def.trait === 'song' ? Math.round(SONG_NEED * diff.hp * (1 + (n - 1) * 0.6)) : def.trait === 'shy' ? Math.round(SHY_BLOCK * diff.hp) : def.trait === 'read' ? READ_PCT[n - 1] : 0,
     };
   }
   function rollEnemyIntent(run, B, e) {
     if (e.hp <= 0) { e.intent = null; return; }
-    let cands = e.moves.filter(m => (m.phase || 1) <= e.phase);
+    e.turns += 1;
+    // 首领按规则固定要出的招：睡觉、蓄力后的大招、每隔几回合一次的招
+    const fixed = e.turns === 1 && e.moves.some(m => m.first) ? e.moves.find(m => m.first)
+      : e.asleep ? e.moves.find(m => m.nap)
+      : e.next ? e.moves.find(m => m.name === e.next)
+      : e.moves.find(m => m.every && e.turns % m.every === (m.at || 0));
+    e.next = null; e.tn = 0;
+    let cands = fixed ? [fixed] : e.moves.filter(m => (m.phase || 1) <= e.phase && !m.nap && !m.chained && !m.every && !m.first);
     if (cands.length > 1) {
       const alt = cands.filter(m => m.name !== e.lastMove);
       if (alt.length) cands = alt;
@@ -1094,8 +1179,11 @@
     e.lastMove = m.name;
   }
   function enemyHitBase(B, e, m) {
-    let d = Math.round((m.dmg || 0) * (m.aoe ? e.aoeMult : e.dmgMult));
+    // 蓄力大招打全队，人多时单人份伤害收一点，免得一下打倒满血的人
+    const cut = m.chained ? 1 - 0.1 * (B.players.length - 1) : 1;
+    let d = Math.round((m.dmg || 0) * (m.aoe ? e.aoeMult : e.dmgMult) * cut);
     d += e.strength || 0;
+    if (e.read > 0) d = Math.floor(d * (1 + e.read * e.need / 100));
     if (e.weak > 0) d = Math.floor(d * 0.75);
     return Math.max(0, d);
   }
@@ -1123,7 +1211,11 @@
     if (m.debuffWeak) parts.push({ icon: '🌀', text: '虚弱 ' + m.debuffWeak });
     if (m.debuffVuln) parts.push({ icon: '💔', text: '易伤 ' + m.debuffVuln });
     if (m.heal) parts.push({ icon: '💚', text: '+' + Math.round(m.heal * e.blockMult * 0.8) });
-    if (m.phase && m.phase > 1 && e.phase < m.phase) parts.push({ icon: '😡', text: '狂暴' });
+    if (m.nap) parts.push({ icon: '😴', text: '睡觉' });
+    if (m.charge) parts.push({ icon: '📣', text: '蓄力' });
+    if (m.dripUp) parts.push({ icon: '💉', text: '+' + m.dripUp });
+    if (m.junk) parts.push({ icon: '🃏', text: String(m.junk) });
+    if (m.idle) parts.push({ icon: '💫', text: '发呆' });
     const targetIds = effectiveEnemyTargets(B, e);
     const names = targetIds.filter((id, i) => targetIds.indexOf(id) === i).map(id => playerById(B, id).name);
     return {
@@ -1151,6 +1243,7 @@
       B.players.push(bp);
     });
     enemyKeys.forEach((key, i) => B.enemies.push(spawnEnemy(run, key, i)));
+    B.enemies.forEach(e => { if (e.asleep) e.block = Math.round(NAP_BLOCK * e.blockMult); });
     // 遗物：战斗开始效果
     if (hasRelic(run, 'r_glove')) B.players.forEach(p => { p.combo += 2; });
     if (hasRelic(run, 'r_amp')) B.players.forEach(p => { p.strength += 2; });
@@ -1216,20 +1309,49 @@
     if (!opts.ignoreBlock) {
       const absorbed = Math.min(e.block, amt);
       e.block -= absorbed; amt -= absorbed;
+      if (e.asleep && e.block <= 0) {
+        e.asleep = 0;
+        e.intent = { move: { name: '惊醒', idle: true }, targetIds: [] };
+        logBattle(run, B, `${e.name} 的被窝被掀开了，还没回过神！`);
+      }
     }
+    if (e.trait === 'limit') { amt = Math.min(amt, Math.max(0, e.need - e.tn)); e.tn += amt; }
     if (amt <= 0) return 0;
     e.hp = Math.max(0, e.hp - amt);
     run.damageDealt = (run.damageDealt || 0) + amt;
     if (e.hp <= 0) {
       e.intent = null;
       logBattle(run, B, `${e.name} 被击败了！`);
-    } else if (e.phase === 1 && e.phase2 && e.hp <= Math.floor(e.maxHp * 0.5)) {
+      if (e.boss) B.enemies.forEach(o => { if (!o.boss && o.hp > 0) { o.hp = 0; o.intent = null; logBattle(run, B, `${o.name} 跟着离场了`); } });
+      return amt;
+    }
+    if (e.trait === 'seize' || e.trait === 'song') e.tn += amt;
+    if (e.trait === 'seize' && e.tn >= e.need) returnSeized(run, B, e);
+    if (e.trait === 'song' && e.tn >= e.need && e.intent && e.intent.move.chained) {
+      e.intent = { move: { name: '破音', idle: true }, targetIds: [] };
+      logBattle(run, B, `${e.name} 的高音被打断了！`);
+    }
+    if (e.phase === 1 && e.phase2 && e.hp <= Math.floor(e.maxHp * 0.5)) {
       e.phase = 2;
       e.strength += e.phase2.str || 0;
       e.block += Math.round((e.phase2.block || 0) * e.blockMult);
       logBattle(run, B, e.phase2.text);
+      (e.phase2.summon || []).forEach(key => {
+        const s = spawnEnemy(run, key, B.enemies.length);
+        rollEnemyIntent(run, B, s);
+        s.wait = !!B.acting; // 敌人行动途中叫来的，等下一回合再动手
+        B.enemies.push(s);
+      });
     }
     return amt;
+  }
+  // 把没收的牌还给当前玩家
+  function returnSeized(run, B, e) {
+    const p = B.players[B.active];
+    if (!p || !p.seized) return;
+    p.hand.push(p.seized);
+    logBattle(run, B, `${e.name} 把「${cardInstName(p.seized)}」还给了 ${p.name}`);
+    p.seized = null;
   }
   function triggerPoisonOnEnemy(run, B, e) {
     if (!e || e.hp <= 0 || !(e.poison > 0)) return 0;
@@ -1316,6 +1438,13 @@
     if (e.hp <= 0) return;
     if (m.block) e.block += Math.round(m.block * e.blockMult);
     if (m.buffStr) e.strength += m.buffStr;
+    if (m.charge) e.next = m.charge;
+    if (m.cleanse) { e.weak = 0; e.vulnerable = 0; }
+    if (m.dripUp) e.drip += m.dripUp;
+    // 塞进抽牌堆的废牌只在这场战斗里有
+    if (m.junk) alivePlayers(B).forEach(tp => {
+      for (let i = 0; i < m.junk; i++) tp.drawPile.splice(randInt(run, tp.drawPile.length + 1), 0, makeCardInst(run, 'x_past', false));
+    });
     if (m.heal) e.hp = Math.min(e.maxHp, e.hp + Math.round(m.heal * e.blockMult * 0.8));
     if (m.debuffWeak || m.debuffVuln) {
       const ids = effectiveEnemyTargets(B, e);
@@ -1372,6 +1501,16 @@
     p.bonusNextDraw = 0;
     if (isFirst && hasRelic(run, 'r_clock')) drawN += 2;
     drawCards(run, B, p, drawN);
+    p.flags.lastType = null;
+    aliveEnemies(B).forEach(e => {
+      if (e.trait !== 'seize') return;
+      const can = p.hand.filter(c => !isCurse(c));
+      e.tn = 0;
+      if (!can.length) return;
+      p.seized = pick(run, can);
+      p.hand = p.hand.filter(c => c !== p.seized);
+      logBattle(run, B, `${e.name} 没收了 ${p.name} 的「${cardInstName(p.seized)}」`);
+    });
   }
   function cardCost(run, p, inst) {
     let cost = cardInstBaseCost(inst);
@@ -1495,11 +1634,18 @@
     // 遗物：出牌后效果
     if (hasRelic(run, 'r_stick') && p.flags.cardsPlayedThisTurn === 1) addFans(p, 1);
     if (hasRelic(run, 'r_band') && p.flags.cardsPlayedThisTurn === 4) gainBlock(p, 4);
+    aliveEnemies(B).forEach(e => {
+      if (e.trait === 'shy' && p.flags.cardsPlayedThisTurn > SHY_FREE) e.block += e.need;
+      if (e.trait === 'read' && p.flags.lastType === def.type) e.read += 1;
+    });
+    p.flags.lastType = def.type;
     // 卡牌去向
     if (def.exhaust || def.type === 'power') p.exhaustPile.push(inst);
     else p.discardPile.push(inst);
     // 战斗结束判定
-    if (aliveEnemies(B).length === 0) resolveBattleWin(run, B);
+    if (aliveEnemies(B).length === 0) { resolveBattleWin(run, B); return { ok: true, played: def.name, cost: cost }; }
+    aliveEnemies(B).forEach(e => { if (e.drip) damagePlayer(run, B, p, e.drip, `${e.name} 给 ${p.name} 扎了一针，`); });
+    if (p.down) passTurn(run, B); // 挨针倒下，直接轮到下一位
     return { ok: true, played: def.name, cost: cost };
   }
   function endTurn(run) {
@@ -1510,10 +1656,15 @@
     if (!p) return { ok: false, error: '没有可行动的玩家' };
     // 弃掉手牌
     if (p.hand.length) { Array.prototype.push.apply(p.discardPile, p.hand); p.hand = []; }
+    if (p.seized) { p.discardPile.push(p.seized); p.seized = null; }
     // 回合结束：自身虚弱 / 易伤衰减
     if (p.weak > 0) p.weak -= 1;
     if (p.vulnerable > 0) p.vulnerable -= 1;
-    // 下一位存活玩家
+    return passTurn(run, B);
+  }
+  // 轮到下一位存活玩家；都行动完就轮到敌人
+  function passTurn(run, B) {
+    if (!alivePlayers(B).length) { resolveDefeat(run, B); return { ok: true, stage: 'result' }; }
     const next = nextAlivePlayer(B, B.active + 1);
     if (next) {
       B.active = next.idx;
@@ -1537,7 +1688,8 @@
   }
   function enemyPhase(run, B) {
     // 敌人行动前清空格挡
-    B.enemies.forEach(e => { if (e.hp > 0) e.block = 0; });
+    B.enemies.forEach(e => { if (e.hp > 0 && !e.asleep) e.block = 0; });
+    B.acting = true;
     // 毒素结算
     for (const e of B.enemies) {
       if (e.hp <= 0) continue;
@@ -1549,6 +1701,7 @@
     }
     for (const e of B.enemies) {
       if (e.hp <= 0) continue;
+      if (e.wait) { e.wait = false; continue; }
       if (e.stun > 0) {
         e.stun -= 1;
         logBattle(run, B, `${e.name} 被眩晕，无法行动`);
@@ -1562,8 +1715,14 @@
       if (e.hp <= 0) return;
       if (e.weak > 0) e.weak -= 1;
       if (e.vulnerable > 0) e.vulnerable -= 1;
+      e.read = 0;
+      if (e.asleep && !--e.asleep) {
+        e.block = 0;
+        logBattle(run, B, `${e.name} 睡饱了，掀开被窝坐了起来`);
+      }
       rollEnemyIntent(run, B, e);
     });
+    B.acting = false;
   }
   function rollCardRarity(run, boosted) {
     const act = run.act;
@@ -1602,6 +1761,7 @@
     return rate >= 1 ? '全队生命回满' : '全队回复失去生命的 ' + Math.round(rate * 100) + '%';
   }
   function resolveBattleWin(run, B) {
+    if (run.sim) { B.over = true; B.win = true; return; } // 代打推演
     if (B.over) return;
     B.over = true;
     syncPlayersFromBattle(run, B);
@@ -1609,7 +1769,7 @@
     const act = run.act;
     run.battlesWon += 1;
     if (kind === 'elite') run.elitesWon += 1;
-    if (kind === 'boss') run.bossesWon += 1;
+    if (kind === 'boss' && act <= LAST_ACT) run.bossesWon += 1;
     const T = run.tally;
     if (kind === 'battle') T.battles[act - 1] += 1;
     if (kind === 'elite') T.elites[act - 1] += 1;
@@ -1622,8 +1782,9 @@
     const healN = (hasRelic(run, 'r_badge') ? 4 : 0) + (hasRelic(run, 'r_medkit') ? 3 : 0);
     if (healN > 0) run.players.forEach(p => { p.hp = Math.min(p.maxHp, p.hp + healN); });
     const diff = DIFFS[run.difficulty];
+    if (act > LAST_ACT) { run.clinic = 'won'; finishRun(run, true); return; }
     // 最后一幕的第二名首领：先回一口血，回到路上再打
-    if (kind === 'boss' && diff.twoBoss && act >= ACTS.length && !run.secondBoss) {
+    if (kind === 'boss' && diff.twoBoss && act >= LAST_ACT && !run.secondBoss) {
       run.secondBoss = true;
       const beaten = run.bossByAct[act];
       run.bossByAct[act] = pick(run, currentAct(run).bosses.filter(k => k !== beaten));
@@ -1672,12 +1833,15 @@
     B.players.forEach(p => { p.hand = []; });
   }
   function resolveDefeat(run, B) {
+    if (run.sim) { B.over = true; B.lose = true; return; }
     if (B) {
       if (B.over) return;
       B.over = true;
       syncPlayersFromBattle(run, B);
     }
-    finishRun(run, false);
+    // 走到咕咕诊所就已经通关了，输给露蒂丝不收回
+    if (run.cleared) run.clinic = 'lost';
+    finishRun(run, !!run.cleared);
   }
   function finishRun(run, victory) {
     if (run.stage === 'result') return;
@@ -1687,7 +1851,7 @@
     run.stage = 'result';
     run.reward = null;
     run.result = {
-      victory: !!victory, score: sheet.total, sheet: sheet,
+      victory: !!victory, clinic: run.clinic, score: sheet.total, sheet: sheet,
       difficulty: run.difficulty, diffName: diff.name, diffFactor: diff.score,
       players: n,
       act: run.act, actName: currentAct(run).name,
@@ -1741,6 +1905,14 @@
     R.relicTaken = true; R.pickedRelicIndex = index; R.pickedRelic = id;
     return { ok: true };
   }
+  // 精英的病历本：拿了就不要遗物
+  function rewardTakeSlip(run) {
+    const R = run && run.stage === 'reward' ? run.reward : null;
+    if (!R || !R.elite || !slipOpen(run, 'record')) return { ok: false, error: '现在拿不到病历本' };
+    if (R.relicTaken) return { ok: false, error: '已经选过遗物' };
+    run.slips.record = true; R.relicTaken = true; R.slip = true;
+    return { ok: true };
+  }
   function rewardContinue(run) {
     if (!run || run.stage !== 'reward' || !run.reward) return { ok: false, error: '当前没有奖励' };
     const R = run.reward;
@@ -1750,15 +1922,18 @@
     run.reward = null;
     run.battle = null;
     if (wasBoss) {
-      if (run.act >= ACTS.length) { finishRun(run, true); return { ok: true, victory: true }; }
+      if (run.act === LAST_ACT) {
+        if (!allSlips(run)) { finishRun(run, true); return { ok: true, victory: true }; }
+        run.cleared = run.turnsTotal;
+      }
       run.act += 1; run.step = 0;
       const healed = healAfterBoss(run);
       if (hasRelic(run, 'r_map')) run.players.forEach(p => { p.maxHp += 6; p.hp += 6; });
       run.choices = genChoices(run);
       run.stage = 'map';
       run.actIntro = true;
-      pushNotice(run, `进入${currentAct(run).name}，${healed}。`);
-      return { ok: true, nextAct: true };
+      pushNotice(run, run.cleared ? `三幕已经通关！三张单子交上去，咕咕诊所开门了，${healed}。` : `进入${currentAct(run).name}，${healed}。`);
+      return { ok: true, nextAct: true, cleared: !!run.cleared };
     }
     advanceStep(run);
     return { ok: true, next: 'map' };
@@ -1971,6 +2146,13 @@
     run.shop.removed = true; run.shop.removedName = name; run.shop.removedOwner = owner.name;
     return { ok: true, price: price };
   }
+  function shopBuySlip(run) {
+    if (!run || run.stage !== 'shop' || !slipOpen(run, 'bill')) return { ok: false, error: '现在买不到缴费单' };
+    if (run.gold < BILL_PRICE) return { ok: false, error: '金币不足（需要 ' + BILL_PRICE + '）' };
+    addGold(run, -BILL_PRICE);
+    run.slips.bill = true; run.shop.slip = true;
+    return { ok: true };
+  }
   function shopLeave(run) {
     if (!run || run.stage !== 'shop') return { ok: false, error: '当前不在商店' };
     run.shop = null;
@@ -2015,6 +2197,13 @@
     run.restInfo = { done: true, type: 'train', result: '全队完成体能加练：最大生命 +6 并回复 6 点生命。' };
     return { ok: true, text: run.restInfo.result };
   }
+  function restSlip(run) {
+    if (!run || run.stage !== 'rest' || !slipOpen(run, 'ticket')) return { ok: false, error: '现在挂不了号' };
+    if (run.restInfo && run.restInfo.done) return { ok: false, error: '已经选择过休整方式' };
+    run.slips.ticket = true;
+    run.restInfo = { done: true, type: 'slip', result: '排了一晚上的队，拿到了咕咕诊所的挂号单。' };
+    return { ok: true, text: run.restInfo.result };
+  }
   function restContinue(run) {
     if (!run || run.stage !== 'rest') return { ok: false, error: '当前不在休整点' };
     if (!run.restInfo || !run.restInfo.done) return { ok: false, error: '请先选择休整方式' };
@@ -2024,344 +2213,153 @@
   }
 
   // ---------------------------------------------------------------------------
-  // AI：战斗威胁与出牌评估
+  // AI：出牌。把这回合能出的顺序试一遍，每种都推演到敌人出手之后，挑局面最好的
   // ---------------------------------------------------------------------------
-  function aiThreatByPlayer(B) {
-    const t = {};
-    B.players.forEach(p => { if (!p.down && p.hp > 0) t[p.id] = 0; });
-    B.enemies.forEach(e => {
-      if (e.hp <= 0 || !e.intent || e.stun > 0) return;
-      const m = e.intent.move;
-      if (m.dmg) {
-        const base = enemyHitBase(B, e, m);
-        const hits = m.hits || 1;
-        if (m.aoe) {
-          alivePlayers(B).forEach(p => { t[p.id] += enemyDamageToPlayer(p, base) * hits; });
-        } else {
-          effectiveEnemyTargets(B, e).forEach(id => { t[id] += enemyDamageToPlayer(playerById(B, id), base) * hits; });
-        }
-      }
+  // 局面各项值多少分，用自动对局调出来的。多人时取全队平均
+  const AI_WEIGHT = {
+    brawler: { low: 0.35, ehp: 0.32, alive: 8.3, blk: 0.143, str: 1.34, dex: 1.77, thorns: 1, res: 0.5, pois: 0.37, weak: 0.74, vuln: 0.9, flag: 5 },
+    idol: { low: 1.51, ehp: 0.32, alive: 3.2, blk: 0.026, str: 1.24, dex: 1.5, thorns: 0.8, res: 0.13, pois: 0.91, weak: 0.9, vuln: 0.35, flag: 2.7 },
+    warlock: { low: 0.6, ehp: 0.32, alive: 3.6, blk: 0.024, str: 2.29, dex: 0.58, thorns: 1.33, res: 0.53, pois: 0.11, weak: 0.79, vuln: 0.71, flag: 7 },
+    guardian: { low: 0.52, ehp: 0.62, alive: 1.9, blk: 0.018, str: 2.18, dex: 1.5, thorns: 1.64, res: 0.5, pois: 0.39, weak: 0.9, vuln: 0.72, flag: 7 },
+  };
+  // 每张牌用掉多少职业资源，牌组里这类牌越多，攒资源越值
+  const AI_SPENDER = {
+    b_charge: 1, b_whirl: 2.4, b_finish: 3, b_barrage: 1, b_qi: 1, b_twin: 0.6, b_shoulder: 0.8,
+    i_beam: 2, i_handshake: 0.5, i_shine: 0.6, i_concert: 1.8, w_omen: 4,
+  };
+  const AI_DEPTH = 14, AI_MAX_TRY = 1500;
+  function aiCloneBattle(B) {
+    return Object.assign({}, B, {
+      log: [],
+      players: B.players.map(p => Object.assign({}, p, {
+        hand: p.hand.slice(), drawPile: p.drawPile.slice(), discardPile: p.discardPile.slice(), exhaustPile: p.exhaustPile.slice(), flags: Object.assign({}, p.flags),
+      })),
+      enemies: B.enemies.map(e => Object.assign({}, e)),
     });
-    return t;
   }
-  function aiBlockValue(B, p, amount, threat) {
-    if (!p || amount <= 0) return 0;
-    const inc = threat[p.id] || 0;
-    if (inc <= 0) return amount * 0.12;
-    const need = Math.max(0, inc - p.block);
-    const eff = Math.min(amount, need);
-    let val = eff * 1.38;
-    if (inc >= p.hp && eff >= p.hp - p.block) val += 16;
-    else if (p.hp - Math.max(0, inc - p.block) < p.maxHp * 0.32) val += eff * 0.55;
-    const extra = amount - eff;
-    if (extra > 0) val += extra * (p.cls === 'guardian' ? 0.42 : 0.05);
-    return val;
+  // 推演用的假对局：不记日志、不结算奖励，也不动真对局的随机数
+  function aiSimRun(run, B, rng) {
+    return {
+      sim: true, rngState: rng, relics: run.relics, stage: 'battle', battle: B, players: run.players, difficulty: run.difficulty, act: run.act,
+      gold: 0, goldEarned: 0, score: 0, tally: { maxHit: 0, maxCards: 0, battles: [0, 0, 0], elites: [0, 0, 0] },
+    };
   }
-  function aiStunValue(B, e) {
-    if (!e || e.hp <= 0) return 0;
-    if (e.stun > 0) return 1.5;
-    let t = 6;
-    if (e.intent && e.intent.move && e.intent.move.dmg) {
-      const m = e.intent.move;
-      t += enemyHitBase(B, e, m) * (m.hits || 1) * (m.aoe ? alivePlayers(B).length : 1) * 0.7;
-    }
-    return Math.min(t, 34);
+  function aiWeights(B) {
+    const W = {};
+    Object.keys(AI_WEIGHT.brawler).forEach(k => { W[k] = B.players.reduce((s, p) => s + AI_WEIGHT[p.cls][k], 0) / B.players.length; });
+    // 每位玩家手上的职业资源值不值钱
+    W.spend = B.players.map(p => {
+      const deck = p.hand.concat(p.drawPile, p.discardPile);
+      const n = deck.reduce((s, c) => s + (AI_SPENDER[c.id] || 0), 0);
+      return Math.min(1.6, n * 10 / Math.max(8, deck.length) / 3);
+    });
+    return W;
   }
-  function aiEvalCard(run, B, p, inst, enemy, ally, info) {
-    const def = CARDS[inst.id];
-    const v = cardInstValues(inst);
-    const threat = info.threat;
-    const allies = alivePlayers(B);
-    const enemies = aliveEnemies(B);
-    const hand = p.hand;
-    const handIds = hand.map(c => c.id);
-    const fansV = p.fans || 0;
-    const comboV = p.combo || 0;
-    const insightV = p.insight || 0;
-    const deckIds = (run.players[p.idx] && run.players[p.idx].deck) ? run.players[p.idx].deck.map(c => c.id) : [];
-    const allIds = deckIds.concat(handIds);
-    const hasFinisher = handIds.some(id => id === 'b_whirl' || id === 'b_finish' || id === 'b_barrage' || id === 'b_charge');
-    const comboUseful = allIds.some(id => id === 'b_whirl' || id === 'b_finish' || id === 'b_barrage' || id === 'b_charge' || id === 'b_shoulder' || id === 'b_twin');
-    const hasOmen = handIds.indexOf('w_omen') >= 0;
-    const insightUseful = allIds.indexOf('w_omen') >= 0;
-    const hasCata = handIds.indexOf('w_catalyze') >= 0 || deckIds.indexOf('w_catalyze') >= 0;
-    const hasFanCard = handIds.some(id => id === 'i_beam' || id === 'i_handshake' || id === 'i_shine' || id === 'i_concert');
-    const fanUseful = allIds.some(id => id === 'i_beam' || id === 'i_handshake' || id === 'i_shine' || id === 'i_concert');
-    const buffMult = clamp(1.7 - B.round * 0.16, 0.35, 1.7);
-
-    function dmgVal(e, base, hits) {
-      if (!e || e.hp <= 0) return 0;
-      hits = hits || 1;
-      let val = 0;
-      let left = e.hp + e.block;
-      for (let i = 0; i < hits; i++) {
-        if (left <= 0) break;
-        const d = calcPlayerHit(run, p, e, base);
-        const eff = Math.min(left, d);
-        val += eff * 1.06;
-        left -= eff;
-      }
-      if (left <= 0) {
-        let tb = 0;
-        if (e.intent && e.stun <= 0 && e.intent.move && e.intent.move.dmg) {
-          const m = e.intent.move;
-          tb = enemyHitBase(B, e, m) * (m.hits || 1) * (m.aoe ? allies.length : 1) * 0.55;
-        }
-        val += 16 + Math.min(28, tb);
-        if (e.boss || e.elite) val += 6;
-      }
-      return val;
+  // 现在收手的话，敌人打完之后局面值多少分
+  function aiJudge(run, B0, W) {
+    const B = aiCloneBattle(B0), R = aiSimRun(run, B, run.rngState);
+    if (!B.over) {
+      const p = B.players[B.active];
+      if (p.weak > 0) p.weak--;
+      if (p.vulnerable > 0) p.vulnerable--;
+      p.hand = [];
+      enemyPhase(R, B);
     }
-    function aoeDmgVal(base, hits) {
-      let val = 0;
-      enemies.forEach(e => { val += dmgVal(e, base, hits); });
-      return val;
-    }
-    function poisonVal(e, n) {
-      if (!e || e.hp <= 0 || n <= 0) return 0;
-      const bonus = (hasRelic(run, 'r_mushroom') ? 1 : 0) + (p.flags && p.flags.poisonBonus ? p.flags.poisonBonus : 0);
-      const total = n + bonus;
-      const per = clamp(1.2 + e.hp / 40, 1.2, 3.2);
-      return total * per;
-    }
-    function poisonAllVal(n) {
-      let val = 0;
-      enemies.forEach(e => { val += poisonVal(e, n); });
-      return val;
-    }
-    function weakVal(e, n) {
-      if (!e || e.hp <= 0 || n <= 0) return 0;
-      let est = 8;
-      if (e.intent && e.intent.move && e.intent.move.dmg) {
-        const m = e.intent.move;
-        est = enemyHitBase(B, e, m) * (m.hits || 1) * (m.aoe ? allies.length : 1);
-      }
-      est = Math.min(est, 26);
-      const fresh = e.weak <= 0 ? n : Math.max(0, n - 1) * 0.35;
-      return fresh * 0.25 * est * 1.15;
-    }
-    function vulnVal(e, n) {
-      if (!e || e.hp <= 0 || n <= 0) return 0;
-      const estDmg = 7 + p.energy * 2.6 + (enemies.length > 1 ? 2 : 0);
-      const fresh = e.vulnerable <= 0 ? n : Math.max(0, n - 1) * 0.3;
-      return fresh * 0.5 * estDmg * 0.9;
-    }
-    function blkSelf(n) { return aiBlockValue(B, p, n, threat); }
-    function blkAlly(n) { return aiBlockValue(B, ally || p, n, threat); }
-    function blkAll(n) {
-      let val = 0;
-      allies.forEach(a => { val += aiBlockValue(B, a, n, threat) * 0.95; });
-      return val;
-    }
-    function drawVal(n) { return n * (p.hand.length >= 8 ? 2.0 : 3.4); }
-    function energyVal(n) { return n * 4.6; }
-    function fansVal(n) {
-      if (!fanUseful) return n * 0.15;
-      let mult = 1.0;
-      if (hasFanCard) mult += 0.35;
-      if (p.flags && p.flags.extraFans) mult += 0.3;
-      return n * mult;
-    }
-    function comboVal(n) {
-      if (!comboUseful) return n * 0.12;
-      let mult = 1.0;
-      if (hasFinisher) mult += 0.45;
-      if (p.flags && p.flags.extraCombo) mult += 0.25;
-      return n * mult;
-    }
-    function insightVal(n) {
-      if (!insightUseful) return n * 0.15;
-      let mult = 1.0;
-      if (hasOmen) mult += 0.5;
-      return n * mult;
-    }
-    function healVal(amt) {
-      const miss = Math.max(0, p.maxHp - p.hp);
-      const eff = Math.min(amt, miss);
-      return eff * (p.hp < p.maxHp * 0.45 ? 1.3 : 0.85);
-    }
-    function healAllVal(amt) {
-      let val = 0;
-      allies.forEach(a => {
-        const miss = Math.max(0, a.maxHp - a.hp);
-        val += Math.min(amt, miss) * (a.hp < a.maxHp * 0.45 ? 1.35 : 0.9);
-      });
-      return val;
-    }
-    function strVal(n) { return n * 4.2 * buffMult; }
-    function dexVal(n) { return n * 2.0 * buffMult; }
-    function thornsVal(n) { return n * 2.4 * buffMult; }
-
-    switch (def.id) {
-      // ---- 剑客 ----
-      case 'b_punch': return dmgVal(enemy, v.dmg);
-      case 'b_guard': return blkSelf(v.blk);
-      case 'b_flurry': return dmgVal(enemy, v.dmg, v.hits);
-      case 'b_stoke': return comboVal(v.combo) + drawVal(1);
-      case 'b_charge': return dmgVal(enemy, v.dmg + (comboV + 1) * v.per);
-      case 'b_whirl': return dmgVal(enemy, v.dmg + comboV * v.per);
-      case 'b_parry': return blkSelf(v.blk) + comboVal(v.combo);
-      case 'b_twin': return dmgVal(enemy, v.dmg, comboV + 1 >= 4 ? v.hits * 2 : v.hits);
-      case 'b_roar': return strVal(v.str) + comboVal(v.combo);
-      case 'b_shoulder': return dmgVal(enemy, v.dmg) + (comboV + 1 >= 5 ? aiStunValue(B, enemy) : 0);
-      case 'b_barrage': { const n = Math.min(v.max, comboV + 1); return n > 0 ? dmgVal(enemy, v.dmg, n) : 0; }
-      case 'b_qi': return blkSelf(v.blk + comboV);
-      case 'b_burst': return comboVal(v.combo) + (comboUseful ? 11 * buffMult : 0.3);
-      case 'b_finish': return dmgVal(enemy, v.dmg + comboV * v.per);
-      // ---- 偶像 ----
-      case 'i_stick': return dmgVal(enemy, v.dmg);
-      case 'i_heart': return blkSelf(v.blk);
-      case 'i_call': return fansVal(v.fans) + drawVal(1);
-      case 'i_beam': return dmgVal(enemy, v.dmg + (fansV + 1) * v.per);
-      case 'i_glow': return dmgVal(enemy, v.dmg) + fansVal(v.fans);
-      case 'i_handshake': return blkAll(v.blk + Math.floor((fansV + 1) / v.div));
-      case 'i_cheer': return blkAlly(v.blk) + drawVal(1) * (ally === p ? 1 : 0.7);
-      case 'i_slogan': return blkAll(v.blk) + fansVal(v.fans);
-      case 'i_light': {
-        let val = fansVal(v.fans);
-        enemies.forEach(e => { val += vulnVal(e, v.vuln); });
-        return val;
-      }
-      case 'i_chorus': return allies.length * strVal(v.str);
-      case 'i_shine': return dmgVal(enemy, v.dmg + Math.floor((fansV + 1) / v.div)) + drawVal(1);
-      case 'i_encore': {
-        const en = ally === p ? energyVal(v.energy) : v.energy * 3.1;
-        const dr = drawVal(v.draw) * (ally === p ? 1 : 0.7);
-        return en + dr + fansVal(v.fans);
-      }
-      case 'i_super': return fansVal(v.fans) + (fanUseful ? 7 * buffMult : 0.3);
-      case 'i_concert': return aoeDmgVal(v.dmg + (fansV + 1) * v.per, 1);
-      // ---- 术士 ----
-      case 'w_bolt': return dmgVal(enemy, v.dmg) + poisonVal(enemy, v.poison);
-      case 'w_paddle': return blkSelf(v.blk);
-      case 'w_blame': return weakVal(enemy, v.weak) + insightVal(v.insight);
-      case 'w_slack': return blkSelf(v.blk) + drawVal(1);
-      case 'w_omen':
-        return dmgVal(enemy, v.dmg + insightV * v.per) + poisonVal(enemy, v.poison + insightV);
-      case 'w_spit': return poisonAllVal(v.poison);
-      case 'w_notes': return drawVal(v.draw) + insightVal(v.insight);
-      case 'w_saltfish': return dmgVal(enemy, v.dmg + (enemy && enemy.poison > 0 ? v.bonus : 0));
-      case 'w_nap': return blkSelf(v.blk) + drawVal(1);
-      case 'w_curse': return weakVal(enemy, v.weak) + vulnVal(enemy, v.vuln);
-      case 'w_barrier': return blkAll(v.blk) + poisonAllVal(v.poison);
-      case 'w_overtime': {
-        const base = dmgVal(enemy, v.dmg);
-        const d = enemy ? calcPlayerHit(run, p, enemy, v.dmg) : 0;
-        const kills = enemy && d >= enemy.hp + enemy.block;
-        return base + (kills ? energyVal(1) + drawVal(2) : 0);
-      }
-      case 'w_catalyze': {
-        let val = 0;
-        const bonus = (hasRelic(run, 'r_mushroom') ? 1 : 0) + (p.flags && p.flags.poisonBonus ? p.flags.poisonBonus : 0);
-        enemies.forEach(e => {
-          const add = v.add + bonus;
-          // 立刻触发一次当前毒伤（含新增层数）+ 新增的持续毒
-          const now = (e.poison + add) * 1.05;
-          val += now + poisonVal(e, add) * (hasCata ? 1.2 : 1);
+    let v = B.lose || B.players.every(p => p.down) ? -400 : 0;
+    const foes = B.enemies.filter(e => e.hp > 0);
+    const foeHp = foes.reduce((s, e) => s + e.hp + (e.asleep ? e.block : 0), 0);
+    const long = Math.min(6, foeHp / (22 * B.players.length)); // 还要打多久，越久强化越值
+    const rush = 1 + Math.max(0, B.round - 12) / 8; // 拖太久就更看重输出
+    foes.forEach(e => {
+      const big = e.boss ? 1.6 : 1;
+      const poison = Math.min(e.hp, e.poison * (e.poison + 1) / 2, e.poison * 6);
+      v -= rush * (W.ehp * (e.hp + (e.asleep ? e.block * 0.8 : 0)) - poison * W.pois) + W.alive * (e.boss ? 2 : 1);
+      v += (Math.min(3, e.weak) * W.weak + Math.min(3, e.vulnerable) * W.vuln) * big + Math.min(1, e.stun) * 8 - e.strength * 1.2;
+    });
+    B.players.forEach(p => {
+      if (p.down) { v -= 60; return; }
+      v += p.hp + Math.min(0, p.hp - p.maxHp * 0.3) * W.low;
+      if (B.win) return;
+      const f = p.flags;
+      if (p.cls === 'guardian') v += (f.fullKeepBlock ? 1 : 0.5) * p.block * W.blk * 8;
+      v += (p.strength * W.str + p.dex * W.dex + p.thorns * W.thorns) * long / 2.5;
+      v += (p.cls === 'brawler' ? p.combo : p.cls === 'idol' ? p.fans : p.cls === 'warlock' ? p.insight : 0) * W.res * W.spend[p.idx] * Math.min(1, long);
+      v += ((f.extraCombo ? 1 : 0) + (f.extraFans ? 1 : 0) + (f.poisonBonus || 0) + (f.fullKeepBlock ? 1 : 0)) * W.flag * Math.min(1.5, long / 2);
+      v -= p.weak * 1.2 + p.vulnerable * 1.5;
+    });
+    return B.win ? v + 1000 : v;
+  }
+  // 不同出牌顺序走到同一个局面时只算一次
+  function aiStateKey(B) {
+    const p = B.players[B.active];
+    return [p.energy, p.hand.map(c => c.id + (c.upgraded ? '+' : '')).sort().join(), p.hp, B.players.map(q => q.block).join(),
+      p.strength, p.dex, p.thorns, p.combo, p.fans, p.insight, p.discardPile.length, p.flags.lastType || '',
+      B.enemies.map(e => [e.hp, e.block, e.poison, e.weak, e.vulnerable, e.stun, e.read, e.tn, e.asleep].join()).join('/')].join('|');
+  }
+  function aiMakePlan(run) {
+    const B = aiCloneBattle(run.battle), me = B.active, W = aiWeights(B);
+    const R = aiSimRun(run, B, (run.rngState ^ 0x5bd1e995) >>> 0 || 7);
+    // 重新洗一遍再推演，不偷看真正的抽牌顺序
+    shuffle(R, B.players[me].drawPile);
+    let best = { v: aiJudge(R, B, W), path: [] };
+    let beam = [{ B: B, rng: R.rngState, path: [] }];
+    const width = B.players.length > 1 ? 5 : 7, seen = new Set();
+    for (let d = 0, tries = 0; d < AI_DEPTH && beam.length && tries < AI_MAX_TRY; d++) {
+      const next = [];
+      beam.forEach(s => {
+        const p = s.B.players[me], done = {};
+        p.hand.forEach((c, i) => {
+          const same = c.id + (c.upgraded ? '+' : '');
+          if (done[same] || cardCost(run, p, c) > p.energy) return;
+          done[same] = true;
+          const kind = CARDS[c.id].target;
+          const targets = kind === 'enemy' ? aliveEnemies(s.B).map(e => e.id) : kind === 'ally' ? alivePlayers(s.B).map(q => q.id) : [null];
+          targets.forEach(t => {
+            const N = aiCloneBattle(s.B), r = aiSimRun(run, N, s.rng), left = p.drawPile.length;
+            if (!playCard(r, i, t).ok) return;
+            const key = aiStateKey(N);
+            if (seen.has(key)) return;
+            seen.add(key); tries += 1;
+            const node = { B: N, rng: r.rngState, path: s.path.concat({ uid: c.uid, target: t, drew: N.players[me].drawPile.length !== left }) };
+            node.v = aiJudge(r, N, W) + (N.over ? 0 : N.players[me].energy * 0.35);
+            if (node.v > best.v + 1e-9) best = node;
+            if (!N.over && N.active === me) next.push(node);
+          });
         });
-        return val;
-      }
-      case 'w_loop': return drawVal(v.draw) + insightVal(v.insight);
-      case 'w_dark': return insightVal(v.insight) + v.bonus * (2.6 + (hasCata ? 0.8 : 0)) * buffMult;
-      case 'w_field': {
-        let val = 0;
-        enemies.forEach(e => { val += weakVal(e, v.weak) + vulnVal(e, v.vuln) + poisonVal(e, v.poison); });
-        return val;
-      }
-      case 'w_fishking': return dmgVal(enemy, v.dmg) + poisonVal(enemy, v.poison) + drawVal(v.draw);
-      // ---- 守卫 ----
-      case 'g_sweep': return dmgVal(enemy, v.dmg);
-      case 'g_shield': return blkSelf(v.blk);
-      case 'g_cover': return blkAlly(v.blk);
-      case 'g_taunt': {
-        let otherThreat = 0;
-        allies.forEach(a => { if (a !== p) otherThreat += threat[a.id] || 0; });
-        const tv = (p.hp > p.maxHp * 0.5 ? Math.min(10, otherThreat * 0.28) : 0);
-        return blkSelf(v.blk) + tv;
-      }
-      case 'g_iron': return blkSelf(v.blk) + thornsVal(v.thorns);
-      case 'g_claw': return dmgVal(enemy, v.dmg) + blkSelf(v.blk);
-      case 'g_armor': return thornsVal(v.thorns);
-      case 'g_wall': return blkSelf(v.blk);
-      case 'g_guardall': return blkAll(v.blk);
-      case 'g_charge': {
-        const gain = dmgVal(enemy, v.dmg + Math.floor(p.block / v.div));
-        const lost = aiBlockValue(B, p, Math.floor(p.block / 2), threat);
-        return gain + p.block * 0.05 - lost * 0.85;
-      }
-      case 'g_burst': return dmgVal(enemy, v.dmg + (p.thorns || 0) * v.per);
-      case 'g_absolute': return blkAll(v.blkAll) + thornsVal(v.thorns);
-      case 'g_regen': return healVal(v.heal) + blkSelf(v.blk);
-      case 'g_form': return strVal(v.str) + dexVal(v.dex);
-      case 'g_aegis': {
-        const base = v.dmg + Math.floor(p.block / v.div);
-        return aoeDmgVal(base, 1);
-      }
-      case 'g_titan': return blkSelf(v.blk) + 7 * buffMult + p.block * 0.25;
-      // ---- 通用 ----
-      case 'n_milktea': return healVal(v.heal) + blkSelf(v.blk);
-      case 'n_poke': return dmgVal(enemy, v.dmg);
-      case 'n_peek': return drawVal(v.draw);
-      case 'n_ad': return dmgVal(enemy, v.dmg) + v.gold * 0.35;
-      case 'n_charge': return energyVal(v.energy) + (v.draw ? drawVal(v.draw) : 0);
-      default: return 0;
+      });
+      beam = next.sort((a, b) => b.v - a.v).slice(0, width);
     }
+    return best.path;
   }
-  function aiChoosePlay(run, B, p) {
-    const threat = aiThreatByPlayer(B);
-    const enemies = aliveEnemies(B);
-    const allies = alivePlayers(B);
-    if (!allies.length) return null;
-    let best = null;
-    const hand = p.hand;
-    for (let i = 0; i < hand.length; i++) {
-      const inst = hand[i];
-      const def = CARDS[inst.id];
-      const cost = cardCost(run, p, inst);
-      if (cost > p.energy) continue;
-      const info = { threat: threat };
-      let targets = [null];
-      if (def.target === 'enemy') targets = enemies.map(e => e.id);
-      else if (def.target === 'ally') targets = allies.map(a => a.id);
-      for (let ti = 0; ti < targets.length; ti++) {
-        const tid = targets[ti];
-        const enemy = def.target === 'enemy' ? enemies.find(e => e.id === tid) : null;
-        const ally = def.target === 'ally' ? allies.find(a => a.id === tid) : null;
-        if (def.target === 'enemy' && !enemy) continue;
-        if (def.target === 'ally' && !ally) continue;
-        const val = aiEvalCard(run, B, p, inst, enemy, ally, info);
-        if (!(val > 0)) continue;
-        const ratio = cost === 0 ? val + 1000 : val / cost;
-        const score = ratio + (cost === p.energy ? 0.02 : 0);
-        if (!best || score > best.score) best = { handIndex: i, targetId: tid, score: score, val: val, cardId: inst.id };
-      }
-    }
-    if (!best || best.val < 0.4) return null;
-    return best;
+  // 想好的顺序留着接着出；抽了新牌、局面和预想不同（比如中途换人打过）就重想
+  const AI_PLAN = { battle: null, sig: '', path: [] };
+  function aiPlanSig(B) {
+    const p = B.players[B.active];
+    return B.round + '|' + B.active + '|' + p.energy + '|' + p.hand.map(c => c.uid).join();
+  }
+  // 返回下一张要出的牌；返回 null 表示结束回合
+  function aiChoosePlay(run) {
+    const B = run.battle, sig = aiPlanSig(B);
+    if (AI_PLAN.battle !== B || AI_PLAN.sig !== sig) Object.assign(AI_PLAN, { battle: B, sig: sig, path: aiMakePlan(run) });
+    const next = AI_PLAN.path[0];
+    if (!next) return null;
+    const i = B.players[B.active].hand.findIndex(c => c.uid === next.uid);
+    return i < 0 ? null : { handIndex: i, targetId: next.target, cardId: B.players[B.active].hand[i].id };
   }
   function aiPlayStep(run) {
     if (!run || run.stage !== 'battle' || !run.battle) return { ok: false, error: '当前不在战斗中' };
     const B = run.battle;
     if (B.over) return { ok: false, error: '战斗已结束' };
-    const p = activePlayer(B);
-    if (!p) return { ok: false, error: '没有可行动的玩家' };
-    const best = aiChoosePlay(run, B, p);
-    if (!best) {
+    if (!activePlayer(B)) return { ok: false, error: '没有可行动的玩家' };
+    const best = aiChoosePlay(run);
+    const res = best && playCard(run, best.handIndex, best.targetId);
+    if (!res || !res.ok) {
+      AI_PLAN.battle = null;
       endTurn(run);
       return { ok: true, ended: true };
     }
-    const res = playCard(run, best.handIndex, best.targetId);
-    if (!res.ok) {
-      if (res.ok === false && res.error === '能量不足') {
-        const b2 = aiChoosePlay(run, B, p);
-        if (b2 && b2.handIndex !== best.handIndex) {
-          const r2 = playCard(run, b2.handIndex, b2.targetId);
-          if (r2.ok) return { ok: true, played: r2.played, handIndex: b2.handIndex, cardId: b2.cardId };
-        }
-      }
-      endTurn(run);
-      return { ok: true, ended: true };
-    }
+    if (AI_PLAN.path.shift().drew || B.over) AI_PLAN.battle = null;
+    else AI_PLAN.sig = aiPlanSig(B);
     return { ok: true, played: res.played, handIndex: best.handIndex, cardId: best.cardId };
   }
 
@@ -2389,16 +2387,16 @@
     } else sc += 0.3;
     return sc;
   }
-  function aiPickCardOption(run) {
-    const R = run.reward;
-    let best = -1, bestScore = 0;
-    R.cardOptions.forEach((o, i) => {
-      let sc = aiCardStaticScore(o.cardId, o.upgraded);
-      const owner = run.players.find(p => p.id === R.picks[R.turn].ownerId);
-      if (owner && owner.deck.length >= 26) sc -= 0.9;
-      if (sc > bestScore) { bestScore = sc; best = i; }
-    });
-    return { index: best, score: bestScore };
+  // 随机选牌打几千局，拿了这张牌通关率高多少个百分点。小于 0 就不如不拿
+  const AI_CARD_VALUE = {
+    brawler: { b_shoulder: 22.5, b_finish: 14.4, n_milktea: 9.2, b_burst: 5.4, b_qi: 5, b_charge: 4.7, b_twin: 4.5, b_barrage: 3.5, n_poke: 2.1, b_whirl: 0.5, b_parry: 0.5, b_roar: 0.1, n_charge: -3.3, n_peek: -5.4, n_ad: -7.9 },
+    idol: { i_cheer: 16.3, i_handshake: 16.1, i_super: 13.8, i_encore: 12.1, n_milktea: 11.9, i_shine: 11.7, i_light: 9.3, i_concert: 8.2, i_slogan: 7.4, n_charge: 4, n_peek: 3.8, n_poke: 2, i_glow: -0.1, i_chorus: -0.9, n_ad: -3.1 },
+    warlock: { w_curse: 16.4, w_catalyze: 8, w_field: 7.3, w_barrier: 7.3, n_milktea: 6, w_nap: 5.2, w_notes: 3.6, w_loop: 2.4, w_fishking: 1.1, n_charge: 0.8, n_poke: -1.2, w_spit: -2.5, w_saltfish: -5.8, n_peek: -7.1, n_ad: -8.1, w_dark: -10.3, w_overtime: -10.7 },
+    guardian: { g_form: 20.1, g_iron: 15.6, g_absolute: 15.4, g_regen: 12.5, g_titan: 10.7, g_armor: 7.6, g_wall: 6.8, g_guardall: 3.1, n_ad: 0.1, n_milktea: -1.5, g_burst: -2.7, n_charge: -3.2, g_claw: -3.4, g_charge: -4, n_peek: -4.1, g_aegis: -4.9, n_poke: -5.5 },
+  };
+  function aiCardScore(p, cardId, upgraded) {
+    const v = AI_CARD_VALUE[p.cls][cardId] || 0, have = p.deck.filter(c => c.id === cardId).length;
+    return v * Math.pow(0.8, have) + (upgraded ? 1 : 0); // 同一张牌拿多了没那么值
   }
   function aiPickOwner(run, eligible) {
     let pid = eligible[0];
@@ -2410,10 +2408,15 @@
     return pid;
   }
   function aiRewardCard(run) {
-    const pick = aiPickCardOption(run);
-    if (pick.index >= 0 && pick.score >= 1.8) {
-      const cardId = run.reward.cardOptions[pick.index].cardId;
-      if (rewardPickCard(run, pick.index).ok) return { action: 'pickCard', cardId: cardId };
+    const R = run.reward, p = run.players.find(x => x.id === R.picks[R.turn].ownerId);
+    let best = -1, bestScore = 0;
+    R.cardOptions.forEach((o, i) => {
+      const sc = aiCardScore(p, o.cardId, o.upgraded);
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    });
+    if (best >= 0) {
+      const cardId = R.cardOptions[best].cardId;
+      if (rewardPickCard(run, best).ok) return { action: 'pickCard', cardId: cardId };
     }
     rewardSkipCard(run);
     return { action: 'skipCard' };
@@ -2563,10 +2566,11 @@
     rest: { icon: 'tent', name: '休整点', desc: '回复生命，或强化一张牌' },
     boss: { icon: 'crown', name: '首领战斗', desc: '打赢就回血，进入下一幕' },
   };
+  const SLIP_ICONS = { ticket: 'ticket', record: 'record', bill: 'bill' };
   const UI = {
     room: null, run: null, pendingCard: null, ownerPick: null, overlay: null,
     drag: null, fx: null, fxTimer: null,
-    removeOpen: false, upgradeOpen: false, upgradePick: null, lastUpgrade: null, rewardPick: null, deckUpgraded: false, logOpen: false, deckOwner: 1, shownResultFor: null, levelTop: 1, levelView: null,
+    removeOpen: false, upgradeOpen: false, upgradePick: null, lastUpgrade: null, rewardPick: null, deckUpgraded: false, logOpen: false, deckOwner: 1, shownResultFor: null,
     toast: '', toastTimer: null, autoTimer: null, autoRunning: false,
   };
 
@@ -2853,7 +2857,7 @@
     const root = document.getElementById('cr-app');
     if (!root) return;
     if (UI.drag) { cleanupDragDom(); UI.drag = null; }
-    if (!UI.room) UI.room = createRoom({ name: defaultNickname(), cls: 'brawler', difficulty: DIFF_IDS[unlockedLevel() - 1] });
+    if (!UI.room) UI.room = createRoom({ name: defaultNickname(), cls: 'brawler', difficulty: DIFF_IDS[0] });
     const room = UI.room;
     const run = UI.run;
     if (!run || run.stage !== 'reward') UI.rewardPick = null;
@@ -3472,23 +3476,6 @@
     }, delay);
   }
 
-  // 难度进度：通关 N 级开下一级，四个角色和多人共用，只存在这台设备的浏览器里
-  function unlockedLevel() {
-    let n = 0;
-    try { n = parseInt(localStorage.getItem('card_rogue_level') || '0', 10) || 0; } catch (e) {}
-    return clamp(Math.max(n, UI.levelTop), 1, DIFF_IDS.length);
-  }
-  function recordClear(run) {
-    const R = run.result, d = DIFFS[R.difficulty];
-    if (!R.victory || R.opened !== undefined || !d) return;
-    R.opened = null;
-    if (d.level < unlockedLevel() || d.level >= DIFF_IDS.length) return;
-    R.opened = DIFF_IDS[d.level];
-    UI.levelTop = d.level + 1;
-    try { localStorage.setItem('card_rogue_level', String(UI.levelTop)); } catch (e) {}
-    if (UI.room) UI.room.difficulty = R.opened;
-  }
-
   function handleRunResult(run) {
     const R = run.result;
     if (!R) return;
@@ -3526,20 +3513,20 @@
         { label: '最终得分', value: R2.score },
         { label: '上榜分类', value: teamLabel + ' · ' + diff.name },
         { label: '走到', value: '第 ' + R2.act + ' 幕' },
-        { label: '击败首领', value: R2.bosses + ' / ' + (ACTS.length + (diff.twoBoss ? 1 : 0)) },
+        { label: '击败首领', value: R2.bosses + ' / ' + (LAST_ACT + (diff.twoBoss ? 1 : 0)) },
       ];
       try {
         window.LidoushaLeaderboard.showResult({
           game: 'card_rogue',
           board: board,
           icon: '🃏',
-          heading: R2.victory ? '远征成功！三幕通关' : '远征结束',
+          heading: R2.clinic === 'won' ? '远征成功！打赢了露蒂丝' : R2.victory ? '远征成功！三幕通关' : '远征结束',
           badge: R2.victory ? '胜利' : '止步 · ' + R2.actName,
           score: R2.score,
           stats: stats,
           restartText: '再来一局',
           extra: {
-            diff: R2.difficulty, players: R2.players, act: R2.act,
+            diff: R2.difficulty, players: R2.players, act: Math.min(R2.act, LAST_ACT),
             victory: R2.victory ? 1 : 0, bosses: R2.bosses,
             classes: R2.classes.map(function (c) { return CLASSES[c] ? CLASSES[c].short : c; }).join('/'),
           },
@@ -3563,7 +3550,7 @@
     UI.overlay = null;
     UI.removeOpen = false;
     UI.upgradeOpen = false; UI.upgradePick = null;
-    UI.shownResultFor = null; UI.levelView = null;
+    UI.shownResultFor = null;
     renderCurrent();
   }
 
@@ -3571,8 +3558,10 @@
   // 图标与立牌
   // ---------------------------------------------------------------------------
   const ICONS = {
-    lock: '<path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-2.4 8V7a2.4 2.4 0 0 1 4.8 0v3z"/>',
-    sword: '<path d="M20.5 2.2l1.3 1.3-1.2 5.4-8.3 8.3-3.5-3.5 8.3-8.3zM7.2 13.1l3.7 3.7 1.5-.2-.9 2.3-1.8-.6-3 3.2c-.7.8-1.8.8-2.5.1s-.7-1.8.1-2.5l3.2-3-.6-1.8 2.3-.9z"/>',
+    ticket: '<path d="M2 6.500A1.500 1.500 0 013.500 5h17A1.500 1.500 0 0122 6.500V10a2 2 0 000 4v3.500a1.500 1.500 0 01-1.500 1.500h-17A1.500 1.500 0 012 17.500V14a2 2 0 000-4zM8 7.500v2h1.600v-2zm0 3.500v2h1.600v-2zm0 3.500v2h1.600v-2z" fill-rule="evenodd"/>',
+    record: '<path d="M5 2h12.500A2.500 2.500 0 0120 4.500v15a2.500 2.500 0 01-2.500 2.500H5a1.500 1.500 0 01-1.500-1.500v-17A1.500 1.500 0 015 2zm5.200 5v2.700H7.500v2.600h2.700V15h2.600v-2.700h2.700V9.700h-2.700V7z" fill-rule="evenodd"/>',
+    bill: '<path d="M4.500 2l2.500 1.800L9.500 2 12 3.800 14.500 2 17 3.800 19.500 2v20L17 20.200 14.500 22 12 20.200 9.500 22 7 20.200 4.500 22zM8 7.500v2.200h8V7.500zm0 4.800v2.200h5.500v-2.200z" fill-rule="evenodd"/>',
+    needle: '<path d="M16.500 1.800l5.700 5.700-1.600 1.600-1.300-1.300-2 2 1.200 1.200-1.600 1.600-1-1-6.700 6.700H6.500L3 21.800 2.200 21l3.500-3.500v-2.700l6.700-6.700-1-1L13 5.500l1.200 1.200 2-2-1.300-1.300z"/>',    sword: '<path d="M20.5 2.2l1.3 1.3-1.2 5.4-8.3 8.3-3.5-3.5 8.3-8.3zM7.2 13.1l3.7 3.7 1.5-.2-.9 2.3-1.8-.6-3 3.2c-.7.8-1.8.8-2.5.1s-.7-1.8.1-2.5l3.2-3-.6-1.8 2.3-.9z"/>',
     shield: '<path d="M12 1.8l8.6 2.8v6.6c0 5.2-3.500 9-8.600 11-5.100-2-8.600-5.800-8.600-11V4.600z"/>',
     coin: '<circle cx="12" cy="12" r="10" fill="#ffcf3f"/><path d="M12 6.500l1.700 3.500 3.800.5-2.800 2.700.7 3.800-3.400-1.800L8.600 17l.7-3.800-2.800-2.700 3.800-.5z" fill="#1f2747"/>',
     cards: '<g fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"><rect x="8" y="3" width="12" height="16" rx="2"/><path d="M4.500 6.500v12a2.500 2.500 0 002.500 2.500h8"/></g>',
@@ -3603,7 +3592,7 @@
 
   // 带白边的立牌图；没有对应抠图的表情仍用原图
   const STICKERS = {
-    'boss-anwan': 'anwan', 'boss-dongaili': 'dongaili', 'boss-haruka': 'haruka', 'boss-limo': 'limo', 'boss-shengge': 'shengge', 'boss-xingxi': 'xingxi', 'boss-yuka': 'yuka',
+    'boss-anwan': 'anwan', 'boss-dongaili': 'dongaili', 'boss-haruka': 'haruka', 'boss-limo': 'limo', 'boss-shengge': 'shengge', 'boss-xingxi': 'xingxi', 'boss-yuka': 'yuka', 'boss-ludi': 'ludi',
     'face-anwan': 'anwan', 'face-dongaili': 'dongaili', 'face-haruka': 'haruka', 'face-limo': 'limo', 'face-shengge': 'shengge', 'face-xingxi': 'xingxi', 'face-xingxi-alt': 'xingxi-alt',
     'face-dousha': 'dousha', 'npc-tony': 'tony',
   };
@@ -3624,6 +3613,7 @@
     bamboo: { sky: '#c9ecf4', disc: '#e8f9fb', core: '#f7fdfd', far: '#aadfdc', mid: '#84cdbf', hill: '#6fc0aa', floor: '#a5dcb8', near: '#2f8a6d', edge: '#ffffff', front: '#1f2747', spot: '#8fcfa8' },
     beach: { sky: '#cdeefa', disc: '#fff0b8', core: '#ffe07a', far: '#a9dff0', mid: '#7cc9e2', hill: '#4fa9d3', floor: '#f8e2ab', near: '#2f8a6d', trunk: '#a9713f', edge: '#ffffff', front: '#1f2747', spot: '#efcf8a' },
     tower: { sky: '#d9d0f3', disc: '#ece6fb', core: '#f8f5ff', far: '#c1b3ea', mid: '#a28fdc', hill: '#8f7ace', floor: '#c3b5ea', near: '#5a45a3', edge: '#ffffff', front: '#1f2747', spot: '#ae9ddf' },
+    clinic: { sky: '#f3dff0', disc: '#f8eaf6', core: '#fdf5fb', far: '#ead0e6', mid: '#c3aee6', hill: '#a68fd8', floor: '#c9ece2', near: '#7b62bd', edge: '#ffffff', front: '#1f2747', spot: '#a3d9cb' },
     night: { sky: '#28336b', disc: '#35438a', core: '#3b4a94', far: '#313e7c', mid: '#3a4a90', hill: '#2f3c7a', floor: '#3f5199', near: '#1c2550', edge: '#8fa3e6', front: '#1a2148', spot: '#5468b8' },
   };
   function sceneStalk(x, w, y0, y1, fill, edge, seg, lean) {
@@ -3656,6 +3646,19 @@
     });
     return o;
   }
+  // 吊瓶架：near 传描边色时画成近景剪纸
+  function sceneDrip(x, y0, y1, k, fill, edge) {
+    const s = edge ? ' stroke="' + edge + '" stroke-width="3" stroke-linejoin="round"' : '';
+    let o = '<rect x="' + (x - 5 * k) + '" y="' + y0 + '" width="' + 10 * k + '" height="' + (y1 - y0) + '" rx="' + 4 * k + '" fill="' + fill + '"' + s + '/>';
+    o += '<rect x="' + (x - 40 * k) + '" y="' + (y0 - 5 * k) + '" width="' + 80 * k + '" height="' + 11 * k + '" rx="' + 5 * k + '" fill="' + fill + '"' + s + '/>';
+    [-1, 1].forEach(function (d) {
+      const bx = x + d * 30 * k, by = y0 + 14 * k;
+      o += '<path d="M' + bx + ' ' + (by + 62 * k) + 'q' + -d * 4 * k + ' ' + 50 * k + ' ' + -d * 24 * k + ' ' + 86 * k + '" fill="none" stroke="' + (edge || fill) + '" stroke-width="' + 3 * k + '" opacity=".8"/>';
+      o += '<rect x="' + (bx - 17 * k) + '" y="' + by + '" width="' + 34 * k + '" height="' + 62 * k + '" rx="' + 9 * k + '" fill="' + (edge ? '#ffd3e2' : fill) + '"' + s + '/>';
+      if (edge) o += '<path d="M' + bx + ' ' + (by + 20 * k) + 'v' + 22 * k + 'M' + (bx - 11 * k) + ' ' + (by + 31 * k) + 'h' + 22 * k + '" stroke="#e8618c" stroke-width="' + 7 * k + '" stroke-linecap="round"/>';
+    });
+    return o;
+  }
   function sceneSvg(theme, W, H, o) {
     const p = SCENES[theme], hz = o.horizon, big = W > 640;
     const dx = o.dx || W / 2, dy = o.dy || Math.max(60, hz * 0.66), dr = o.dr || (big ? 250 : 130);
@@ -3674,6 +3677,18 @@
       }
       s += '<path d="M0 ' + (hz - 58) + 'H' + W + 'V' + H + 'H0Z" fill="' + p.mid + '"/>';
       for (let x = -40, i = 0; x < W; x += 170, i++) s += '<path d="M' + x + ' ' + (hz - 34 + (i % 3) * 9) + 'q22-13 44 0t44 0" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".75"/>';
+    } else if (theme === 'clinic') {
+      const k = big ? 1 : 0.62, ww = 230 * k, wh = Math.min(hz * 0.62, 250 * k), wy = Math.max(10, hz * 0.14);
+      for (let x = 0; x < W; x += 72) s += '<rect x="' + x + '" y="0" width="36" height="' + (hz + 40) + '" fill="' + p.far + '" opacity=".55"/>';
+      for (let x = W / 2 - 1.5 * 430 * k - ww / 2, i = 0; x < W; x += 430 * k, i++) {
+        s += '<rect x="' + x + '" y="' + wy + '" width="' + ww + '" height="' + wh + '" rx="16" fill="#bfe6f7" stroke="#ffffff" stroke-width="' + 12 * k + '"/>';
+        s += '<path transform="translate(' + (x + ww * 0.42) + ' ' + (wy + wh * 0.6) + ') scale(' + 0.72 * k + ')" d="M-78 22C-104 22-106-14-76-16-74-46-28-54-14-30 2-52 44-44 44-16 76-20 84 22 54 22Z" fill="#ffffff"/>';
+        s += '<path d="M' + (x + ww / 2) + ' ' + wy + 'v' + wh + '" stroke="#ffffff" stroke-width="' + 8 * k + '"/>';
+        const cx = x + ww + 100 * k, cy = wy + wh * 0.4, c = 17 * k;
+        s += '<circle cx="' + cx + '" cy="' + cy + '" r="' + 44 * k + '" fill="#ffffff"/><path d="M' + cx + ' ' + (cy - c) + 'v' + 2 * c + 'M' + (cx - c) + ' ' + cy + 'h' + 2 * c + '" stroke="#ef7fa5" stroke-width="' + 15 * k + '" stroke-linecap="round"/>';
+      }
+      s += '<rect x="0" y="' + (hz - 74 * k) + '" width="' + W + '" height="' + 140 * k + '" fill="' + p.mid + '"/><rect x="0" y="' + (hz - 82 * k) + '" width="' + W + '" height="' + 14 * k + '" fill="#ffffff"/>';
+      for (let x = 30; x < W; x += 150 * k) s += '<rect x="' + x + '" y="' + (hz - 54 * k) + '" width="' + 126 * k + '" height="' + 90 * k + '" rx="8" fill="none" stroke="#ffffff" stroke-width="3" opacity=".6"/>';
     } else {
       for (let x = -10, i = 0; x < W; i++) {
         const bw = 62 + (i * 41) % 58, bh = hz * (0.34 + ((i * 53) % 40) / 100);
@@ -3691,6 +3706,7 @@
       [[34, 1], [W - 34, -1]].forEach(function (q) {
         const x = q[0], d = q[1];
         if (theme === 'tower') s += sceneMast(x, hz * 0.42, end, 74, p.near, p.edge);
+        else if (theme === 'clinic') s += sceneDrip(x + d * 18, hz * 0.36, end, 1.15, p.near, p.edge);
         else if (theme === 'beach') {
           s += sceneStalk(x, 34, hz * 0.4, end, p.trunk, p.edge, 46, d * -16);
           s += sceneLeaves(x + d * -8, hz * 0.4, 150, 1, p.near, p.edge, [[-62, 0.75], [-24, 1], [14, 1], [50, 0.8], [128, 0.8], [164, 1], [202, 1], [240, 0.75]]);
@@ -3718,7 +3734,7 @@
     if (!W || !H) return;
     const run = UI.run, stage = !run || UI.room.stage === 'lobby' ? 'lobby' : run.stage;
     const top = inst.getBoundingClientRect().top;
-    let theme = !run || stage === 'lobby' ? 'bamboo' : run.act === 2 ? 'beach' : run.act === 3 ? 'tower' : 'bamboo';
+    let theme = !run || stage === 'lobby' ? 'bamboo' : run.act === 2 ? 'beach' : run.act === 3 ? 'tower' : run.act === 4 ? 'clinic' : 'bamboo';
     const o = {};
     if (stage === 'rest') theme = 'night';
     if (stage === 'battle') {
@@ -3770,22 +3786,20 @@
     return html;
   }
 
-  // N1～N10：上面一排级别，下面是选中那一级的规则。没开放的也能点开看，但不能出发
+  // N1～N10：上面一排级别，下面是选中那一级的规则。十级都能直接选
   function renderLevels(room, isHost) {
-    const top = unlockedLevel();
-    const d = DIFFS[UI.levelView] || DIFFS[room.difficulty] || DIFFS.n1;
-    const locked = d.level > top;
+    const d = DIFFS[room.difficulty] || DIFFS.n1;
     const rules = levelRules(d);
     let html = '<div class="cr-levels"><div class="cr-level-row" role="group" aria-label="难度">';
     DIFF_IDS.forEach(function (id) {
-      const x = DIFFS[id], shut = x.level > top;
-      html += '<button type="button" class="cr-level' + (x === d ? ' active' : '') + (shut ? ' shut' : '') + '" aria-pressed="' + (x === d) + '" aria-label="' + x.name + (shut ? '，未开放' : '') + '" data-cr-action="set-diff" data-diff="' + id + '">' + x.name + (shut ? icon('lock') : '') + '</button>';
+      const x = DIFFS[id];
+      html += '<button type="button" class="cr-level' + (x === d ? ' active' : '') + '" aria-pressed="' + (x === d) + '" data-cr-action="set-diff" data-diff="' + id + '">' + x.name + '</button>';
     });
     html += '</div><div class="cr-level-info"><p class="cr-level-head"><b>' + d.name + '</b><span>得分 ×' + d.score + '</span><span>初始 ' + d.startGold + ' 金币</span></p><ul>';
     if (!rules.length) html += '<li>没有额外规则，第一次玩选这个</li>';
     rules.forEach(function (x) { html += '<li' + (x.fresh ? ' class="fresh"' : '') + '>' + (x.fresh ? '<em>新</em>' : '') + esc(x.text) + '</li>'; });
     html += '</ul></div></div>';
-    html += '<button type="button" class="cr-btn primary big' + (isHost ? '' : ' cr-locked') + '" data-cr-action="start-run"' + (locked ? ' disabled' : '') + '>' + (locked ? '先通关 N' + (d.level - 1) : '出发远征') + '</button>';
+    html += '<button type="button" class="cr-btn primary big' + (isHost ? '' : ' cr-locked') + '" data-cr-action="start-run">出发远征</button>';
     return html;
   }
 
@@ -3822,7 +3836,7 @@
     const act = currentAct(run);
     const inBattle = run.stage === 'battle' && run.battle;
     let html = '<div class="cr-hud">';
-    html += '<span class="cr-hud-title"><span class="cr-hud-act">第' + '一二三'[run.act - 1] + '幕 </span><span class="cr-hud-place">' + esc(act.short) + '</span><span class="cr-hud-level">' + (DIFFS[run.difficulty] || DIFFS.n1).name + '</span></span>';
+    html += '<span class="cr-hud-title"><span class="cr-hud-act">第' + '一二三四'[run.act - 1] + '幕 </span><span class="cr-hud-place">' + esc(act.short) + '</span><span class="cr-hud-level">' + (DIFFS[run.difficulty] || DIFFS.n1).name + '</span></span>';
     html += '<span class="cr-steps" role="img" aria-label="第 ' + Math.min(run.step + 1, act.steps + 1) + ' 站，共 ' + (act.steps + 1) + ' 站，最后是首领">';
     for (let i = 0; i < act.steps; i++) html += '<i class="' + (i < run.step ? 'done' : i === run.step ? 'now' : '') + '"></i>';
     html += icon('horn', run.step >= act.steps ? 'now' : '') + '</span>';
@@ -3849,6 +3863,14 @@
   // ---------------------------------------------------------------------------
   // 路线
   // ---------------------------------------------------------------------------
+  // 三张单子拿到哪几张
+  function renderSlips(run) {
+    if (run.act > LAST_ACT) return '';
+    const rows = [['咕咕诊所', '三张单子集齐，打完第三幕就能去找露蒂丝。不集也能正常通关，输给她也算通关']].concat(SLIPS.map(function (x) { return [x.name + (run.slips[x.id] ? '（已拿到）' : ''), x.how]; }));
+    return '<button type="button" class="cr-slips" data-cr-action="slips"' + tipAttr(rows) + '>' + SLIPS.map(function (x) {
+      return '<span class="' + (run.slips[x.id] ? 'got' : '') + '">' + icon(SLIP_ICONS[x.id]) + x.name + (run.slips[x.id] ? icon('check') : '') + '</span>';
+    }).join('') + '</button>';
+  }
   function renderMap(run) {
     const act = currentAct(run);
     const bossDef = ENEMIES[(run.bossByAct && run.bossByAct[run.act]) || act.boss];
@@ -3857,16 +3879,17 @@
     html += '<div class="cr-map-head"><h2 class="cr-title">' + (run.secondBoss ? '最后一名首领' : run.step >= act.steps ? '首领就在前面' : '下一站去哪') + '</h2>';
     if (run.notice && run.notice.text) html += '<p>' + esc(run.notice.text) + '</p>';
     else if (run.step === 0) html += '<p>' + esc(act.intro) + '</p>';
-    html += '</div>';
+    html += renderSlips(run) + '</div>';
     html += '<div class="cr-choices">';
     (run.choices || []).forEach(function (c, i) {
       const meta = NODE_META[c.type] || { icon: 'ask', name: c.type, desc: '' };
       html += '<button type="button" class="cr-choice cr-choice-' + esc(c.type) + '" data-cr-action="choose-node" data-index="' + i + '">';
       html += '<span class="cr-choice-icon">' + icon(meta.icon) + '</span>';
       html += '<b>' + esc(c.type === 'boss' && bossDef ? '挑战' + bossDef.name : meta.name) + '</b>';
-      const last = run.act >= ACTS.length;
-      const desc = c.type !== 'boss' || !last ? meta.desc : (DIFFS[run.difficulty] || DIFFS.n1).twoBoss && !run.secondBoss ? '打赢后还有第二名首领' : '打赢就通关';
-      html += '<span>' + esc(desc) + '</span></button>';
+      const last = run.act >= LAST_ACT;
+      const desc = c.type !== 'boss' || !last ? meta.desc : (DIFFS[run.difficulty] || DIFFS.n1).twoBoss && !run.secondBoss && run.act === LAST_ACT ? '打赢后还有第二名首领' : run.act > LAST_ACT ? '最后一战' : allSlips(run) ? '打赢就能进咕咕诊所' : '打赢就通关';
+      const slip = SLIPS.find(function (x) { return x.from === c.type && slipOpen(run, x.id); });
+      html += '<span>' + esc(c.type === 'boss' && bossDef && bossDef.trait ? TRAITS[bossDef.trait].hint + (last ? '。' + desc : '') : desc) + (slip ? '<em>可拿' + slip.name + '</em>' : '') + '</span></button>';
     });
     html += '</div></div>';
     return html;
@@ -4084,13 +4107,15 @@
   function tipAttr(rows) {
     return rows.length ? ' data-tip="' + esc(JSON.stringify(rows)) + '"' : '';
   }
+  function unitTraits(u) { return [u.trait, u.trait2].filter(Boolean).map(function (k) { return TRAITS[k]; }); }
   function unitTipRows(u) {
     const rows = [];
     if (u.block > 0) rows.push(['格挡 ' + u.block, BLOCK_TIP]);
     const res = CLASS_RES[u.cls];
     if (res) rows.push([res[1] + ' ' + (u[res[0]] || 0), res[3]]);
     STATUS.forEach(function (s) { if (u[s[0]] > 0) rows.push([s[1] + ' ' + u[s[0]], s[3](u[s[0]])]); });
-    if (u.phase >= 2) rows.push(['狂暴', '生命掉到一半后进入，力量更高，还会用新招式']);
+    unitTraits(u).forEach(function (t) { rows.push([t.name, t.desc(u, activePlayer(UI.run.battle))]); });
+    if (u.phase >= 2) rows.push(['狂暴', '生命掉到一半后进入，' + (u.phase2 && u.phase2.str ? '力量更高，' : '') + '还会用新招式']);
     return rows;
   }
   function statusTag(cls, name, ic, n) {
@@ -4101,11 +4126,15 @@
     const res = CLASS_RES[u.cls];
     if (res) html += statusTag(res[0], res[1], res[2], u[res[0]] || 0);
     STATUS.forEach(function (s) { if (u[s[0]] > 0) html += statusTag(s[0], s[1], s[2], u[s[0]]); });
+    if (u.hp > 0) unitTraits(u).forEach(function (t) {
+      const n = t.count(u, activePlayer(UI.run.battle));
+      html += '<span class="cr-stat trait">' + icon(t === TRAITS.drip ? 'needle' : 'crown') + t.name + (n == null ? '' : '<b>' + n + '</b>') + '</span>';
+    });
     if (u.phase >= 2) html += '<span class="cr-stat phase">狂暴</span>';
     return '<span class="cr-tags">' + html + '</span>';
   }
 
-  const INTENT_ICONS = { '⚔️': 'sword', '💥': 'sword', '🛡️': 'shield', '💪': 'up', '🌀': 'swirl', '💔': 'broken', '💚': 'heart', '😡': 'horn', '💫': 'spark' };
+  const INTENT_ICONS = { '⚔️': 'sword', '💥': 'sword', '🛡️': 'shield', '💪': 'up', '🌀': 'swirl', '💔': 'broken', '💚': 'heart', '😴': 'bed', '📣': 'horn', '💉': 'needle', '🃏': 'cards', '💫': 'spark' };
   // 把头顶图标写成整句，用在弹出说明里
   function intentPhrase(x) {
     const t = x.text.replace(' 全体', '').replace('×', ' × ');
@@ -4115,6 +4144,11 @@
     if (x.icon === '💪') return '力量 ' + t;
     if (x.icon === '💚') return '回复 ' + t.slice(1) + ' 点生命';
     if (x.icon === '🌀' || x.icon === '💔') return '施加 ' + t.replace(/(\S+) (\d+)/, '$2 层$1');
+    if (x.icon === '😴') return '睡觉，这回合不会攻击';
+    if (x.icon === '📣') return '为下一回合的大招蓄力';
+    if (x.icon === '💉') return '清掉自己的虚弱和易伤，打吊针的伤害 ' + t;
+    if (x.icon === '🃏') return '往每人的抽牌堆塞 ' + t + ' 张打不出的' + CARDS.x_past.name;
+    if (x.icon === '💫') return '发呆，什么都不做';
     return t;
   }
   function renderEnemy(B, e, fx) {
@@ -4153,8 +4187,9 @@
   function hitPreviewHtml(run, p, inst, e) {
     const pre = cardPreview(run, p, inst, e);
     if (pre.dmg == null) return '';
-    const lost = Math.min(e.hp, Math.max(0, pre.dmg * pre.hits - e.block));
-    return '<span class="cr-hit-preview' + (lost >= e.hp ? ' kill' : '') + '">' + pre.dmg + (pre.hits !== 1 ? '×' + pre.hits : '') + ' 伤害' + (lost >= e.hp ? '，击倒' : e.block > 0 ? '，扣 ' + lost : '') + '</span>';
+    const cap = e.trait === 'limit' ? Math.max(0, e.need - e.tn) : Infinity;
+    const lost = Math.min(e.hp, cap, Math.max(0, pre.dmg * pre.hits - e.block));
+    return '<span class="cr-hit-preview' + (lost >= e.hp ? ' kill' : '') + '">' + pre.dmg + (pre.hits !== 1 ? '×' + pre.hits : '') + ' 伤害' + (lost >= e.hp ? '，击倒' : e.block > 0 || lost === cap ? '，扣 ' + lost : '') + '</span>';
   }
 
   function renderUnit(B, u, active, fx) {
@@ -4252,6 +4287,9 @@
     }).join('') + '</ol>';
   }
 
+  function slipTile(id, action, text, ribbon, price, off, on) {
+    return '<button type="button" class="cr-relic cr-slip' + (on ? ' selected' : '') + '" data-cr-action="' + action + '"' + (off ? ' disabled' : '') + tipAttr([[SLIP_BY[id].name, '三张单子集齐，打完第三幕就能去找露蒂丝']]) + '><span class="cr-relic-img">' + icon(SLIP_ICONS[id]) + '</span><span class="cr-relic-body"><b>' + SLIP_BY[id].name + '</b><span>' + text + '</span></span>' + (price ? '<span class="cr-price">' + icon('coin') + price + '</span>' : '<span class="cr-price sold">' + ribbon + '</span>') + '</button>';
+  }
   function renderReward(run) {
     const R = run.reward;
     if (!R) return '';
@@ -4260,12 +4298,14 @@
     let html = '<div class="cr-reward' + (many ? ' many' : '') + '">';
     html += '<div class="cr-stage-head"><h2 class="cr-title gold">' + (R.boss ? '首领击破' : R.elite ? '精英击破' : '战斗胜利') + '</h2><p>得到 ' + coins(R.gold) + (R.cardPicked ? '' : '<span>' + (many ? '每人挑一张牌，轮到' + esc(playerLabel(run, R.picks[R.turn].ownerId)) : '再挑一张牌带走') + '</span>') + '</p></div>';
     if (many) html += renderPickOrder(run);
-    if (relics.length) {
+    const slip = R.slip || (R.elite && !R.relicTaken && slipOpen(run, 'record'));
+    if (relics.length || slip) {
       html += '<div class="cr-relic-choices">';
       relics.forEach(function (id, i) {
         const taken = R.relicTaken && R.pickedRelicIndex === i;
-        html += renderRelicTile(id, { tag: 'button', action: 'reward-relic', actionAttrs: 'data-index="' + i + '"', selected: taken, disabled: R.relicTaken && !taken, ribbon: taken ? '已收下' : R.relicTaken ? '' : relics.length > 1 ? '选一件' : '点一下收下' });
+        html += renderRelicTile(id, { tag: 'button', action: 'reward-relic', actionAttrs: 'data-index="' + i + '"', selected: taken, disabled: R.relicTaken && !taken, ribbon: taken ? '已收下' : R.relicTaken ? '' : relics.length > 1 || slip ? '选一件' : '点一下收下' });
       });
+      if (slip) html += slipTile('record', 'reward-slip', relics.length ? '拿它就不要遗物。去咕咕诊所要用' : '去咕咕诊所要用', R.slip ? '已收下' : '选一件', null, false, R.slip);
       html += '</div>';
     }
     if (!R.cardPicked) {
@@ -4293,7 +4333,7 @@
       const skips = R.picks.filter(function (k) { return !k.card; }).length;
       const got = many ? (skips ? skips + ' 人没拿牌，换了 ' + skips * 10 + ' 金币' : '每人都拿到了一张牌') : mine ? '得到了' + cardInstName({ id: mine.cardId, upgraded: mine.upgraded }) : '没有拿牌，换了 10 金币';
       html += '<span class="cr-note">' + esc(got) + (ok ? '' : '，还有遗物没拿') + '</span>';
-      html += '<button type="button" class="cr-btn primary" data-cr-action="reward-continue"' + (ok ? '' : ' disabled') + '>' + (R.boss ? (run.act >= ACTS.length ? '完成远征' : '进入下一幕') : '继续远征') + '</button>';
+      html += '<button type="button" class="cr-btn primary" data-cr-action="reward-continue"' + (ok ? '' : ' disabled') + '>' + (R.boss ? (run.act < LAST_ACT ? '进入下一幕' : allSlips(run) ? '去咕咕诊所' : '完成远征') : '继续远征') + '</button>';
     }
     return html + '</div></div>';
   }
@@ -4304,7 +4344,6 @@
   function renderResult(run) {
     const R = run.result;
     if (!R) return '';
-    recordClear(run);
     const diff = DIFFS[R.difficulty] || DIFFS.n1;
     // 第一次出现时逐行亮出来，之后重绘不再重播
     let step = 0;
@@ -4316,7 +4355,7 @@
     };
     const sheet = R.sheet;
     let html = '<div class="cr-result' + (UI.shownResultFor === run ? '' : ' fresh') + '">';
-    html += '<div class="cr-stage-head"><h2 class="cr-title' + (R.victory ? ' gold' : '') + '">' + (R.victory ? '远征成功' : '远征结束') + '</h2><p>' + (R.victory ? diff.name + ' 三幕通关' : '止步' + esc(R.actName)) + (R.opened ? '<b class="cr-opened">' + DIFFS[R.opened].name + ' 开放了：' + esc(levelRules(DIFFS[R.opened])[0].text) + '</b>' : '') + '</p></div>';
+    html += '<div class="cr-stage-head"><h2 class="cr-title' + (R.victory ? ' gold' : '') + '">' + (R.victory ? '远征成功' : '远征结束') + '</h2><p>' + (R.victory ? diff.name + ' 三幕通关' + (R.clinic === 'won' ? '，还打赢了露蒂丝' : R.clinic === 'lost' ? '，倒在了咕咕诊所' : '') : '止步' + esc(R.actName)) + '</p></div>';
     html += '<div class="cr-result-body"><div class="cr-result-figs n' + R.players + '">' + R.classes.map(function (c, i) { return figure(standeeFor(c, skinIdx(R.classes, i)), '', R.names[i]); }).join('') + '</div>';
     html += '<div class="cr-panel cr-score-sheet"><div class="cr-score-cols">' + list('远征', sheet.lines.filter(function (l) { return !l.bonus; })) + list('成就', sheet.lines.filter(function (l) { return l.bonus; })) + '</div>';
     html += '<div class="cr-result-score" style="--i:' + (step + 1) + '"><span>' + sheet.sum + ' 分<small>' + esc(diff.name) + ' 难度 ×' + sheet.factor + '</small></span><b>' + R.score + '</b></div>';
@@ -4388,6 +4427,7 @@
       html += renderRelicTile(it.id, { tag: 'button', action: 'shop-relic', actionAttrs: 'data-index="' + i + '"', price: it.price, disabled: it.sold || owned, ribbon: it.sold || owned ? '已买下' : '' });
     });
     html += '<button type="button" class="cr-relic cr-remove" data-cr-action="shop-remove-open"' + (S.removed || run.gold < remCost ? ' disabled' : '') + '><span class="cr-relic-img">' + icon('cards') + '</span><span class="cr-relic-body"><b>' + (S.removed ? '已移除' + esc(S.removedName || '') : '移除一张牌') + '</b><span>' + (S.removed ? '每次进店只能移除一张' : '让牌组更精简，牌组至少留 5 张') + '</span></span>' + (S.removed ? '' : '<span class="cr-price">' + icon('coin') + remCost + '</span>') + '</button>';
+    if (S.slip || slipOpen(run, 'bill')) html += slipTile('bill', 'shop-slip', '去咕咕诊所要用', '已买下', S.slip ? null : BILL_PRICE, S.slip || run.gold < BILL_PRICE, S.slip);
     html += '</div><div class="cr-actions"><button type="button" class="cr-btn primary" data-cr-action="shop-leave">离开商店</button></div></div></div>';
     return html;
   }
@@ -4413,10 +4453,11 @@
     }
     const canUp = run.players.some(function (p) { return p.deck.some(canUpgrade); });
     const opt = function (action, ic, name, desc, off) { return '<button type="button" class="cr-choice cr-choice-rest" data-cr-action="' + action + '"' + (off ? ' disabled' : '') + '><span class="cr-choice-icon">' + icon(ic) + '</span><b>' + name + '</b><span>' + desc + '</span></button>'; };
-    return '<div class="cr-rest"><div class="cr-stage-head"><h2 class="cr-title light">休整点</h2><p>三件事里选一件</p></div>' + party
+    return '<div class="cr-rest"><div class="cr-stage-head"><h2 class="cr-title light">休整点</h2><p>' + (slipOpen(run, 'ticket') ? '四' : '三') + '件事里选一件</p></div>' + party
       + '<div class="cr-choices">' + opt('rest-heal', 'bed', '好好休息', '全队回复 30% 最大生命' + (hasRelic(run, 'r_cup') ? '，再加 12 点' : ''))
       + opt('rest-train', 'heart', '体能特训', '全队最大生命 +6，并回复 6 点生命')
-      + opt('rest-upgrade-open', 'up', '强化一张牌', canUp ? '先看强化前后，再决定' : '所有牌都强化过了', !canUp) + '</div></div>';
+      + opt('rest-upgrade-open', 'up', '强化一张牌', canUp ? '先看强化前后，再决定' : '所有牌都强化过了', !canUp)
+      + (slipOpen(run, 'ticket') ? opt('rest-slip', 'ticket', '挂个号', '拿到挂号单，去咕咕诊所要用') : '') + '</div></div>';
   }
 
   // 选牌：休整强化 / 商店移除
@@ -4608,16 +4649,12 @@
       return;
     }
     if (action === 'set-diff') {
-      const d = DIFFS[dataset.diff];
-      if (d && d.level > unlockedLevel()) { UI.levelView = d.id; renderCurrent(); return; }
       const r = roomSetDifficulty(room, viewer, dataset.diff);
       if (!r.ok) { uiToast(r.error || '无法调整难度'); return; }
-      UI.levelView = null;
       renderCurrent();
       return;
     }
     if (action === 'start-run') {
-      if (UI.levelView) return;
       const r = roomStart(room, viewer);
       if (!r.ok) { uiToast(r.error || '无法开始远征'); return; }
       UI.run = createRun({ difficulty: r.config.difficulty, players: r.config.players, hostId: room.hostId });
@@ -4703,6 +4740,8 @@
       return;
     }
 
+    if (action === 'slips') { const s = document.querySelector('.cr-slips'); if (s) showTip(s); return; } // 手机上点一下也能看说明
+
     // ---- 奖励 ----
     if (action === 'reward-card') { UI.rewardPick = Number(dataset.index); renderCurrent(); return; }
     if (action === 'reward-take' || action === 'reward-skip') {
@@ -4715,6 +4754,11 @@
     if (action === 'reward-relic') {
       const r = rewardPickRelic(run, Number(dataset.index));
       if (!r.ok) { uiToast(r.error || '无法选择遗物'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'reward-slip') {
+      const r = rewardTakeSlip(run);
+      if (!r.ok) { uiToast(r.error); return; }
       renderCurrent(); return;
     }
     if (action === 'reward-continue') {
@@ -4754,6 +4798,11 @@
       if (!r.ok) { uiToast(r.error || '无法购买'); return; }
       renderCurrent(); return;
     }
+    if (action === 'shop-slip') {
+      const r = shopBuySlip(run);
+      if (!r.ok) { uiToast(r.error); return; }
+      renderCurrent(); return;
+    }
     if (action === 'shop-remove-open') {
       if (run.shop && run.shop.removed) { uiToast('这次商店已经删过一张牌了'); return; }
       const cost = shopRemoveCost(run);
@@ -4783,6 +4832,11 @@
     if (action === 'rest-train') {
       const r = restTrain(run);
       if (!r.ok) { uiToast(r.error || '无法特训'); return; }
+      renderCurrent(); return;
+    }
+    if (action === 'rest-slip') {
+      const r = restSlip(run);
+      if (!r.ok) { uiToast(r.error); return; }
       renderCurrent(); return;
     }
     if (action === 'rest-upgrade-open') { UI.upgradeOpen = true; renderCurrent(); return; }
@@ -4839,7 +4893,7 @@
   // ---------------------------------------------------------------------------
   function openUI() {
     clearAutoTimer();
-    if (!UI.room) UI.room = createRoom({ name: defaultNickname(), cls: 'brawler', difficulty: DIFF_IDS[unlockedLevel() - 1] });
+    if (!UI.room) UI.room = createRoom({ name: defaultNickname(), cls: 'brawler', difficulty: DIFF_IDS[0] });
     renderCurrent();
   }
 
@@ -4925,6 +4979,7 @@
     eventChoose: eventChoose, eventContinue: eventContinue,
     shopBuyCard: shopBuyCard, shopBuyRelic: shopBuyRelic, shopRemoveCard: shopRemoveCard, shopRemoveCost: shopRemoveCost, shopLeave: shopLeave,
     restHeal: restHeal, restUpgrade: restUpgrade, restTrain: restTrain, restContinue: restContinue,
+    rewardTakeSlip: rewardTakeSlip, shopBuySlip: shopBuySlip, restSlip: restSlip, SLIPS: SLIPS, TRAITS: TRAITS,
     aiStep: aiStep, aiPlayStep: aiPlayStep, aiChoosePlay: aiChoosePlay, aiMapChoice: aiMapChoice, aiEventChoice: aiEventChoice,
     eligibleOwnersForCard: eligibleOwnersForCard, hasRelic: hasRelic, grantRelic: grantRelic,
     // UI 专用

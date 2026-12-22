@@ -244,7 +244,6 @@ button.cr-relic:hover:not(:disabled) { background: #fffbe9; }
 .cr-level-row { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
 #cr-app .cr-level { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 40px; padding: 0; border: 2px solid var(--ink); border-radius: 12px; background: #fff; font-weight: 900; font-size: 17px; line-height: 1; white-space: nowrap; }
 #cr-app .cr-level:hover { background: #fff3c9; }
-#cr-app .cr-level.shut { border-color: #b9bfd0; background: #eef0f5; color: #596179; }
 .cr-level .cr-i { width: 13px; height: 13px; }
 #cr-app .cr-level.active { border-color: var(--ink); background: var(--ink); color: #fff; }
 .cr-level-info { display: flex; align-items: flex-start; gap: 14px; min-height: 58px; }
@@ -255,7 +254,6 @@ button.cr-relic:hover:not(:disabled) { background: #fffbe9; }
 .cr-level-info li.fresh { background: var(--yellow); font-weight: 700; }
 .cr-level-info li em { margin-right: 4px; font-style: normal; font-weight: 900; color: #b3261e; }
 .cr-hud-level { margin-left: 8px; padding: 1px 7px; border-radius: 8px; background: var(--yellow); color: var(--ink); font-size: 0.82em; }
-.cr-opened { flex: 0 1 auto; padding: 2px 12px; border: 2px solid var(--ink); border-radius: 12px; background: var(--yellow); color: var(--ink); -webkit-text-stroke: 0; }
 .cr-lobby-foot .cr-btn { min-height: 68px; }
 .cr-lobby-room { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px; font-size: 14px; }
 .cr-lobby-room > span { padding: 5px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.86); }
@@ -352,6 +350,26 @@ button.cr-relic:hover:not(:disabled) { background: #fffbe9; }
 .cr-stat.strength { --s: #a62833; }
 .cr-stat.dex { --s: #24609f; }
 .cr-stat.thorns { --s: #1f7466; }
+.cr-stat.trait { --s: #8a5a00; }
+/* 去咕咕诊所的三张单子 */
+#cr-app .cr-slips { display: inline-flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin-top: 8px; min-height: 44px; align-items: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: help; pointer-events: auto; }
+.cr-slips span { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 8px; border: 2px dashed var(--ink-2); border-radius: 14px; background: rgba(255, 255, 255, 0.72); color: var(--ink-2); font-size: 14px; }
+.cr-slips span.got { border: 2px solid var(--ink); background: var(--yellow); color: var(--ink); font-weight: 900; }
+.cr-slips .cr-i { width: 16px; height: 16px; }
+.cr-choice em { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 9px; background: var(--ink); color: #fff; font-style: normal; font-size: 0.88em; white-space: nowrap; }
+.cr-slip .cr-relic-img { background: #ffe1ec; color: #c43d6d; }
+.cr-relic-choices { width: 100%; }
+@media (min-width: 1201px) {
+  .cr-shop-row:has(.cr-slip) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .cr-shop-row:has(.cr-slip) .cr-relic { padding-left: 10px; padding-right: 10px; }
+  .cr-shop-row:has(.cr-slip) .cr-relic-img { width: 44px; height: 44px; }
+}
+@media (max-width: 700px) {
+  .cr-slips span { gap: 3px; padding: 2px 7px 2px 5px; font-size: 12px; }
+  .cr-slips span .cr-i + .cr-i, .cr-slips .cr-i ~ .cr-i { display: none; }
+  .cr-rest:has([data-cr-action="rest-slip"]) .cr-rest-figs { height: clamp(120px, 26vh, 230px); }
+}
+
 .cr-stat.phase { padding: 0 9px; --s: #a62833; }
 
 .cr-hit-preview {
