@@ -6,7 +6,7 @@
  *   服务异常或断网时优先显示上次缓存的榜单
  * - 本地降级：完全没有缓存时，把成绩保存在 localStorage（lidousha_lb_v1:<game>[:<board>]）
  * - 通用 UI：showResult() 结算提交弹窗、openLeaderboard() 总榜/周榜弹窗
- * - card_rogue 分榜：board = '<难度 n1~n10>:<单人职业 brawler/idol/warlock/guardian | 多人 multi2/multi3/multi4>'
+ * - card_rogue 分榜：board = '<单人职业 brawler/idol/warlock/guardian | 多人 multi2/multi3/multi4>'（各难度合并）
  */
 (function () {
   'use strict';
@@ -28,19 +28,20 @@
     { id: 'multi3', label: '三人' },
     { id: 'multi4', label: '四人' },
   ];
-  const CR_LEVELS = Array.from({ length: 10 }, (_, i) => 'n' + (i + 1));
-  const CR_BOARD_RE = /^n(?:[1-9]|10):(?:brawler|idol|warlock|guardian|multi2|multi3|multi4)$/;
+  const CR_BOARD_RE = /^(?:brawler|idol|warlock|guardian|multi2|multi3|multi4)$/;
+  const CR_LEGACY_BOARD_RE = /^n(?:[1-9]|10):(brawler|idol|warlock|guardian|multi2|multi3|multi4)$/;
 
   function normalizeBoard(raw) {
-    const b = String(raw == null ? '' : raw).trim().toLowerCase();
+    let b = String(raw == null ? '' : raw).trim().toLowerCase();
+    const legacy = CR_LEGACY_BOARD_RE.exec(b);
+    if (legacy) b = legacy[1];
     return CR_BOARD_RE.test(b) ? b : '';
   }
   function boardLabel(raw) {
     const b = normalizeBoard(raw);
     if (!b) return '';
-    const parts = b.split(':');
-    const team = CR_TEAMS.find(t => t.id === parts[1]);
-    return (team ? team.label : parts[1]) + ' ' + parts[0].toUpperCase();
+    const team = CR_TEAMS.find(t => t.id === b);
+    return team ? team.label : '';
   }
   function loadSavedBoard() {
     try { return normalizeBoard(localStorage.getItem(BOARD_STORE_KEY)); } catch (e) { return ''; }
@@ -422,7 +423,6 @@
             '</div>' +
             '<div class="lb-board-bar" data-field="boardBar" hidden>' +
               '<div class="lb-board-row"><span class="lb-board-label">职业</span><div class="lb-board-opts" data-field="boardTeams"></div></div>' +
-              '<div class="lb-board-row"><span class="lb-board-label">难度</span><div class="lb-board-opts" data-field="boardLevels"></div></div>' +
             '</div>' +
             '<div class="lb-status" data-field="status" hidden>加载中…</div>' +
             '<div class="lb-list" data-field="list"></div>' +
@@ -449,7 +449,7 @@
         if (ui.lbGame === game) return;
         ui.lbGame = game;
         ui.lbScope = 'all';
-        ui.lbBoard = game === CARD_ROGUE ? (loadSavedBoard() || 'n1:brawler') : '';
+        ui.lbBoard = game === CARD_ROGUE ? (loadSavedBoard() || 'brawler') : '';
         applyLeaderboardGame();
         loadLeaderboard();
       });
@@ -458,7 +458,6 @@
     });
     const boardBar = lb.querySelector('[data-field="boardBar"]');
     const boardTeams = lb.querySelector('[data-field="boardTeams"]');
-    const boardLevels = lb.querySelector('[data-field="boardLevels"]');
     CR_TEAMS.forEach((team) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -468,22 +467,11 @@
       btn.textContent = team.label;
       boardTeams.appendChild(btn);
     });
-    CR_LEVELS.forEach((level) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'lb-board-btn';
-      btn.dataset.boardLevel = level;
-      btn.setAttribute('aria-pressed', 'false');
-      btn.textContent = level.toUpperCase();
-      boardLevels.appendChild(btn);
-    });
     boardBar.addEventListener('click', (e) => {
       const btn = e.target && e.target.closest ? e.target.closest('.lb-board-btn') : null;
       if (!btn) return;
-      const cur = normalizeBoard(ui.lbBoard) || 'n1:brawler';
-      const parts = cur.split(':');
-      const next = (btn.dataset.boardLevel || parts[0]) + ':' + (btn.dataset.boardTeam || parts[1]);
-      if (!normalizeBoard(next) || next === ui.lbBoard) return;
+      const next = normalizeBoard(btn.dataset.boardTeam);
+      if (!next || next === ui.lbBoard) return;
       ui.lbBoard = next;
       saveBoard(next);
       applyLeaderboardGame();
@@ -637,10 +625,9 @@
     const isCR = ui.lbGame === CARD_ROGUE;
     if (refs.boardBar) refs.boardBar.hidden = !isCR;
     if (!isCR) return;
-    const cur = normalizeBoard(ui.lbBoard) || 'n1:brawler';
-    const parts = cur.split(':');
+    const cur = normalizeBoard(ui.lbBoard) || 'brawler';
     (refs.boardButtons || []).forEach((btn) => {
-      const on = btn.dataset.boardTeam ? btn.dataset.boardTeam === parts[1] : btn.dataset.boardLevel === parts[0];
+      const on = btn.dataset.boardTeam === cur;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', String(on));
     });
@@ -651,7 +638,7 @@
     const meta = gameMeta(ui.lbGame);
     const refs = ui.lb._refs;
     if (ui.lbGame === CARD_ROGUE) {
-      if (!normalizeBoard(ui.lbBoard)) ui.lbBoard = loadSavedBoard() || 'n1:brawler';
+      if (!normalizeBoard(ui.lbBoard)) ui.lbBoard = loadSavedBoard() || 'brawler';
     } else {
       ui.lbBoard = '';
     }
@@ -675,7 +662,7 @@
     ui.lbGame = game;
     ui.lbScope = 'all';
     ui.lbBoard = game === CARD_ROGUE
-      ? (normalizeBoard(board) || loadSavedBoard() || 'n1:brawler')
+      ? (normalizeBoard(board) || loadSavedBoard() || 'brawler')
       : '';
     applyLeaderboardGame();
     ui.lb.hidden = false;

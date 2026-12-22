@@ -3492,14 +3492,13 @@
     crSfxPlay(R.victory ? 'victory' : 'defeat');
   }
 
-  // 排行榜分榜：难度 + 职业（单人）或人数（多人），例如 n3:idol / n2:multi3
+  // 排行榜分榜：职业（单人）或人数（多人），各难度合并，例如 idol / multi3
   function boardOfResult(R) {
     if (!R) return '';
-    const diff = DIFFS[R.difficulty] ? R.difficulty : 'n1';
     const players = Math.max(1, Math.min(4, Math.round(Number(R.players)) || 1));
-    if (players > 1) return diff + ':multi' + players;
+    if (players > 1) return 'multi' + players;
     const cls = R.classes && R.classes[0];
-    return diff + ':' + (CLASS_IDS.indexOf(cls) >= 0 ? cls : 'brawler');
+    return CLASS_IDS.indexOf(cls) >= 0 ? cls : 'brawler';
   }
 
   // 从结算单上点“提交上榜”才打开排行榜弹窗
@@ -3511,7 +3510,7 @@
       const teamLabel = R2.players > 1 ? R2.players + '人' : (CLASSES[R2.classes[0]] ? CLASSES[R2.classes[0]].short : '剑客');
       const stats = [
         { label: '最终得分', value: R2.score },
-        { label: '上榜分类', value: teamLabel + ' · ' + diff.name },
+        { label: '上榜分类', value: teamLabel },
         { label: '走到', value: '第 ' + R2.act + ' 幕' },
         { label: '击败首领', value: R2.bosses + ' / ' + (LAST_ACT + (diff.twoBoss ? 1 : 0)) },
       ];
