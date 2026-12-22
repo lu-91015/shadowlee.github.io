@@ -584,6 +584,107 @@ button.cr-card:not(.cr-hand-card):not(.mini):hover:not(:disabled) { transform: t
 @keyframes crWobble { 0%, 100% { transform: none; } 18% { transform: translateX(10px) rotate(4deg); } 40% { transform: translateX(-9px) rotate(-4deg); } 62% { transform: translateX(5px) rotate(2deg); } 82% { transform: translateX(-3px) rotate(-1deg); } }
 @keyframes crFloatDmg { 0% { opacity: 0; transform: translate(-50%, 20px) scale(0.4); } 25% { opacity: 1; transform: translate(-50%, 0) scale(1.25); } 45%, 75% { opacity: 1; transform: translate(-50%, -6px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -30px) scale(1); } }
 .cr-fx-shake .cr-arena-left { animation: crWobble 0.4s ease 0.06s; }
+/* 会动的角色 */
+.cr-pup { position: relative; display: block; height: 100%; width: auto; max-width: 100%; overflow: visible; pointer-events: none; }
+.cr-pup g { transform-box: view-box; }
+.cr-party-chip .cr-hero-pup { animation: none !important; }
+.cr-party-chip.down .cr-pup { filter: grayscale(1); }
+.cr-party-chip.down .cr-pup g { animation: none; }
+.cr-party-chip.targetable .cr-pup { filter: drop-shadow(0 0 7px var(--yellow)) drop-shadow(0 0 2px #d99a00); }
+.cr-p-shut, .cr-p-ouch, .cr-p-shout, .cr-p-sword, .cr-p-fx { visibility: hidden; }
+.cr-pup { --idle: 2.6s ease-in-out infinite; }
+.cr-p-all { animation: crpBreath var(--idle); animation-delay: var(--t); }
+.cr-p-head { animation: crpHead var(--idle); animation-delay: var(--t); }
+.cr-p-armL { animation: crpArmL var(--idle); animation-delay: var(--t); }
+.cr-p-armR { animation: crpArmR var(--idle); animation-delay: var(--t); }
+.cr-p-charm, .cr-p-tailL, .cr-p-wand { animation: crpSway var(--idle); animation-delay: var(--t); }
+.cr-p-tailR { animation: crpSwayR var(--idle); animation-delay: var(--t); }
+.cr-p-panda { animation: crpPanda var(--idle); animation-delay: var(--t); }
+.cr-p-pen { animation: crpPen var(--idle); animation-delay: var(--t); }
+.cr-p-cape { animation: crpCape var(--idle); animation-delay: var(--t); }
+.cr-p-shut { animation: crpBlink 5.2s step-end infinite; animation-delay: var(--t); }
+.cr-pup-witch .cr-p-all { animation-name: crpFloat; }
+@keyframes crpBreath { 50% { transform: scale(1.008, 0.986); } }
+@keyframes crpFloat { 50% { transform: translateY(-30px) rotate(1.5deg); } }
+@keyframes crpHead { 50% { transform: translateY(6px) rotate(1.4deg); } }
+@keyframes crpArmL { 50% { transform: rotate(4deg); } }
+@keyframes crpArmR { 50% { transform: rotate(-4deg); } }
+@keyframes crpSway { 25% { transform: rotate(3deg); } 75% { transform: rotate(-3deg); } }
+@keyframes crpSwayR { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes crpPanda { 50% { transform: translateY(8px) rotate(-2deg); } }
+@keyframes crpPen { 50% { transform: rotate(-2.5deg); } }
+@keyframes crpCape { 25% { transform: skewX(2deg); } 75% { transform: skewX(-2deg); } }
+@keyframes crpBlink { 0%, 100% { visibility: hidden; } 62% { visibility: visible; } 65% { visibility: hidden; } }
+
+/* 攻击 */
+.cr-fx-player-attack .cr-p-shout, .cr-fx-cast .cr-p-shout, .cr-fx-hit .cr-p-shout, .cr-fx-hit .cr-p-ouch, .cr-fx-player-attack .cr-p-sword { visibility: visible; }
+.cr-fx-player-attack .cr-p-shut, .cr-fx-cast .cr-p-shut, .cr-fx-hit .cr-p-shut { animation: none; }
+.cr-fx-player-attack .cr-p-all { animation: crpAtkAll 0.8s both; }
+.cr-fx-player-attack .cr-p-head { animation: crpAtkHead 0.8s both; }
+.cr-fx-player-attack .cr-p-fx { animation: crpFx 0.8s both; }
+.cr-fx-player-attack .cr-p-legR { animation: crpAtkLeg 0.8s both; }
+.cr-fx-player-attack .cr-p-charm { animation: crpAtkCharm 0.8s both; }
+@keyframes crpAtkAll { 30% { transform: translateX(-50px) rotate(-6deg); } 48% { transform: translateX(150px) rotate(8deg); } 75% { transform: translateX(120px) rotate(6deg); } }
+@keyframes crpAtkHead { 30% { transform: rotate(-4deg); } 48%, 75% { transform: rotate(4deg); } }
+@keyframes crpAtkLeg { 48%, 75% { transform: rotate(-10deg); } }
+@keyframes crpAtkCharm { 30% { transform: rotate(-30deg); } 48% { transform: rotate(40deg); } 75% { transform: rotate(-15deg); } }
+@keyframes crpFx { 0%, 38% { visibility: hidden; opacity: 0; } 44% { visibility: visible; opacity: 1; transform: translateX(60px); } 68% { visibility: visible; opacity: 0.7; transform: translateX(150px); } 80%, 100% { visibility: hidden; opacity: 0; transform: translateX(170px); } }
+.cr-fx-player-attack .cr-pup-dousha .cr-p-armR { animation: crpSwordArm 0.8s both; }
+.cr-fx-player-attack .cr-pup-dousha .cr-p-sword { animation: crpSword 0.8s both; }
+.cr-fx-player-attack .cr-pup-dousha .cr-p-armL { animation: crpSwordOff 0.8s both; }
+@keyframes crpSwordArm { 30% { transform: rotate(-128deg); } 48% { transform: rotate(-52deg); } 75% { transform: rotate(-46deg); } }
+@keyframes crpSword { 0%, 100% { transform: rotate(60deg); } 30% { transform: rotate(30deg); } 48% { transform: rotate(62deg); } 75% { transform: rotate(64deg); } }
+@keyframes crpSwordOff { 30% { transform: rotate(-8deg); } 48%, 75% { transform: rotate(26deg); } }
+/* 应援偶像：扬手唱一嗓子，音符飞出去 */
+.cr-fx-player-attack .cr-pup-idol .cr-p-all { animation: crpSing 0.8s both; }
+.cr-fx-player-attack .cr-pup-idol .cr-p-armL { animation: crpSingArm 0.8s both; }
+.cr-fx-player-attack .cr-pup-idol .cr-p-tailL { animation: crpSingTail 0.8s both; }
+.cr-fx-player-attack .cr-pup-idol .cr-p-tailR { animation: crpSingTailR 0.8s both; }
+.cr-fx-player-attack .cr-pup-idol .cr-p-fx { animation-name: crpFxFar; }
+@keyframes crpSing { 25% { transform: translateY(14px) scale(1.02, 0.96); } 48% { transform: translate(60px, -46px) rotate(5deg); } 75% { transform: translate(50px, 0) rotate(4deg); } }
+@keyframes crpSingArm { 25% { transform: rotate(-8deg); } 48% { transform: rotate(84deg); } 75% { transform: rotate(74deg); } }
+@keyframes crpSingTail { 48% { transform: rotate(16deg); } 75% { transform: rotate(-6deg); } }
+@keyframes crpSingTailR { 48% { transform: rotate(-12deg); } 75% { transform: rotate(8deg); } }
+@keyframes crpFxFar { 0%, 34% { visibility: hidden; opacity: 0; } 42% { visibility: visible; opacity: 1; transform: translateX(20px); } 75% { visibility: visible; opacity: 0.9; transform: translateX(230px); } 90%, 100% { visibility: hidden; opacity: 0; transform: translateX(290px); } }
+/* 奶龙守卫：抱着熊猫玩偶顶出去 */
+.cr-fx-player-attack .cr-pup-guard .cr-p-panda { animation: crpBash 0.8s both; }
+.cr-fx-player-attack .cr-pup-guard .cr-p-armR { animation: crpBashArm 0.8s both; }
+@keyframes crpBash { 30% { transform: translate(-30px, 0) rotate(-10deg); } 48% { transform: translate(250px, -40px) rotate(12deg) scale(1.16); } 72% { transform: translate(220px, -30px) rotate(8deg) scale(1.12); } }
+@keyframes crpBashArm { 30% { transform: rotate(10deg); } 48%, 75% { transform: rotate(-38deg); } }
+/* 摸鱼术士：魔杖一挥，星星砸过去 */
+.cr-fx-player-attack .cr-pup-witch .cr-p-all { animation: crpCastFly 0.8s both; }
+.cr-fx-player-attack .cr-pup-witch .cr-p-wand { animation: crpWand 0.8s both; }
+.cr-fx-player-attack .cr-pup-witch .cr-p-fx { animation-name: crpFxFar; }
+@keyframes crpCastFly { 30% { transform: translate(-40px, -30px) rotate(-9deg); } 48% { transform: translate(110px, -60px) rotate(10deg); } 75% { transform: translate(80px, -40px) rotate(6deg); } }
+@keyframes crpWand { 30% { transform: rotate(-35deg); } 48% { transform: rotate(70deg); } 75% { transform: rotate(50deg); } }
+
+/* 摸鱼术士（眼镜装）：举笔当魔杖，画出星星法阵 */
+.cr-fx-player-attack .cr-pup-scholar .cr-p-all { animation: crpSpell 0.8s both; }
+.cr-fx-player-attack .cr-pup-scholar .cr-p-pen { animation: crpSpellPen 0.8s both; }
+.cr-fx-player-attack .cr-pup-scholar .cr-p-fx { animation-name: crpFxFar; }
+.cr-fx-cast .cr-pup-scholar .cr-p-pen { animation: crpCastPen 0.6s both; }
+@keyframes crpSpell { 30% { transform: translateX(-30px) rotate(-4deg); } 48% { transform: translate(60px, -20px) rotate(5deg); } 75% { transform: translateX(45px) rotate(4deg); } }
+@keyframes crpSpellPen { 30% { transform: rotate(-46deg); } 48% { transform: rotate(-14deg); } 75% { transform: rotate(-18deg); } }
+@keyframes crpCastPen { 55% { transform: rotate(-24deg); } }
+
+/* 打出技能牌 */
+.cr-fx-cast .cr-p-all { animation: crpCast 0.6s both; }
+.cr-fx-cast .cr-p-armL { animation: crpCastL 0.6s both; }
+.cr-fx-cast .cr-p-armR { animation: crpCastR 0.6s both; }
+@keyframes crpCast { 25% { transform: scale(1.03, 0.95); } 55% { transform: translateY(-56px); } 85% { transform: scale(1.02, 0.97); } }
+@keyframes crpCastL { 55% { transform: rotate(30deg); } }
+@keyframes crpCastR { 55% { transform: rotate(-30deg); } }
+
+/* 受击 */
+.cr-fx-hit .cr-p-all { animation: crpHit 0.5s both; }
+.cr-fx-hit .cr-p-head { animation: crpHitHead 0.5s both; }
+.cr-fx-hit .cr-p-armL { animation: crpHitL 0.5s both; }
+.cr-fx-hit .cr-p-armR { animation: crpHitR 0.5s both; }
+@keyframes crpHit { 30% { transform: translateX(-56px) rotate(-8deg) scale(1.03, 0.95); } }
+@keyframes crpHitHead { 30% { transform: rotate(-7deg); } }
+@keyframes crpHitL { 30% { transform: rotate(26deg); } }
+@keyframes crpHitR { 30% { transform: rotate(-26deg); } }
+/* 会动的角色结束 */
 @media (prefers-reduced-motion: reduce) {
   #cr-app *, #cr-app *::before { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
   #cr-app .cr-float-dmg { animation: none !important; transform: translateX(-50%); }

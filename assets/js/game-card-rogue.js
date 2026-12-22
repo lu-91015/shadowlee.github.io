@@ -2744,14 +2744,99 @@
 
   // 豆沙衣柜抠图立绘（每个职业对应多套，按座位轮换）
   const CLASS_STANDEES = {
-    brawler: ['card-rogue/standee/dousha-5.webp', 'card-rogue/standee/dousha-6.webp'],
+    brawler: ['card-rogue/standee/dousha-6.webp', 'card-rogue/standee/dousha-5.webp'],
     idol: ['card-rogue/standee/dousha-0.webp', 'card-rogue/standee/dousha-9.webp'],
-    warlock: ['card-rogue/standee/dousha-11.webp', 'card-rogue/standee/dousha-1.webp'],
+    warlock: ['card-rogue/standee/dousha-1.webp', 'card-rogue/standee/dousha-11.webp'],
     guardian: ['card-rogue/standee/dousha-3.webp', 'card-rogue/standee/dousha-2.webp', 'card-rogue/standee/dousha-4.webp'],
   };
+  // 第几个同职业的人：第一个用主造型，后面的才用备用造型
+  function skinIdx(list, i) {
+    const c = function (x) { return x && x.cls ? x.cls : x; };
+    return list.slice(0, i).filter(function (x) { return c(x) === c(list[i]); }).length;
+  }
   function standeeFor(cls, idx) {
     const arr = CLASS_STANDEES[cls] || CLASS_STANDEES.brawler;
     return arr[Math.max(0, idx || 0) % arr.length];
+  }
+  // 会动的角色：官方立绘拆成部件（图集 card-rogue/hero/dousha-编号.webp），动作写在 card-rogue.css 的 cr-p-* 里
+  // 部件数据：[画布 x, y, 宽, 高, 图集 x, y, 宽, 高]；带 _w 的是白边。tree 里每一组：[名字, 转轴, ...子项]
+  const HERO_H = 1406;
+  const HERO_RIGS = {
+    5: { name: 'dousha', w: 700, size: [760,1147], face: [296,330,414,330,350,402,1.36,1.36], hand:[633, 855],
+      parts: {"case":[25,303,582,831,2,2,361,515],"head":[160,20,402,586,366,2,249,363],"torso":[195,415,308,529,2,520,191,328],"legL":[217,890,129,511,196,520,80,317],"legR":[355,890,130,511,279,520,81,317],"armL":[8,468,265,450,363,520,164,279],"armR":[441,475,252,444,530,520,156,275],"case_w":[11,289,610,859,2,851,183,258],"head_w":[146,6,430,614,188,851,129,184],"torso_w":[181,401,336,557,320,851,101,167],"legL_w":[203,876,157,539,424,851,47,162],"legR_w":[341,876,158,539,474,851,47,162],"armL_w":[-6,454,293,478,524,851,88,143],"armR_w":[427,461,280,472,615,851,84,142],"charm":[620,502,74,83,702,851,46,51],"charm_w":[606,488,102,111,2,1112,31,33]},
+      tree: ["all",[350,1399],["back",[350,426],["=rotate(20 350 706) translate(-35.0 -70.6) scale(1.1)","case"],["charm",[660,513],"charm"]],["legL",[278,920],"legL"],["legR",[415,920],"legR"],["up",[350,896],["armL",[249,503],"armL"],["armR",[466,503],["sword",[633,855],"#sword"],"armR"],"torso",["head",[350,426],"head","#face"]]] },
+    0: { name: 'idol', w: 720, size: [760,1089], face: [304,346,416,346,360,416,1.36,1.36],
+      parts: {"torso":[145,419,444,905,2,2,275,561],"tailL":[10,210,213,825,280,2,132,512],"tailR":[501,210,213,825,415,2,132,512],"head":[138,56,447,553,2,566,277,343],"torso_w":[131,405,472,933,282,566,142,280],"legL":[219,967,133,427,427,566,82,265],"legR":[367,967,127,427,512,566,79,265],"tailL_w":[-4,196,241,853,594,566,72,256],"tailR_w":[487,196,241,853,669,566,72,256],"armL":[16,652,253,283,2,912,157,175],"head_w":[124,42,475,581,162,912,142,174],"legL_w":[205,953,161,455,307,912,48,136],"legR_w":[353,953,155,455,358,912,46,136],"armL_w":[2,638,281,311,407,912,84,93]},
+      tree: ["all",[360,1386],["tailL",[206,238],"tailL"],["tailR",[514,238],"tailR"],["legL",[300,1006],"legL"],["legR",[420,1006],"legR"],["up",[360,896],["armL",[224,670],"armL"],"torso",["head",[360,426],"head","#face"]]] },
+    3: { name: 'guard', w: 680, size: [760,757], face: [287,370,393,370,341,430,1.2,0.95],
+      parts: {"torso":[159,442,361,564,2,2,224,350],"head":[125,77,432,490,229,2,268,304],"armR":[448,498,257,484,500,2,159,300],"legL":[167,960,170,423,2,355,105,262],"legR":[344,960,170,422,110,355,105,262],"panda":[106,456,236,342,218,355,146,212],"torso_w":[145,428,389,592,367,355,117,178],"head_w":[111,63,460,518,487,355,138,155],"armR_w":[434,484,285,512,628,355,86,154],"legL_w":[153,946,198,451,2,620,59,135],"legR_w":[330,946,198,450,64,620,59,135],"panda_w":[92,442,264,370,126,620,79,111]},
+      tree: ["all",[340,1369],["legL",[280,999],"legL"],["legR",[400,999],"legR"],["up",[340,926],"torso",["armR",[483,562],"armR"],["panda",[281,688],"panda"],["head",[340,456],"head","#face"]]] },
+    11: { name: 'witch', w: 900, size: [760,986], face: [228,677,440,695,298,759,1.1,1.1], eye:[30, 54, "#76706b"],skin:"#fdf8f2",
+      parts: {"head":[6,180,853,709,2,2,529,440],"torso":[-49,817,998,508,2,445,619,315],"head_w":[-8,166,881,737,2,763,264,221],"torso_w":[-63,803,1026,536,269,763,308,161],"wand":[65,884,173,168,580,763,107,104],"wand_w":[51,870,201,196,690,763,60,59]},
+      tree: ["all",[365,1178],"torso",["wand",[205,1015],"wand"],["head",[365,858],"head","#face"]] },
+    6: { name: 'dousha', w: 710, size: [760,1285], face: [294,352,408,352,352,420,1.36,1.36], hand:[628, 865],
+      parts: {"case":[34,325,571,814,2,2,354,505],"torso":[207,429,279,580,359,2,173,360],"head":[165,46,383,568,2,510,237,352],"legL":[211,890,145,511,242,510,90,317],"legR":[353,890,131,511,335,510,81,317],"armL":[17,483,267,446,419,510,166,277],"armR":[423,487,267,442,588,510,166,274],"case_w":[20,311,599,842,2,865,180,253],"cape":[138,787,431,316,185,865,267,196],"torso_w":[193,415,307,608,455,865,92,182],"head_w":[151,32,411,596,550,865,123,179],"legL_w":[197,876,173,539,676,865,52,162],"legR_w":[339,876,159,539,2,1121,48,162],"armL_w":[3,469,295,474,53,1121,88,142],"armR_w":[409,473,295,470,144,1121,88,141],"cape_w":[124,773,459,344,235,1121,138,103],"charm":[633,480,77,122,376,1121,48,76],"charm_w":[619,466,105,150,427,1121,32,45]},
+      tree: ["all",[355,1393],["back",[355,448],["=rotate(20 355 728) translate(-35.5 -72.8) scale(1.1)","case"],["charm",[675,489],"charm"]],["cape",[355,817],"cape"],["legL",[283,919],"legL"],["legR",[427,919],"legR"],["up",[355,918],["armL",[256,509],"armL"],["armR",[456,522],["sword",[628,865],"#sword"],"armR"],"torso",["head",[355,448],"head","#face"]]] },
+    1: { name: 'scholar', w: 590, size: [760,702], face: [241,384,352,384,295,454,1.36,1.36], eye:[35, 30, "#fdf0e8"],
+      parts: {"head":[109,96,385,560,2,2,239,347],"torso":[119,471,385,550,244,2,239,341],"legL":[159,971,131,426,486,2,81,264],"legR":[299,971,132,426,570,2,82,264],"hair":[28,362,507,344,2,352,314,213],"head_w":[95,82,413,588,319,352,124,176],"torso_w":[105,457,413,578,446,352,124,173],"legL_w":[145,957,159,454,573,352,48,136],"legR_w":[285,957,160,454,624,352,48,136],"armL":[87,588,264,213,2,568,164,132],"hair_w":[14,348,535,372,169,568,160,112],"armL_w":[73,574,292,241,332,568,88,72]},
+      tree: ["all",[295,1385],["head",[295,485],"hair"],["legL",[240,1010],"legL"],["legR",[350,1010],"legR"],["up",[295,955],"torso",["pen",[152,615],"armL"],["head",[295,485],"head","#face"]]] },
+  };
+  const HERO_INK = '#2b2a3d';
+  function heroFace(d) {
+    const f = d.face, s = f[6], m = f[7], mx = f[4], my = f[5], skin = d.skin || '#fdf0e8', K = HERO_INK;
+    const e = d.eye || [30 * s, 23 * s, skin];
+    const n = function (v) { return v.toFixed(1); };
+    const patch = function (x, y) { return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + n(e[0]) + '" ry="' + n(e[1]) + '" fill="' + e[2] + '"/>'; };
+    const line = function (p, w) { return '<path d="' + p + '" fill="none" stroke="' + K + '" stroke-width="' + n(w * s) + '"/>'; };
+    let shut = '', ouch = '';
+    [[f[0], f[1], -1], [f[2], f[3], 1]].forEach(function (a) {
+      const x = a[0], y = a[1], q = a[2];
+      shut += patch(x, y) + line('M' + n(x - 24 * s) + ' ' + n(y + 4 * s) + 'Q' + x + ' ' + n(y + 19 * s) + ' ' + n(x + 24 * s) + ' ' + n(y + 4 * s), 4);
+      ouch += patch(x, y) + line('M' + n(x + q * 20 * s) + ' ' + n(y - 13 * s) + 'L' + n(x - q * 16 * s) + ' ' + n(y + 2 * s) + 'L' + n(x + q * 20 * s) + ' ' + n(y + 15 * s), 4.6);
+    });
+    const P = function (x, y) { return n(mx + x * m) + ' ' + n(my + y * m); };
+    const shout = '<ellipse cx="' + mx + '" cy="' + my + '" rx="' + n(20 * m) + '" ry="' + n(8 * m) + '" fill="' + skin + '"/>'
+      + '<path d="M' + P(-13, -5) + 'Q' + P(0, -9) + ' ' + P(13, -5) + 'Q' + P(12, 13) + ' ' + P(0, 13) + 'Q' + P(-12, 13) + ' ' + P(-13, -5) + 'Z" fill="#c9545c" stroke="' + K + '" stroke-width="' + n(2.6 * m) + '"/>'
+      + '<path d="M' + P(-8, 8) + 'Q' + P(0, 2) + ' ' + P(8, 8) + 'Q' + P(0, 13) + ' ' + P(-8, 8) + 'Z" fill="#f59a9a"/>';
+    return '<g class="cr-p-shut">' + shut + '</g><g class="cr-p-ouch">' + ouch + '</g><g class="cr-p-shout">' + shout + '</g>';
+  }
+  function heroSword(d, white) {
+    const x = d.hand[0], y = d.hand[1];
+    const M = function (a) { return 'M' + a.map(function (p) { return (x + p[0]) + ' ' + (y + p[1]); }).join('L') + 'Z'; };
+    const blade = M([[38, -13], [330, -10], [376, 3], [330, 13], [38, 13]]), grip = M([[-62, -10], [30, -10], [30, 10], [-62, 10]]), guard = M([[24, -32], [42, -32], [54, 0], [42, 32], [24, 32], [36, 0]]);
+    if (white) return '<g fill="#fff" stroke="#fff" stroke-width="42"><path d="' + blade + grip + guard + '"/></g>';
+    return '<g stroke="' + HERO_INK + '" stroke-width="7"><path d="' + grip + '" fill="#7db64f"/><path d="' + blade + '" fill="#eef5ff"/><path d="' + guard + '" fill="#e9c46a"/></g>';
+  }
+  const HERO_STAR = 'M0 -60L17 -21L58 -18L27 9L36 50L0 28L-36 50L-27 9L-58 -18L-17 -21Z';
+  const HERO_NOTE = 'M-6 34V-44L46 -58V18A20 15 0 1 1 30 4V-26L10 -20V42A20 15 0 1 1 -6 34Z';
+  const HERO_FX = {
+    dousha: '<path d="M630 246C950 346 1040 766 750 1166C860 816 830 496 630 246Z" fill="#fff" fill-opacity=".92" stroke="#8fc6ff" stroke-width="16"/>',
+    idol: '<g fill="none" stroke-width="20"><path d="M640 330Q700 420 640 510" stroke="#5f95e6"/><path d="M710 290Q800 420 710 550" stroke="#ffc94d"/></g><g stroke="#2b2a3d" stroke-width="8"><path transform="translate(850 250) rotate(10)" d="' + HERO_NOTE + '" fill="#5f95e6"/><path transform="translate(900 470) rotate(-10) scale(.9)" d="' + HERO_STAR + '" fill="#ffd45e"/><path transform="translate(820 640) rotate(-8) scale(.8)" d="' + HERO_NOTE + '" fill="#ff9ab8"/></g>',
+    guard: '<path d="M700 430L738 556L846 480L806 604L936 610L826 680L920 772L792 754L800 884L716 786L640 890L650 760Z" fill="#fff" stroke="#6f9fe0" stroke-width="16"/><path transform="translate(770 670) scale(1.1)" d="' + HERO_STAR + '" fill="#ffd45e" stroke="#2b2a3d" stroke-width="8"/>',
+    witch: '<path transform="translate(1000 560) scale(1.8)" d="' + HERO_STAR + '" fill="#ffd45e" stroke="#2b2a3d" stroke-width="6"/><g fill="#8fb6ff" stroke="#2b2a3d" stroke-width="10"><path transform="translate(900 420) scale(.55)" d="' + HERO_STAR + '"/><path transform="translate(890 690) scale(.45)" d="' + HERO_STAR + '"/><path transform="translate(1010 760) scale(.35)" d="' + HERO_STAR + '"/></g>',
+    scholar: '<g fill="none" stroke-width="12"><circle cx="560" cy="470" r="120" stroke="#8fb6ff"/><circle cx="560" cy="470" r="92" stroke="#ffd45e" stroke-width="7" stroke-dasharray="26 16"/></g><path transform="translate(560 470) scale(1.35)" d="' + HERO_STAR + '" fill="#ffd45e" stroke="#2b2a3d" stroke-width="7"/><g fill="#8fb6ff" stroke="#2b2a3d" stroke-width="10"><path transform="translate(720 360) scale(.55)" d="' + HERO_STAR + '"/><path transform="translate(740 580) scale(.45)" d="' + HERO_STAR + '"/></g>',
+  };
+  function heroRig(no) {
+    const d = HERO_RIGS[no], url = esc(gameImgUrl('card-rogue/hero/dousha-' + no + '.webp'));
+    const part = function (k, white) {
+      const p = d.parts[k + (white ? '_w' : '')];
+      return '<svg x="' + p[0] + '" y="' + p[1] + '" width="' + p[2] + '" height="' + p[3] + '" viewBox="' + p.slice(4).join(' ') + '" preserveAspectRatio="none"><image href="' + url + '" width="' + d.size[0] + '" height="' + d.size[1] + '"/></svg>';
+    };
+    const walk = function (t, white) {
+      if (t === '#face') return white ? '' : heroFace(d);
+      if (t === '#sword') return heroSword(d, white);
+      if (typeof t === 'string') return part(t, white);
+      if (t[0].charAt(0) === '=') return '<g transform="' + t[0].slice(1) + '">' + part(t[1], white) + '</g>';
+      return '<g class="cr-p-' + t[0] + '" style="transform-origin:' + t[1][0] + 'px ' + t[1][1] + 'px">' + t.slice(2).map(function (c) { return walk(c, white); }).join('') + '</g>';
+    };
+    return '<svg class="cr-pup cr-pup-' + d.name + '" viewBox="0 0 ' + d.w + ' ' + HERO_H + '" preserveAspectRatio="xMidYMax meet" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'
+      + walk(d.tree, true) + walk(d.tree, false) + '<g class="cr-p-fx">' + HERO_FX[d.name] + '</g></svg>';
+  }
+  // 战斗里的角色：有部件的用会动的，没有的用立牌图
+  function heroFigure(cls, idx, alt, extra) {
+    const file = standeeFor(cls, idx), no = (file.match(/dousha-(\d+)/) || [])[1];
+    if (!HERO_RIGS[no]) return figure(file, 'cr-hero-art', alt, extra);
+    return '<span class="cr-fig cr-hero-art cr-hero-pup" role="img" aria-label="' + esc(alt || '') + '" style="--t:-' + (Date.now() % 5200) + 'ms"><i class="cr-base" aria-hidden="true"></i>' + heroRig(no) + (extra || '') + '</span>';
   }
   // ---------------------------------------------------------------------------
   // 根渲染与自动托管调度
@@ -3698,7 +3783,7 @@
     const isHostSeat = seat.id === room.hostId;
     const lock = canEdit ? '' : ' cr-locked';
     let html = '<div class="cr-seat cls-' + esc(seat.cls) + (viewer === seat.id ? ' is-viewer' : '') + '">';
-    html += figure(standeeFor(seat.cls, idx), 'cr-seat-fig', cls.name);
+    html += figure(standeeFor(seat.cls, skinIdx(room.seats, idx)), 'cr-seat-fig', cls.name);
     html += '<div class="cr-seat-info">';
     html += '<input type="text" class="cr-name-input" data-cr-rename="' + seat.id + '" maxlength="12" value="' + esc(seat.name) + '" aria-label="玩家昵称"' + (canEdit ? '' : ' disabled') + '>';
     html += '<div class="cr-class-row">';
@@ -3804,8 +3889,9 @@
     const put = function (q, h, inner) { return '<span class="cr-path-fig" style="left:' + q[0].toFixed(0) + 'px;top:' + (q[1] + 4).toFixed(0) + 'px;height:' + h.toFixed(0) + 'px">' + inner + '</span>'; };
     if (bossDef) html += put(P[n], bossH, figure(stickerFor(bossDef.emote) || bossDef.emote, '', bossDef.name)) + '<span class="cr-boss-tag" style="left:' + P[n][0].toFixed(0) + 'px;top:' + (P[n][1] + lab * 0.55).toFixed(0) + 'px">' + icon('horn') + esc(bossDef.name) + '</span>';
     run.players.forEach(function (p, i) {
-      const k = run.players.length;
-      html += put([P[at][0] + (i - (k - 1) / 2) * heroH * (big ? 0.3 : 0.24), P[at][1]], k > 1 ? heroH * 0.84 : heroH, figure(standeeFor(p.cls, i), p.hp <= 0 ? 'down' : '', p.name));
+      const k = run.players.length, h = k > 1 ? heroH * 0.84 : heroH, gap = heroH * (big ? 0.3 : 0.24), side = (k - 1) / 2 * gap;
+      const x = Math.max(P[at][0], side + h * 0.42); // 人多时整队往右挪，最左边的不出屏幕
+      html += put([x - side + i * gap, P[at][1]], h, figure(standeeFor(p.cls, skinIdx(run.players, i)), p.hp <= 0 ? 'down' : '', p.name));
     });
     box.innerHTML = html;
   }
@@ -4064,7 +4150,7 @@
     const act = fx ? fx.playerAttackers[u.id] : null;
     const canTarget = !u.down && UI.pendingCard && UI.pendingCard.kind === 'ally';
     let html = '<div class="cr-party-chip ' + (active ? 'cr-active-wrap' : 'cr-mate') + (u.down ? ' down' : '') + (canTarget ? ' targetable' : '') + (hit ? ' cr-fx-hit' : '') + (act === 'attack' ? ' cr-fx-player-attack' : act ? ' cr-fx-cast' : '') + '" data-id="' + u.id + '"' + (u.down ? '' : tipAttr(unitTipRows(u))) + (canTarget ? ' data-cr-action="ally-target" role="button" tabindex="0"' : '') + '>';
-    html += figure(standeeFor(u.cls, u.idx), 'cr-hero-art', u.name + '，' + cls.name, hit ? '<span class="cr-float-dmg">-' + hit + '</span>' : '');
+    html += heroFigure(u.cls, skinIdx(B.players, B.players.indexOf(u)), u.name + '，' + cls.name, hit ? '<span class="cr-float-dmg">-' + hit + '</span>' : '');
     html += '<div class="cr-plate"><span class="cr-unit-name">' + esc(u.name) + (u.down ? '<em>倒地</em>' : u.auto ? '<em>托管</em>' : '') + '</span>' + renderHpBar(u) + statusTags(u) + '</div>';
     return html + '</div>';
   }
@@ -4218,7 +4304,7 @@
     const sheet = R.sheet;
     let html = '<div class="cr-result' + (UI.shownResultFor === run ? '' : ' fresh') + '">';
     html += '<div class="cr-stage-head"><h2 class="cr-title' + (R.victory ? ' gold' : '') + '">' + (R.victory ? '远征成功' : '远征结束') + '</h2><p>' + (R.victory ? diff.name + ' 三幕通关' : '止步' + esc(R.actName)) + (R.opened ? '<b class="cr-opened">' + DIFFS[R.opened].name + ' 开放了：' + esc(levelRules(DIFFS[R.opened])[0].text) + '</b>' : '') + '</p></div>';
-    html += '<div class="cr-result-body"><div class="cr-result-figs n' + R.players + '">' + R.classes.map(function (c, i) { return figure(standeeFor(c, i), '', R.names[i]); }).join('') + '</div>';
+    html += '<div class="cr-result-body"><div class="cr-result-figs n' + R.players + '">' + R.classes.map(function (c, i) { return figure(standeeFor(c, skinIdx(R.classes, i)), '', R.names[i]); }).join('') + '</div>';
     html += '<div class="cr-panel cr-score-sheet"><div class="cr-score-cols">' + list('远征', sheet.lines.filter(function (l) { return !l.bonus; })) + list('成就', sheet.lines.filter(function (l) { return l.bonus; })) + '</div>';
     html += '<div class="cr-result-score" style="--i:' + (step + 1) + '"><span>' + sheet.sum + ' 分<small>' + esc(diff.name) + ' 难度 ×' + sheet.factor + '</small></span><b>' + R.score + '</b></div>';
     html += '</div></div>';
@@ -4298,7 +4384,7 @@
   // ---------------------------------------------------------------------------
   function renderRest(run) {
     const info = run.restInfo;
-    const party = '<div class="cr-rest-figs">' + run.players.map(function (p, i) { return figure(standeeFor(p.cls, i), p.hp <= 0 ? 'down' : '', p.name); }).join('') + '</div>';
+    const party = '<div class="cr-rest-figs">' + run.players.map(function (p, i) { return figure(standeeFor(p.cls, skinIdx(run.players, i)), p.hp <= 0 ? 'down' : '', p.name); }).join('') + '</div>';
     if (info && info.done) {
       const up = UI.lastUpgrade && UI.lastUpgrade.run === run && UI.lastUpgrade.step === run.step ? UI.lastUpgrade : null;
       return '<div class="cr-rest"><div class="cr-stage-head"><h2 class="cr-title light">' + (up ? esc(CARDS[up.id].name) + '强化成功' : '休整完成') + '</h2>' + (up ? '' : '<p>' + esc(info.result || '') + '</p>') + '</div>'
@@ -4399,7 +4485,7 @@
     op.eligible.forEach(function (pid) {
       const p = run.players.find(function (x) { return x.id === pid; });
       if (!p) return;
-      html += '<button type="button" class="cr-owner-btn" data-cr-action="owner-pick" data-id="' + p.id + '">' + figure(standeeFor(p.cls, run.players.indexOf(p)), '', '') + '<b>' + esc(p.name) + '</b><span>牌组 ' + p.deck.length + ' 张</span></button>';
+      html += '<button type="button" class="cr-owner-btn" data-cr-action="owner-pick" data-id="' + p.id + '">' + figure(standeeFor(p.cls, skinIdx(run.players, run.players.indexOf(p))), '', '') + '<b>' + esc(p.name) + '</b><span>牌组 ' + p.deck.length + ' 张</span></button>';
     });
     return html + '</div><div class="cr-actions"><button type="button" class="cr-btn" data-cr-action="owner-cancel">取消</button></div></div></div>';
   }
