@@ -52,14 +52,12 @@
     3: { hits: 2, hp: 1.2, dmg: 0.64, aoe: 1.06 },
     4: { hits: 2, hp: 1.2, dmg: 0.67, aoe: 1.09 },
   };
-  // 结算分：逐项相加再乘难度倍率。battle、elite、boss、win 和 1 金币 1 分是最早的算法，排行榜旧成绩靠它们，不要调低；其余都是额外加分
+  // 结算分：逐项相加再乘难度倍率。battle、elite、boss、win 和 1 金币 1 分是最早的算法，排行榜旧成绩靠它们，不要调低；其余都是额外加分，只给要靠打法拿的，不给打到后面自动会有的
   const SCORE = {
     battle: [80, 100, 120], elite: [190, 220, 250], boss: [500, 600, 700, 700], win: 1500, node: 20,
     cleanElite: 250, cleanBoss: 500,
     bigHit: [[200, 500], [120, 250]], manyCards: { need: 8, pts: 250 },
-    copies: { need: 4, pts: 250 }, unique: 1000, noRare: 500, bigDeck: { need: 25, pts: 250 },
-    health: [[25, 500], [15, 250]],
-    relics: { need: 11, pts: 500 }, events: { need: 4, pts: 250 }, fast: { need: 55, pts: 500 },
+    unique: 1000, noRare: 500, fast: { need: 55, pts: 500 },
   };
   const MAX_HAND = 10;
   const ACT_HP = [1, 1.38, 1.75];
@@ -909,7 +907,7 @@
       battlesWon: 0, elitesWon: 0, bossesWon: 0, turnsTotal: 0, battleCount: 0,
       damageDealt: 0, lastNormal: {}, notice: null, noticeSeq: 0, actIntro: true,
       hostId: opts.hostId || 1, result: null,
-      tally: { nodes: 0, battles: [0, 0, 0], elites: [0, 0, 0], events: 0, cleanElites: 0, cleanBosses: 0, maxHit: 0, maxCards: 0 },
+      tally: { nodes: 0, battles: [0, 0, 0], elites: [0, 0, 0], cleanElites: 0, cleanBosses: 0, maxHit: 0, maxCards: 0 },
     };
     rawPlayers.forEach((rp, i) => {
       const cls = CLASSES[rp.cls] ? rp.cls : 'brawler';
@@ -948,23 +946,15 @@
     add('无伤首领', T.cleanBosses + ' 场没掉血', T.cleanBosses * SCORE.cleanBoss, true);
     add('重击', '一下 ' + T.maxHit + ' 点伤害', tier(SCORE.bigHit, T.maxHit), true);
     if (T.maxCards >= SCORE.manyCards.need) add('手速惊人', '一回合 ' + T.maxCards + ' 张牌', SCORE.manyCards.pts, true);
-    let sets = 0, dup = false, rare = false, big = 0;
+    let dup = false, rare = false;
     run.players.forEach(function (p) {
-      const cnt = {};
+      const seen = {};
       p.deck.forEach(function (c) {
         const rar = CARDS[c.id].rarity;
         if (rar === 'rare') rare = true;
-        if (rar !== 'starter') cnt[c.id] = (cnt[c.id] || 0) + 1;
+        if (rar !== 'starter') { if (seen[c.id]) dup = true; seen[c.id] = true; }
       });
-      Object.keys(cnt).forEach(function (id) { if (cnt[id] > 1) dup = true; if (cnt[id] >= SCORE.copies.need) sets += 1; });
-      big = Math.max(big, p.deck.length);
     });
-    add('收藏家', sets + ' 种牌集齐 ' + SCORE.copies.need + ' 张', sets * SCORE.copies.pts, true);
-    if (big >= SCORE.bigDeck.need) add('厚牌组', '牌组有 ' + big + ' 张', SCORE.bigDeck.pts, true);
-    const hpUp = Math.floor(run.players.reduce(function (a, p) { return a + p.maxHp - CLASSES[p.cls].hp; }, 0) / n);
-    add('身强体壮', '生命上限 ' + (n > 1 ? '平均 ' : '') + '+' + hpUp, tier(SCORE.health, hpUp), true);
-    if (run.relics.length - n >= SCORE.relics.need) add('遗物满柜', '收集了 ' + (run.relics.length - n) + ' 件', SCORE.relics.pts, true);
-    if (T.events >= SCORE.events.need) add('奇遇不断', '遇到 ' + T.events + ' 次', SCORE.events.pts, true);
     if (victory) {
       const rounds = Math.round(run.turnsTotal / n);
       if (!dup) add('绝不重样', '没拿过重复的牌', SCORE.unique, true);
@@ -1021,7 +1011,6 @@
     run.notice = null;
     run.actIntro = false;
     run.tally.nodes += 1;
-    if (opt.type === 'event') run.tally.events += 1;
     if (opt.type === 'boss') { const bossKey = (run.bossByAct && run.bossByAct[run.act]) || act.boss; startBattle(run, [bossKey], 'boss'); return { ok: true, kind: 'battle' }; }
     if (opt.type === 'elite') { startBattle(run, pick(run, act.elites), 'elite'); return { ok: true, kind: 'battle' }; }
     if (opt.type === 'battle') {

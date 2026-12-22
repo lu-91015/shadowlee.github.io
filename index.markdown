@@ -660,7 +660,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
 <link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=12">
-<link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=9">
+<link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=10">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
@@ -682,4 +682,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
-<script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=13" defer></script>
+<script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=14" defer></script>
