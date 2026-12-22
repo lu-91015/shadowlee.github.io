@@ -3505,20 +3505,33 @@
     crSfxPlay(R.victory ? 'victory' : 'defeat');
   }
 
+  // 排行榜分榜：难度 + 职业（单人）或人数（多人），例如 n3:idol / n2:multi3
+  function boardOfResult(R) {
+    if (!R) return '';
+    const diff = DIFFS[R.difficulty] ? R.difficulty : 'n1';
+    const players = Math.max(1, Math.min(4, Math.round(Number(R.players)) || 1));
+    if (players > 1) return diff + ':multi' + players;
+    const cls = R.classes && R.classes[0];
+    return diff + ':' + (CLASS_IDS.indexOf(cls) >= 0 ? cls : 'brawler');
+  }
+
   // 从结算单上点“提交上榜”才打开排行榜弹窗
   function openSubmitScore(run) {
     if (uiIsBrowser() && window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.showResult === 'function') {
       const diff = DIFFS[run.difficulty] || DIFFS.n1;
       const R2 = run.result;
+      const board = boardOfResult(R2);
+      const teamLabel = R2.players > 1 ? R2.players + '人' : (CLASSES[R2.classes[0]] ? CLASSES[R2.classes[0]].short : '剑客');
       const stats = [
         { label: '最终得分', value: R2.score },
-        { label: '难度', value: diff.name },
+        { label: '上榜分类', value: teamLabel + ' · ' + diff.name },
         { label: '走到', value: '第 ' + R2.act + ' 幕' },
         { label: '击败首领', value: R2.bosses + ' / ' + (ACTS.length + (diff.twoBoss ? 1 : 0)) },
       ];
       try {
         window.LidoushaLeaderboard.showResult({
           game: 'card_rogue',
+          board: board,
           icon: '🃏',
           heading: R2.victory ? '远征成功！三幕通关' : '远征结束',
           badge: R2.victory ? '胜利' : '止步 · ' + R2.actName,
@@ -4906,7 +4919,7 @@
     roomRename: roomRename, roomAddPlayer: roomAddPlayer, roomKick: roomKick, roomLeave: roomLeave,
     roomTransferHost: roomTransferHost, roomSetDifficulty: roomSetDifficulty, roomSetAuto: roomSetAuto,
     roomStart: roomStart, roomRestart: roomRestart,
-    createRun: createRun, finalScoreOf: finalScoreOf, scoreSheet: scoreSheet, chooseNode: chooseNode, playCard: playCard, endTurn: endTurn,
+    createRun: createRun, finalScoreOf: finalScoreOf, scoreSheet: scoreSheet, boardOfResult: boardOfResult, chooseNode: chooseNode, playCard: playCard, endTurn: endTurn,
     activePlayer: activePlayer, aliveEnemies: aliveEnemies, alivePlayers: alivePlayers, enemyIntentInfo: enemyIntentInfo,
     rewardPickCard: rewardPickCard, rewardSkipCard: rewardSkipCard, rewardPickRelic: rewardPickRelic, rewardContinue: rewardContinue,
     eventChoose: eventChoose, eventContinue: eventContinue,

@@ -2,10 +2,11 @@
  * 全站排行榜客户端（所有小游戏共用）
  * - 数据源：同源本地接口（默认 `${SITE_BASE}/api/leaderboard`，可用 window.LEADERBOARD_API_URL 覆盖）
  *   不再依赖 Cloudflare Worker 等外部链接
- * - 本地缓存：每次成功拉取总榜/周榜后写入 localStorage（lidousha_lb_cache_v1:<game>:<scope>），
+ * - 本地缓存：每次成功拉取总榜/周榜后写入 localStorage（lidousha_lb_cache_v1:<game>:<scope>[:<board>]），
  *   服务异常或断网时优先显示上次缓存的榜单
- * - 本地降级：完全没有缓存时，把成绩保存在 localStorage（lidousha_lb_v1:<game>）
+ * - 本地降级：完全没有缓存时，把成绩保存在 localStorage（lidousha_lb_v1:<game>[:<board>]）
  * - 通用 UI：showResult() 结算提交弹窗、openLeaderboard() 总榜/周榜弹窗
+ * - card_rogue 分榜：board = '<难度 n1~n10>:<单人职业 brawler/idol/warlock/guardian | 多人 multi2/multi3/multi4>'
  */
 (function () {
   'use strict';
@@ -13,8 +14,42 @@
   const MAX_NAME_CHARS = 12;
   const MAX_SCORE = 100000000; // 需容纳大胃王通关数字 22966160
   const FETCH_TIMEOUT = 8000;
-  const localKey = (game) => `lidousha_lb_v1:${game}`;
-  const cacheKey = (game, scope) => `lidousha_lb_cache_v1:${game}:${scope}`;
+  const localKey = (game, board) => `lidousha_lb_v1:${game}${board ? ':' + board : ''}`;
+  const cacheKey = (game, scope, board) => `lidousha_lb_cache_v1:${game}:${scope}${board ? ':' + board : ''}`;
+
+  const CARD_ROGUE = 'card_rogue';
+  const BOARD_STORE_KEY = 'lidousha_lb_board_card_rogue';
+  const CR_TEAMS = [
+    { id: 'brawler', label: '剑客' },
+    { id: 'idol', label: '偶像' },
+    { id: 'warlock', label: '术士' },
+    { id: 'guardian', label: '守卫' },
+    { id: 'multi2', label: '双人' },
+    { id: 'multi3', label: '三人' },
+    { id: 'multi4', label: '四人' },
+  ];
+  const CR_LEVELS = Array.from({ length: 10 }, (_, i) => 'n' + (i + 1));
+  const CR_BOARD_RE = /^n(?:[1-9]|10):(?:brawler|idol|warlock|guardian|multi2|multi3|multi4)$/;
+
+  function normalizeBoard(raw) {
+    const b = String(raw == null ? '' : raw).trim().toLowerCase();
+    return CR_BOARD_RE.test(b) ? b : '';
+  }
+  function boardLabel(raw) {
+    const b = normalizeBoard(raw);
+    if (!b) return '';
+    const parts = b.split(':');
+    const team = CR_TEAMS.find(t => t.id === parts[1]);
+    return (team ? team.label : parts[1]) + ' ' + parts[0].toUpperCase();
+  }
+  function loadSavedBoard() {
+    try { return normalizeBoard(localStorage.getItem(BOARD_STORE_KEY)); } catch (e) { return ''; }
+  }
+  function saveBoard(board) {
+    const b = normalizeBoard(board);
+    if (!b) return;
+    try { localStorage.setItem(BOARD_STORE_KEY, b); } catch (e) {}
+  }
 
   const GAME_META = {
     merge: { title: '豆沙合成榜', heading: '合成天下', short: '合成天下', icon: '🐼' },
@@ -104,9 +139,9 @@
   }
 
   // ---------- 本地降级 ----------
-  function readLocal(game) {
+  function readLocal(game, board) {
     try {
-      const arr = JSON.parse(localStorage.getItem(localKey(game)) || '[]');
+      const arr = JSON.parse(localStorage.getItem(localKey(game, board)) || '[]');
       if (!Array.isArray(arr)) return [];
       return arr.map(normalizeEntry).filter(Boolean);
     } catch (e) {
@@ -114,14 +149,14 @@
     }
   }
 
-  function writeLocal(game, entries) {
-    try { localStorage.setItem(localKey(game), JSON.stringify(entries)); } catch (e) {}
+  function writeLocal(game, board, entries) {
+    try { localStorage.setItem(localKey(game, board), JSON.stringify(entries)); } catch (e) {}
   }
 
   // ---------- 拉取到的榜单缓存（localStorage） ----------
-  function readCache(game, scope) {
+  function readCache(game, scope, board) {
     try {
-      const raw = JSON.parse(localStorage.getItem(cacheKey(game, scope)) || 'null');
+      const raw = JSON.parse(localStorage.getItem(cacheKey(game, scope, board)) || 'null');
       if (!raw || !Array.isArray(raw.entries)) return null;
       const entries = raw.entries.map(normalizeEntry).filter(Boolean).map((e, i) => ({ ...e, rank: i + 1 }));
       if (!entries.length) return null;
@@ -131,14 +166,14 @@
     }
   }
 
-  function writeCache(game, scope, entries) {
+  function writeCache(game, scope, board, entries) {
     try {
       const slim = (entries || []).map(e => {
         const o = { name: e.name, score: e.score, ts: e.ts };
         if (e.extra && typeof e.extra === 'object') o.extra = e.extra;
         return o;
       });
-      localStorage.setItem(cacheKey(game, scope), JSON.stringify({ at: Date.now(), entries: slim }));
+      localStorage.setItem(cacheKey(game, scope, board), JSON.stringify({ at: Date.now(), entries: slim }));
     } catch (e) {}
   }
 
@@ -158,14 +193,15 @@
       .map((e, i) => ({ ...e, rank: i + 1 }));
   }
 
-  function listLocal(game, scope) {
-    return rankAndDedupe(readLocal(game), scope);
+  function listLocal(game, scope, board) {
+    return rankAndDedupe(readLocal(game, board), scope);
   }
 
-  function submitLocal(game, payload) {
+  function submitLocal(game, payload, board) {
+    const b = game === CARD_ROGUE ? normalizeBoard(board) : '';
     const entry = normalizeEntry({ ...payload, ts: Date.now() });
     if (!entry) return { ok: false, error: '昵称无效' };
-    const list = readLocal(game);
+    const list = readLocal(game, b);
     const key = entry.name.toLowerCase();
     const idx = list.findIndex(e => e.name.toLowerCase() === key);
     if (idx >= 0) {
@@ -173,10 +209,10 @@
     } else {
       list.push(entry);
     }
-    writeLocal(game, list);
+    writeLocal(game, b, list);
     const ranked = rankAndDedupe(list, 'all');
     const mine = ranked.find(e => e.name.toLowerCase() === key);
-    return { ok: true, local: true, remote: false, rank: mine ? mine.rank : 0, entry };
+    return { ok: true, local: true, remote: false, board: b || undefined, rank: mine ? mine.rank : 0, entry };
   }
 
   // ---------- 云端请求 ----------
@@ -216,15 +252,19 @@
     if (!name) return { ok: false, error: '先写个昵称再上榜吧～' };
     if (score <= 0) return { ok: false, error: '分数为 0，先玩一局再来吧' };
     const extra = payload && payload.extra && typeof payload.extra === 'object' ? payload.extra : undefined;
+    const board = game === CARD_ROGUE ? normalizeBoard(payload && payload.board) : '';
 
     if (apiBase()) {
       try {
-        const r = await postRemote({ action: 'leaderboard-submit', game, name, score, extra });
+        const r = await postRemote({ action: 'leaderboard-submit', game, name, score, extra, board: board || undefined });
         if (r.ok && r.data.ok) {
+          const savedBoard = game === CARD_ROGUE ? normalizeBoard(r.data.board || board) : '';
+          if (savedBoard) saveBoard(savedBoard);
           return {
             ok: true,
             remote: true,
             local: false,
+            board: savedBoard || undefined,
             rank: Number(r.data.rank) || 0,
             improved: r.data.improved !== false,
             entry: r.data.entry || { name, score, ts: Date.now(), extra },
@@ -238,30 +278,31 @@
         // 网络失败：走本地降级
       }
     }
-    return submitLocal(game, { name, score, extra });
+    return submitLocal(game, { name, score, extra }, board);
   }
 
-  async function list(game, scope) {
+  async function list(game, scope, board) {
     const sc = scope === 'week' ? 'week' : 'all';
+    const b = game === CARD_ROGUE ? normalizeBoard(board) : '';
     const base = apiBase();
     if (base) {
       try {
-        const r = await postRemote({ action: 'leaderboard-list', game, scope: sc });
+        const r = await postRemote({ action: 'leaderboard-list', game, scope: sc, board: b || undefined });
         if (r.ok && r.data && r.data.ok) {
           const entries = Array.isArray(r.data.entries)
             ? r.data.entries.map(normalizeEntry).filter(Boolean).map((e, i) => ({ ...e, rank: i + 1 }))
             : [];
-          writeCache(game, sc, entries);
-          return { ok: true, remote: true, local: false, cached: false, entries };
+          writeCache(game, sc, b, entries);
+          return { ok: true, remote: true, local: false, board: b || undefined, cached: false, entries };
         }
         if (!isRemoteUnavailable(r)) {
-          const cached = readCache(game, sc);
+          const cached = readCache(game, sc, b);
           if (cached) return { ok: true, remote: false, local: false, cached: true, cachedAt: cached.at, entries: cached.entries };
           return {
             ok: false,
             remote: false,
             local: false,
-            entries: listLocal(game, sc),
+            entries: listLocal(game, sc, b),
             error: String((r.data && r.data.error) || '加载失败'),
           };
         }
@@ -269,9 +310,9 @@
         // 网络失败：优先显示上次缓存的榜单
       }
     }
-    const cached = readCache(game, sc);
+    const cached = readCache(game, sc, b);
     if (cached) return { ok: true, remote: false, local: false, cached: true, cachedAt: cached.at, entries: cached.entries };
-    return { ok: true, remote: false, local: true, entries: listLocal(game, sc) };
+    return { ok: true, remote: false, local: true, entries: listLocal(game, sc, b) };
   }
 
   // ==========================================================
@@ -285,6 +326,7 @@
     lb: null,
     lbGame: '',
     lbScope: 'all',
+    lbBoard: '',
     lbToken: 0,
   };
 
@@ -347,7 +389,7 @@
       if (e.key === 'Enter') { e.preventDefault(); submitResult(); }
     });
     refs.lbBtn.addEventListener('click', () => {
-      if (ui.resultState) openLeaderboard(ui.resultState.game);
+      if (ui.resultState) openLeaderboard(ui.resultState.game, ui.resultState.board);
     });
     refs.restartBtn.addEventListener('click', () => {
       const state = ui.resultState;
@@ -378,6 +420,10 @@
               '<button type="button" class="lb-tab active" data-scope="all" role="tab" aria-selected="true">总榜</button>' +
               '<button type="button" class="lb-tab" data-scope="week" role="tab" aria-selected="false">本周榜</button>' +
             '</div>' +
+            '<div class="lb-board-bar" data-field="boardBar" hidden>' +
+              '<div class="lb-board-row"><span class="lb-board-label">职业</span><div class="lb-board-opts" data-field="boardTeams"></div></div>' +
+              '<div class="lb-board-row"><span class="lb-board-label">难度</span><div class="lb-board-opts" data-field="boardLevels"></div></div>' +
+            '</div>' +
             '<div class="lb-status" data-field="status" hidden>加载中…</div>' +
             '<div class="lb-list" data-field="list"></div>' +
             '<div class="lb-note" data-field="note" hidden></div>' +
@@ -403,11 +449,45 @@
         if (ui.lbGame === game) return;
         ui.lbGame = game;
         ui.lbScope = 'all';
+        ui.lbBoard = game === CARD_ROGUE ? (loadSavedBoard() || 'n1:brawler') : '';
         applyLeaderboardGame();
         loadLeaderboard();
       });
       gamesWrap.appendChild(btn);
       gameBtns[game] = btn;
+    });
+    const boardBar = lb.querySelector('[data-field="boardBar"]');
+    const boardTeams = lb.querySelector('[data-field="boardTeams"]');
+    const boardLevels = lb.querySelector('[data-field="boardLevels"]');
+    CR_TEAMS.forEach((team) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lb-board-btn';
+      btn.dataset.boardTeam = team.id;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.textContent = team.label;
+      boardTeams.appendChild(btn);
+    });
+    CR_LEVELS.forEach((level) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lb-board-btn';
+      btn.dataset.boardLevel = level;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.textContent = level.toUpperCase();
+      boardLevels.appendChild(btn);
+    });
+    boardBar.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.lb-board-btn') : null;
+      if (!btn) return;
+      const cur = normalizeBoard(ui.lbBoard) || 'n1:brawler';
+      const parts = cur.split(':');
+      const next = (btn.dataset.boardLevel || parts[0]) + ':' + (btn.dataset.boardTeam || parts[1]);
+      if (!normalizeBoard(next) || next === ui.lbBoard) return;
+      ui.lbBoard = next;
+      saveBoard(next);
+      applyLeaderboardGame();
+      loadLeaderboard();
     });
     const lbRefs = {
       title: lb.querySelector('[data-field="title"]'),
@@ -415,6 +495,8 @@
       list: lb.querySelector('[data-field="list"]'),
       note: lb.querySelector('[data-field="note"]'),
       tabs: Array.from(lb.querySelectorAll('.lb-tab')),
+      boardBar,
+      boardButtons: Array.from(lb.querySelectorAll('.lb-board-btn')),
       gameBtns,
     };
     lb._refs = lbRefs;
@@ -483,6 +565,7 @@
     ui.resultState = {
       game,
       score,
+      board: game === CARD_ROGUE ? normalizeBoard(opts.board) : '',
       extra: opts.extra && typeof opts.extra === 'object' ? opts.extra : undefined,
       onRestart: opts.onRestart,
     };
@@ -519,10 +602,11 @@
     if (!ui.result || ui.resultState !== state) return;
     ui.resultSending = false;
     if (res.ok && res.remote) {
+      const bLabel = state.game === CARD_ROGUE ? boardLabel(res.board || state.board) : '';
       if (res.improved === false && res.entry && res.entry.score > state.score) {
-        setResultFeedback(`已提交～ 你榜上保留的最高分是 ${Number(res.entry.score).toLocaleString('zh-CN')}（第 ${res.rank || '—'} 名）`, 'ok');
+        setResultFeedback(`已提交～ 你${bLabel ? '「' + bLabel + '」榜' : '榜'}上保留的最高分是 ${Number(res.entry.score).toLocaleString('zh-CN')}（第 ${res.rank || '—'} 名）`, 'ok');
       } else {
-        setResultFeedback(`上榜成功！当前第 ${res.rank || '—'} 名 🎉 点「排行榜」看看`, 'ok');
+        setResultFeedback(`上榜成功！${bLabel ? '「' + bLabel + '」榜' : ''}当前第 ${res.rank || '—'} 名 🎉 点「排行榜」看看`, 'ok');
       }
       refs.submit.textContent = '已上榜';
       refs.submit.disabled = true;
@@ -547,12 +631,33 @@
     });
   }
 
+  function updateBoardBar() {
+    if (!ui.lb) return;
+    const refs = ui.lb._refs;
+    const isCR = ui.lbGame === CARD_ROGUE;
+    if (refs.boardBar) refs.boardBar.hidden = !isCR;
+    if (!isCR) return;
+    const cur = normalizeBoard(ui.lbBoard) || 'n1:brawler';
+    const parts = cur.split(':');
+    (refs.boardButtons || []).forEach((btn) => {
+      const on = btn.dataset.boardTeam ? btn.dataset.boardTeam === parts[1] : btn.dataset.boardLevel === parts[0];
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  }
+
   function applyLeaderboardGame() {
     if (!ui.lb) return;
     const meta = gameMeta(ui.lbGame);
     const refs = ui.lb._refs;
-    refs.title.textContent = `🏆 ${meta.title}`;
-    ui.lb.setAttribute('aria-label', `${meta.title}排行榜`);
+    if (ui.lbGame === CARD_ROGUE) {
+      if (!normalizeBoard(ui.lbBoard)) ui.lbBoard = loadSavedBoard() || 'n1:brawler';
+    } else {
+      ui.lbBoard = '';
+    }
+    const label = ui.lbGame === CARD_ROGUE ? boardLabel(ui.lbBoard) : '';
+    refs.title.textContent = `🏆 ${meta.title}${label ? ' · ' + label : ''}`;
+    ui.lb.setAttribute('aria-label', `${meta.title}${label ? ' ' + label : ''}排行榜`);
     Object.keys(refs.gameBtns || {}).forEach((game) => {
       const btn = refs.gameBtns[game];
       const on = game === ui.lbGame;
@@ -561,13 +666,17 @@
     });
     if (refs.list) refs.list.scrollTop = 0;
     updateLbTabs();
+    updateBoardBar();
   }
 
-  function openLeaderboard(game) {
+  function openLeaderboard(game, board) {
     ensureUi();
     game = GAME_META[game] ? game : 'merge';
     ui.lbGame = game;
     ui.lbScope = 'all';
+    ui.lbBoard = game === CARD_ROGUE
+      ? (normalizeBoard(board) || loadSavedBoard() || 'n1:brawler')
+      : '';
     applyLeaderboardGame();
     ui.lb.hidden = false;
     loadLeaderboard();
@@ -583,7 +692,8 @@
     if (!ui.lb) return;
     const refs = ui.lb._refs;
     const token = ++ui.lbToken;
-    const cachedNow = readCache(ui.lbGame, ui.lbScope);
+    const board = ui.lbGame === CARD_ROGUE ? normalizeBoard(ui.lbBoard) : '';
+    const cachedNow = readCache(ui.lbGame, ui.lbScope, board);
     if (cachedNow) {
       // 先用本地缓存秒开，再请求本地服务刷新
       refs.status.hidden = true;
@@ -598,7 +708,7 @@
     }
     let result;
     try {
-      result = await list(ui.lbGame, ui.lbScope);
+      result = await list(ui.lbGame, ui.lbScope, board);
     } catch (e) {
       result = { entries: [], remote: false, error: String(e && e.message ? e.message : e) };
     }
@@ -622,7 +732,7 @@
         const nameWrap = el('span', 'lb-name-wrap');
         nameWrap.appendChild(el('span', 'lb-name', String(entry.name || '匿名豆沙')));
         const extra = entry.extra || {};
-        const tag = extra.label || extra.tier || extra.mode;
+        const tag = extra.label || extra.tier || extra.mode || (ui.lbGame === CARD_ROGUE ? extra.classes : '');
         if (tag) nameWrap.appendChild(el('span', 'lb-tier', String(tag)));
         if (extra.deck) {
           const deckEl = el('span', 'lb-deck', `🃏 卡组：${String(extra.deck)}`);
@@ -696,5 +806,7 @@
     MAX_SCORE,
     GAME_META,
     GAME_ORDER,
+    normalizeBoard,
+    boardLabel,
   };
 })();

@@ -2084,6 +2084,54 @@ html { scroll-behavior: smooth; }
     color: var(--primary-dark);
     box-shadow: 0 2px 6px rgba(19, 32, 74, 0.14);
 }
+.lb-board-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    border-radius: 13px;
+    background: #f4f7ff;
+    border: 1px solid #e2eafc;
+}
+.lb-board-bar[hidden] { display: none; }
+.lb-board-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.lb-board-label {
+    flex: 0 0 auto;
+    width: 2.4em;
+    font-size: 0.74em;
+    font-weight: 700;
+    color: #7a88a9;
+}
+.lb-board-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+.lb-board-btn {
+    padding: 4px 9px;
+    border: none;
+    border-radius: 999px;
+    background: #e6edfb;
+    font: inherit;
+    font-size: 0.78em;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #62739a;
+    cursor: pointer;
+}
+.lb-board-btn:hover { background: #d9e4fb; }
+.lb-board-btn.active {
+    background: var(--primary-dark);
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(19, 32, 74, 0.18);
+}
 .lb-status {
     padding: 18px 0;
     font-size: 0.86em;
@@ -2352,6 +2400,8 @@ html { scroll-behavior: smooth; }
     .lb-game-btn:hover { transform: none; }
     .lb-main .lb-header { padding-right: 36px; }
     .lb-main .lb-list { max-height: min(42dvh, 320px); }
+    .lb-board-bar { padding: 7px 8px; }
+    .lb-board-btn { padding: 3px 8px; font-size: 0.74em; }
 }
 
 @media (max-width: 420px) {
