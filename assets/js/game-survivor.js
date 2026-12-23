@@ -273,7 +273,7 @@
     alarm: { name: '下播闹钟', label: '闹钟', color: '#4dd0e1', hp: 47000, speed: 42, dmg: 20, r: 52, xp: 560, touchCd: 0.8, final: true },
   };
 
-  const GAME_VERSION = 2;
+  const GAME_VERSION = 3;
 
   // ---------------------------------------------------------------------------
   // 运行创建
@@ -293,6 +293,7 @@
       upgrades: {}, passives: {}, timers: {}, casts: {},
       enemies: [], projectiles: [], bullets: [], pickups: [], effects: [], zones: [], rings: [],
       items: [], itemDrops: [], bulletFreeze: 0,
+      damageTexts: [], shake: 0, viewW: 0, viewH: 0,
       stats: { kills: 0, eliteKills: 0, bossKills: 0, damage: 0, xp: 0, levelUps: 0, revives: 0, itemsDropped: 0, itemsUsed: 0 },
       spawnedBosses: {}, nextSpawn: 0.5, nextEliteTime: 45, revivesUsed: 0,
       aura: { r: 0, slow: 0 }, result: null,
@@ -456,6 +457,18 @@
   function addPulse(run, x, y, r, color, dur) {
     addEffect(run, { type: 'pulse', x, y, r, maxR: r, t: 0, dur: dur || 0.35, color: color || '#fff' });
   }
+  // 漂浮伤害数字（引擎侧只记录，绘制在浏览器层；不消耗随机数，保持仿真确定性）
+  function addDamageText(run, x, y, amount, crit) {
+    const v = Math.round(amount);
+    if (!v || !run.damageTexts) return;
+    const arr = run.damageTexts;
+    if (arr.length >= 48) arr.shift();
+    arr.push({
+      x: x + ((arr.length % 5) - 2) * 8, y,
+      t: 0, dur: 0.7, v: Math.abs(v), crit: !!crit, player: v < 0,
+      drift: ((arr.length % 3) - 1) * 16,
+    });
+  }
   function addDashFx(run, x1, y1, x2, y2, w, color, dur) {
     addEffect(run, { type: 'dash', x1, y1, x2, y2, w, t: 0, dur: dur || 0.22, color: color || '#fff' });
   }
@@ -598,13 +611,21 @@
     const lampLv = getPassive(run, 'lamp');
     if (lampLv > 0) dmg *= 1 + 0.10 * lampLv;
     const critLv = getPassive(run, 'crit');
-    if (critLv > 0 && rand(run) < 0.06 * critLv) dmg *= 2;
+    let crit = false;
+    if (critLv > 0 && rand(run) < 0.06 * critLv) { dmg *= 2; crit = true; }
     if (!opts || !opts.ignoreMark) {
       const an = getLevel(run, 'anwan');
       if (an > 0 && e.marked > 0) dmg *= 1 + 0.10 + 0.02 * an;
     }
     e.hp -= dmg;
     run.stats.damage += dmg;
+    // 攻击反馈：受击白闪 + 受击膨胀 + 漂浮伤害数字（暴击更大更金）
+    if (dmg > 0) {
+      e.flash = e.boss ? 0.08 : 0.12;
+      e.pop = 1;
+      addDamageText(run, e.x, e.y - e.r - 6, dmg, crit);
+      if (crit) addPulse(run, e.x, e.y, e.r + 14, '#ffd166', 0.18);
+    }
     if (e.hp <= 0) {
       e.hp = 0;
       if (!e.dead) {
@@ -647,6 +668,8 @@
       p.shield--;
       p.invuln = 0.9;
       p.hurtFlash = 0.3;
+      run.shake = Math.max(run.shake || 0, 7);
+      addDamageText(run, p.x, p.y - 30, -Math.max(1, Math.round(amount)), false);
       addPulse(run, p.x, p.y, 110, '#b39ddb', 0.4);
       return true;
     }
@@ -657,6 +680,8 @@
       run.stats.revives++;
       p.hp = Math.ceil(p.maxHp * 0.35);
       p.invuln = 1.5; p.hurtFlash = 0.5;
+      run.shake = Math.max(run.shake || 0, 14);
+      addDamageText(run, p.x, p.y - 30, -dmg, false);
       run.bullets.length = 0;
       damageEnemiesInRadius(run, p.x, p.y, 230, 90, { ignoreMark: true });
       addPulse(run, p.x, p.y, 230, '#4dd0e1', 0.6);
@@ -665,6 +690,8 @@
     p.hp -= dmg;
     p.invuln = 0.55;
     p.hurtFlash = 0.25;
+    run.shake = Math.max(run.shake || 0, dmg >= 30 ? 12 : 8);
+    addDamageText(run, p.x, p.y - 30, -dmg, false);
     if (p.hp <= 0) { p.hp = 0; finishRun(run, false); }
     return true;
   }
@@ -714,7 +741,7 @@
   }
   function spawnPoint(run) {
     const p = run.player;
-    const hw = VIEW_W / 2 + 50, hh = VIEW_H / 2 + 50;
+    const hw = (run.viewW || VIEW_W) / 2 + 60, hh = (run.viewH || VIEW_H) / 2 + 60;
     let x, y;
     const side = randInt(run, 4);
     if (side === 0) { x = p.x + (rand(run) * 2 - 1) * hw; y = p.y - hh; }
@@ -746,7 +773,8 @@
     const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
     const bossHp = Math.round(def.hp * df.boss);
     const ang = rand(run) * Math.PI * 2;
-    const x = p.x + Math.cos(ang) * 470, y = p.y + Math.sin(ang) * 360;
+    const x = p.x + Math.cos(ang) * ((run.viewW || VIEW_W) / 2 + 70);
+    const y = p.y + Math.sin(ang) * ((run.viewH || VIEW_H) / 2 + 50);
     const e = {
       id: run.nextId++, type: 'boss_' + key, bossKey: key, boss: true, x, y, r: def.r,
       hp: bossHp, maxHp: bossHp, speed: def.speed, dmg: Math.round(def.dmg * df.dmg), xp: def.xp, color: def.color, label: def.label,
@@ -1148,6 +1176,8 @@
     for (let i = 0; i < arr.length; i++) {
       const e = arr[i];
       if (e.hp <= 0 || e.dead) continue;
+      if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+      if (e.pop > 0) e.pop = Math.max(0, e.pop - dt * 6);
       if (e.marked > 0) e.marked = Math.max(0, e.marked - dt);
       if (e.hitCd > 0) e.hitCd = Math.max(0, e.hitCd - dt);
       if (e.orbitCd > 0) e.orbitCd = Math.max(0, e.orbitCd - dt);
@@ -1371,6 +1401,17 @@
     if (run.stage !== 'playing') return run;
     updateItemDrops(run, dt);
     updateEffects(run, dt); // 保持短特效不积压
+    // 受击反馈与漂浮伤害数字的衰放
+    if (run.shake > 0) run.shake = Math.max(0, run.shake - dt * 30);
+    if (run.damageTexts && run.damageTexts.length) {
+      for (let i = run.damageTexts.length - 1; i >= 0; i--) {
+        const d = run.damageTexts[i];
+        d.t += dt;
+        d.y -= 42 * dt;
+        d.x += (d.drift || 0) * dt;
+        if (d.t >= d.dur) run.damageTexts.splice(i, 1);
+      }
+    }
     return run;
   }
 
@@ -1433,6 +1474,11 @@
   let keys = {};
   let pointer = null;
   let inputVec = { x: 0, y: 0 };
+  // 视野尺寸（按容器分辨率动态计算；引擎默认 960x600）
+  let viewW = VIEW_W, viewH = VIEW_H;
+  // 同事跟随队列：记录豆沙走过的轨迹，合体同事排队跟在身后（2.5D 跟随）
+  let followTrail = [];
+  let compPts = [];
   let bestScore = 0;
   try { bestScore = parseInt(localStorage.getItem('survivor_best') || '0', 10) || 0; } catch (e) { bestScore = 0; }
   let selectedDiff = 'normal';
@@ -1464,15 +1510,16 @@
       '    <span class="hud-chip"><span class="hud-label">击杀</span><span class="hud-num" id="sv-kills">0</span></span>',
       '    <span class="hud-chip best"><span class="hud-label">最高</span><span class="hud-num" id="sv-best">0</span></span>',
       '  </div>',
-      '  <div class="sv-stage game-screen" style="--ratio: 16 / 10;">',
+      '  <div class="sv-stage">',
       '    <canvas id="sv-canvas" width="960" height="600"></canvas>',
+      '    <div id="sv-stick" class="sv-stick" hidden><i></i></div>',
       '    <div id="sv-choices" class="sv-overlay" hidden></div>',
       '    <div id="sv-result" class="sv-overlay" hidden></div>',
       '    <div id="sv-title" class="sv-overlay"></div>',
       '  </div>',
       '  <div id="sv-fusions" class="sv-fusions"></div>',
       '  <div id="sv-items" class="sv-items" hidden></div>',
-      '  <p class="game-tip">WASD / 方向键或拖动移动；自动攻击，升级三选一；稀有道具点击或按 4~7 使用</p>',
+      '  <p class="game-tip">WASD / 方向键移动，手机触屏拖出摇杆；自动攻击，升级三选一；稀有道具点击或按 4~7 使用</p>',
       '</div>',
     ].join('');
     return true;
@@ -1483,10 +1530,20 @@
     const st = document.createElement('style');
     st.id = 'sv-style';
     st.textContent = `
-      #game-survivor { width: min(760px, 100%); }
-      #sv-app { display: flex; flex-direction: column; gap: 9px; width: 100%; }
-      #game-survivor .sv-stage { position: relative; width: min(720px, calc(100vw - 72px), calc((100dvh - 215px) * 1.6)); max-width: 100%; aspect-ratio: 16 / 10; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #0d1328; cursor: crosshair; }
-      #game-survivor .sv-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+      #game-survivor.game-instance:not(#game-merge) {
+        position: relative; flex: 1 1 auto; align-self: stretch;
+        width: auto; max-width: none; min-width: 0; height: auto; min-height: 0;
+        margin: -12px -16px -16px; padding: 12px 16px 16px;
+        border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none;
+        background: transparent; display: flex;
+      }
+      #sv-app { display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; width: 100%; }
+      #game-survivor .game-hud { flex-wrap: wrap; gap: 6px; }
+      #game-survivor .sv-stage { position: relative; flex: 1 1 auto; min-height: 200px; width: 100%; max-width: none; margin: 0; border-radius: 16px; overflow: hidden; background: #0d1328; cursor: crosshair; box-shadow: 0 14px 34px rgba(2,6,20,.4), inset 0 0 0 1px rgba(255,255,255,.12); }
+      #game-survivor .sv-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      .sv-stick { position: absolute; z-index: 6; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); background: rgba(13,20,46,.38); pointer-events: none; }
+      .sv-stick[hidden] { display: none !important; }
+      .sv-stick i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255,255,255,.55); border: 2px solid rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.35); will-change: transform; }
       .sv-overlay { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(6, 10, 26, .72); color: #f4f7ff; overflow: auto; }
       .sv-overlay[hidden] { display: none !important; }
       .sv-panel { width: min(620px, 100%); text-align: center; }
@@ -1528,6 +1585,9 @@
       .sv-diff-btn.active { color: #172341; font-weight: 800; background: linear-gradient(135deg, #ffe7a0, #ffb8d2); border-color: transparent; }
       .sv-diff-note { color: #aebfe6; font-size: .78em; margin: 0 0 10px; min-height: 1.2em; }
       @media (max-height: 650px) { .sv-overlay { padding: 8px; } .sv-choice { padding: 6px 9px; } .sv-choice-desc { font-size: .76em; } }
+      @media (pointer: coarse) { #game-survivor .game-tip { display: none; } #game-survivor .sv-stage { cursor: default; } }
+      @media (max-width: 900px) { #game-survivor.game-instance:not(#game-merge) { margin: -10px -12px -16px; padding: 10px 12px 16px; } }
+      @media (max-width: 600px) { #game-survivor.game-instance:not(#game-merge) { margin: -8px -8px calc(-12px - env(safe-area-inset-bottom)); padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); } #game-survivor .hud-chip { padding: 4px 10px; font-size: .86em; } }
     `;
     document.head.appendChild(st);
   }
@@ -1652,9 +1712,12 @@
     const cEl = $('sv-choices'); if (cEl) cEl.hidden = true;
     const rEl = $('sv-result'); if (rEl) rEl.hidden = true;
     run = createRun({ difficulty: selectedDiff });
+    run.viewW = viewW; run.viewH = viewH;
     resultShownFor = null;
     lastHud = ''; lastFusions = ''; lastItems = '';
     keys = {}; pointer = null; inputVec = { x: 0, y: 0 };
+    followTrail = []; compPts = [];
+    hideStick();
     updateHud(true);
     draw();
   }
@@ -1776,12 +1839,31 @@
   let ctx = null;
   let canvas = null;
   const COLORS = { bg1: '#0b1126', bg2: '#131d3c', grid: 'rgba(130,160,255,.08)' };
+  // 全屏自适应：按舞台容器尺寸设置画布像素与逻辑视野（等比缩放，宽屏多看两侧，竖屏多看上下）
+  function resizeCanvas() {
+    if (!canvas) return;
+    const stage = canvas.parentElement;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const bw = Math.max(1, Math.round(rect.width * dpr));
+    const bh = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
+    const aspect = rect.width / rect.height;
+    let h = 600, w = h * aspect;
+    if (w < 720) { w = 720; h = w / aspect; } // 竖屏手机：保证横向视野，纵向多看
+    viewW = w; viewH = h;
+    if (run) { run.viewW = w; run.viewH = h; }
+  }
   function draw() {
     if (!canvas) return;
     if (!ctx) ctx = canvas.getContext('2d');
     const g = ctx;
-    const W = VIEW_W, H = VIEW_H;
-    // 背景
+    const W = viewW, H = viewH;
+    // 按容器像素缩放（高分屏 dpr + 全屏自适应视野）
+    g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    // 背景（不随屏幕震动位移）
     const grad = g.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, COLORS.bg1); grad.addColorStop(1, COLORS.bg2);
     g.fillStyle = grad; g.fillRect(0, 0, W, H);
@@ -1792,6 +1874,12 @@
     const p = run.player;
     const camX = p.x - W / 2, camY = p.y - H / 2;
     const sx = (x) => x - camX, sy = (y) => y - camY;
+    g.save();
+    // 受击屏幕震动（只震世界层，HUD 保持稳定）
+    if (run.shake > 0) g.translate((Math.random() - 0.5) * run.shake, (Math.random() - 0.5) * run.shake);
+    // 记录豆沙轨迹，供合体同事排队跟随
+    followTrail.unshift({ x: p.x, y: p.y });
+    if (followTrail.length > 240) followTrail.length = 240;
     // 网格
     const grid = 80;
     const ox = -((camX % grid) + grid) % grid;
@@ -1866,35 +1954,7 @@
       g.save(); g.strokeStyle = r.color; g.globalAlpha = 0.78; g.lineWidth = 7;
       g.beginPath(); g.arc(sx(r.x), sy(r.y), r.r, 0, Math.PI * 2); g.stroke(); g.restore();
     }
-    // 敌人
-    for (let i = 0; i < run.enemies.length; i++) {
-      const e = run.enemies[i];
-      if (e.hp <= 0 || e.dead) continue;
-      const x = sx(e.x), y = sy(e.y);
-      if (x < -120 || x > W + 120 || y < -120 || y > H + 120) continue;
-      const rr = e.r;
-      g.save();
-      g.fillStyle = e.color; g.globalAlpha = 0.88;
-      g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
-      g.globalAlpha = 1; g.lineWidth = e.boss ? 4 : (e.elite ? 3 : 1.5); g.strokeStyle = e.boss ? '#fff2b2' : (e.elite ? '#ffe08a' : 'rgba(255,255,255,.5)');
-      g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
-      if (e.marked > 0) {
-        g.strokeStyle = '#d7b8ff'; g.lineWidth = 2; g.setLineDash([4, 4]);
-        g.beginPath(); g.arc(x, y, rr + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-      }
-      g.fillStyle = '#10162e'; g.font = 'bold ' + Math.max(10, Math.min(20, rr * 0.78)) + 'px "Microsoft YaHei",sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e.label, x, y + 0.5);
-      if (e.elite || e.boss) {
-        const w = Math.max(42, rr * 2.2), h = 5;
-        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - w / 2, y - rr - 12, w, h);
-        g.fillStyle = e.boss ? '#ffe08a' : '#ff9cc2'; g.fillRect(x - w / 2, y - rr - 12, w * clamp(e.hp / e.maxHp, 0, 1), h);
-      }
-      if (e.stun > 0) {
-        g.font = '12px sans-serif'; g.fillText('💫', x + rr * 0.8, y - rr * 0.8);
-      }
-      g.restore();
-    }
-    // 社恐低气压光环
+    // 社恐低气压光环（地面层）
     if (run.aura && run.aura.r > 0) {
       g.save();
       g.beginPath(); g.arc(sx(p.x), sy(p.y), run.aura.r, 0, Math.PI * 2);
@@ -1902,30 +1962,38 @@
       g.strokeStyle = 'rgba(110,198,255,.34)'; g.lineWidth = 1.5; g.stroke();
       g.restore();
     }
-    // 玩家
-    drawPlayer(g, p, sx(p.x), sy(p.y));
-    // 合体伙伴（环绕立牌）
-    let ci = 0;
+    // 角色层：豆沙、合体同事、敌人按地面 y 排序绘制，形成 2.5D 遮挡关系
+    const chars = [];
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (e.hp <= 0 || e.dead) continue;
+      const ex = sx(e.x), ey = sy(e.y);
+      if (ex < -120 || ex > W + 120 || ey < -120 || ey > H + 120) continue;
+      chars.push({ y: e.y, kind: 'e', e, x: ex, ey });
+    }
+    // 合体同事：排在豆沙身后跟随轨迹走（2.5D 跟班队列）
     const activeCols = FUSION_ORDER.filter((k) => k !== 'dousha' && (run.upgrades[k] || 0) > 0);
-    activeCols.forEach((k) => {
+    if (activeCols.length !== compPts.length) compPts = [];
+    activeCols.forEach((k, i) => {
       const f = FUSIONS[k];
-      const ang = run.time * 0.55 + (Math.PI * 2 * ci) / Math.max(1, activeCols.length);
-      const rad = 42;
-      const cx = sx(p.x) + Math.cos(ang) * rad, cy = sy(p.y) + Math.sin(ang) * rad;
-      const img = companionImg(f.face);
-      g.save();
-      g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2);
-      if (img && img.complete && img.naturalWidth > 0) {
-        g.save(); g.clip(); g.drawImage(img, cx - 11, cy - 11, 22, 22); g.restore();
-      } else {
-        g.fillStyle = f.color; g.fill();
-        g.fillStyle = '#111a33'; g.font = 'bold 11px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(f.short, cx, cy + 0.5);
-      }
-      g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2);
-      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.8; g.stroke();
-      g.restore(); ci++;
+      const idx = (i + 1) * 14;
+      let tx, ty;
+      if (followTrail.length > idx) { tx = followTrail[idx].x; ty = followTrail[idx].y; }
+      else { tx = p.x - (p.facingX || 1) * (44 + i * 20); ty = p.y - (p.facingY || 0) * (44 + i * 20); }
+      let cp = compPts[i];
+      if (!cp) { cp = compPts[i] = { x: tx, y: ty }; }
+      cp.x += (tx - cp.x) * 0.16;
+      cp.y += (ty - cp.y) * 0.16;
+      chars.push({ y: cp.y, kind: 'c', cp, f, i });
     });
+    chars.push({ y: p.y, kind: 'p' });
+    chars.sort((a, b) => a.y - b.y);
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      if (c.kind === 'e') drawEnemy(g, c.e, c.x, c.ey);
+      else if (c.kind === 'c') drawCompanion(g, sx(c.cp.x), sy(c.cp.y), c.f, c.i);
+      else drawPlayer(g, p, sx(p.x), sy(p.y));
+    }
     // 露蒂丝环绕鸽鸽
     const rl = getLevel(run, 'rutice');
     if (rl > 0) {
@@ -1956,14 +2024,114 @@
       g.save(); g.fillStyle = b.color; g.beginPath(); g.arc(x, y, b.r, 0, Math.PI * 2); g.fill();
       g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.stroke(); g.restore();
     }
+    // 漂浮伤害数字（按伤害大小显示不同字号，暴击更大更金）
+    drawDamageTexts(g, sx, sy);
+    g.restore();
+    // 受击红色晕影（攻击反馈）
+    if (p.hurtFlash > 0) {
+      const a = clamp(p.hurtFlash / 0.3, 0, 1);
+      const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.62);
+      vg.addColorStop(0, 'rgba(255,60,90,0)');
+      vg.addColorStop(1, 'rgba(255,60,90,' + (0.4 * a).toFixed(3) + ')');
+      g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    }
     // 屏幕 UI：血条 / 经验条 / Boss 血条 / 提示
     drawCanvasHud(g, W, H);
   }
-  function drawTitleScene(g, W, H) {
-    // 简单竹林剪影
+  // 2.5D 阴影
+  function drawShadow(g, x, y, r) {
     g.save();
-    for (let i = 0; i < 8; i++) {
-      const x = 70 + i * 118 + (i % 2) * 28;
+    g.fillStyle = 'rgba(4,8,22,.34)';
+    g.beginPath();
+    g.ellipse(x, y + r * 0.82, r * 0.95, Math.max(3, r * 0.36), 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  function dmgFontSize(v, crit) {
+    let s = v < 25 ? 15 : v < 100 ? 19 : v < 400 ? 24 : v < 1500 ? 30 : 36;
+    if (crit) s += 6;
+    return s;
+  }
+  function drawDamageTexts(g, sx, sy) {
+    const arr = run && run.damageTexts;
+    if (!arr || !arr.length) return;
+    g.save();
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i];
+      const prog = clamp(d.t / d.dur, 0, 1);
+      const alpha = prog < 0.65 ? 1 : 1 - (prog - 0.65) / 0.35;
+      const size = dmgFontSize(d.v, d.crit);
+      g.globalAlpha = alpha;
+      g.font = '900 ' + size + 'px "Microsoft YaHei", sans-serif';
+      const x = sx(d.x), y = sy(d.y) - prog * 18;
+      const label = (d.player ? '-' : '') + d.v + (d.crit ? '!' : '');
+      g.lineWidth = 4; g.strokeStyle = 'rgba(10,14,32,.85)';
+      g.strokeText(label, x, y);
+      g.fillStyle = d.player ? '#ff6b81' : (d.crit ? '#ffd166' : '#ffffff');
+      g.fillText(label, x, y);
+    }
+    g.restore();
+  }
+  // 敌人：受击白闪 + 受击膨胀 + 地面阴影 + 上下浮动
+  function drawEnemy(g, e, x, y) {
+    const rr = e.r * (e.pop > 0 ? 1 + 0.16 * e.pop : 1);
+    const cy = y + Math.sin(run.time * 6 + (e.id % 97) * 0.65) * 1.6;
+    drawShadow(g, x, y, e.r);
+    g.save();
+    g.fillStyle = e.color; g.globalAlpha = 0.88;
+    g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1; g.lineWidth = e.boss ? 4 : (e.elite ? 3 : 1.5); g.strokeStyle = e.boss ? '#fff2b2' : (e.elite ? '#ffe08a' : 'rgba(255,255,255,.5)');
+    g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.stroke();
+    if (e.flash > 0) {
+      g.fillStyle = 'rgba(255,255,255,' + (0.75 * Math.min(1, e.flash / 0.12)).toFixed(3) + ')';
+      g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.fill();
+    }
+    if (e.marked > 0) {
+      g.strokeStyle = '#d7b8ff'; g.lineWidth = 2; g.setLineDash([4, 4]);
+      g.beginPath(); g.arc(x, cy, rr + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    }
+    g.fillStyle = '#10162e'; g.font = 'bold ' + Math.max(10, Math.min(20, rr * 0.78)) + 'px "Microsoft YaHei",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e.label, x, cy + 0.5);
+    if (e.elite || e.boss) {
+      const w = Math.max(42, rr * 2.2), h = 5;
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - w / 2, cy - rr - 12, w, h);
+      g.fillStyle = e.boss ? '#ffe08a' : '#ff9cc2'; g.fillRect(x - w / 2, cy - rr - 12, w * clamp(e.hp / e.maxHp, 0, 1), h);
+    }
+    if (e.stun > 0) {
+      g.font = '12px sans-serif'; g.fillText('💫', x + rr * 0.8, cy - rr * 0.8);
+    }
+    g.restore();
+  }
+  // 合体同事：跟在豆沙身后的 2.5D 跟班
+  function drawCompanion(g, x, y, f, i) {
+    const r = 13;
+    drawShadow(g, x, y, r);
+    const cy = y - 4 + Math.sin(run.time * 5 + i * 1.7) * 2;
+    const img = companionImg(f.face);
+    g.save();
+    g.beginPath(); g.arc(x, cy, r, 0, Math.PI * 2);
+    if (img && img.complete && img.naturalWidth > 0) {
+      g.save(); g.clip();
+      const s = Math.min(img.naturalWidth, img.naturalHeight);
+      g.drawImage(img, (img.naturalWidth - s) / 2, 0, s, s, x - r, cy - r, r * 2, r * 2);
+      g.restore();
+    } else {
+      g.fillStyle = f.color; g.fill();
+      g.fillStyle = '#111a33'; g.font = 'bold 12px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(f.short, x, cy + 0.5);
+    }
+    g.beginPath(); g.arc(x, cy, r, 0, Math.PI * 2);
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.8; g.stroke();
+    g.restore();
+  }
+  function drawTitleScene(g, W, H) {
+    // 简单竹林剪影（按视野宽度铺开）
+    const cols = Math.max(8, Math.round(W / 120));
+    const step = W / cols;
+    g.save();
+    for (let i = 0; i < cols; i++) {
+      const x = step * i + step * 0.5 + (i % 2) * step * 0.16;
       g.fillStyle = 'rgba(126,224,129,.07)'; g.fillRect(x, 0, 10, H);
       g.fillStyle = 'rgba(126,224,129,.1)';
       for (let y = 60; y < H; y += 118) { g.beginPath(); g.ellipse(x + 30, y, 28, 7, -0.5, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(x - 22, y + 52, 24, 6, 0.5, 0, Math.PI * 2); g.fill(); }
@@ -1972,6 +2140,8 @@
   }
   function drawPlayer(g, p, x, y) {
     g.save();
+    drawShadow(g, x, y, 21);
+    g.translate(0, Math.sin(run.time * 6) * 1.6); // 走路浮动
     if ((p.shield || 0) > 0) {
       g.strokeStyle = '#b39ddb'; g.lineWidth = 3; g.globalAlpha = 0.8;
       g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.stroke();
@@ -2024,6 +2194,42 @@
       g.fillStyle = '#fff'; g.font = 'bold 14px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText((def.name || '首领') + (boss.phase === 2 ? ' · 狂暴' : '') + '  ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W / 2, by + 7);
       drawBar(g, bx, by + 18, 380, 13, boss.hp / boss.maxHp, 'rgba(7,12,28,.8)', def.color || '#ff6b6b', 'rgba(255,255,255,.7)');
+      // 首领在屏幕外时画边缘指示箭头
+      const camX = p.x - W / 2, camY = p.y - H / 2;
+      const bsx = boss.x - camX, bsy = boss.y - camY;
+      if (bsx < 20 || bsx > W - 20 || bsy < 20 || bsy > H - 20) {
+        const ang = Math.atan2(bsy - H / 2, bsx - W / 2);
+        const dx = Math.cos(ang), dy = Math.sin(ang);
+        const tx = dx !== 0 ? (W / 2 - 34) / Math.abs(dx) : 1e9;
+        const ty = dy !== 0 ? (H / 2 - 34) / Math.abs(dy) : 1e9;
+        const t = Math.min(tx, ty);
+        g.save();
+        g.translate(W / 2 + dx * t, H / 2 + dy * t);
+        g.rotate(ang);
+        g.fillStyle = def.color || '#ff6b6b';
+        g.beginPath(); g.moveTo(15, 0); g.lineTo(-9, -10); g.lineTo(-9, 10); g.closePath(); g.fill();
+        g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+        g.restore();
+      }
+    } else {
+      // 下一位首领登场预警（参考主流幸存者的 BOSS INCOMING 提示）
+      let nextBoss = null;
+      for (let i = 0; i < BOSS_SCHEDULE.length; i++) {
+        const b = BOSS_SCHEDULE[i];
+        if (!run.spawnedBosses[b.key]) { nextBoss = b; break; }
+      }
+      if (nextBoss) {
+        const remain = nextBoss.t - run.time;
+        if (remain <= 12 && remain > 0) {
+          const def = BOSS_DEFS[nextBoss.key];
+          g.save();
+          g.globalAlpha = 0.55 + Math.sin(run.time * 9) * 0.45;
+          g.fillStyle = '#ffb35c'; g.font = 'bold 16px "Microsoft YaHei",sans-serif';
+          g.textAlign = 'center'; g.textBaseline = 'top';
+          g.fillText('⚠ ' + (def.name || '首领') + ' 即将登场 · ' + Math.ceil(remain) + 's', W / 2, 46);
+          g.restore();
+        }
+      }
     }
     // 生存进度（左上角，避开首领血条）
     if (run.time < FINAL_BOSS_TIME) {
@@ -2050,7 +2256,8 @@
     if (pointer && pointer.active) {
       const dx = pointer.cx - pointer.ox, dy = pointer.cy - pointer.oy;
       const d = hypot(dx, dy);
-      if (d > 8) { const m = Math.min(1, d / 46); x += (dx / d) * m; y += (dy / d) * m; }
+      const reach = pointer.touch ? 52 : 46;
+      if (d > 8) { const m = Math.min(1, d / reach); x += (dx / d) * m; y += (dy / d) * m; }
     }
     const l = hypot(x, y);
     if (l > 1) { x /= l; y /= l; }
@@ -2075,21 +2282,46 @@
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(code) >= 0) e.preventDefault();
   }
   function onKeyUp(e) { keys[e.code] = false; }
+  // 手机虚拟摇杆：触摸点作为摇杆基座，手指推动圆头移动
+  function showStick(cx, cy) {
+    const st = $('sv-stick');
+    if (!st || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    st.hidden = false;
+    st.style.left = (cx - rect.left) + 'px';
+    st.style.top = (cy - rect.top) + 'px';
+    moveKnob(0, 0);
+  }
+  function moveKnob(dx, dy) {
+    const st = $('sv-stick');
+    if (!st || st.hidden) return;
+    const k = st.firstElementChild;
+    if (!k) return;
+    const d = hypot(dx, dy);
+    const m = d > 0 ? Math.min(1, d / 52) * 33 : 0;
+    k.style.transform = 'translate(' + (d > 0 ? (dx / d) * m : 0).toFixed(1) + 'px,' + (d > 0 ? (dy / d) * m : 0).toFixed(1) + 'px)';
+  }
+  function hideStick() {
+    const st = $('sv-stick');
+    if (st) st.hidden = true;
+  }
   function onPointerDown(e) {
     if (!active) return;
     if (!canvas) return;
     if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
-    const rect = canvas.getBoundingClientRect();
-    pointer = { active: true, pointerId: e.pointerId, ox: e.clientX, oy: e.clientY, cx: e.clientX, cy: e.clientY };
+    const touch = e.pointerType !== 'mouse';
+    pointer = { active: true, touch, pointerId: e.pointerId, ox: e.clientX, oy: e.clientY, cx: e.clientX, cy: e.clientY };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    if (touch) showStick(e.clientX, e.clientY);
     e.preventDefault();
   }
   function onPointerMove(e) {
     if (!pointer || !pointer.active || pointer.pointerId !== e.pointerId) return;
     pointer.cx = e.clientX; pointer.cy = e.clientY;
+    if (pointer.touch) moveKnob(e.clientX - pointer.ox, e.clientY - pointer.oy);
   }
   function onPointerUp(e) {
-    if (pointer && pointer.pointerId === e.pointerId) pointer.active = false;
+    if (pointer && pointer.pointerId === e.pointerId) { pointer.active = false; hideStick(); }
   }
   function bindUI() {
     if (uiBound) return;
@@ -2102,7 +2334,18 @@
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerUp);
-    window.addEventListener('blur', () => { keys = {}; if (pointer) pointer.active = false; });
+    window.addEventListener('blur', () => { keys = {}; if (pointer) pointer.active = false; hideStick(); });
+    // 全屏自适应：容器尺寸变化（转屏、窗口缩放、弹窗布局）时重算画布
+    try {
+      const stage = canvas.parentElement;
+      if (stage && typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => { try { resizeCanvas(); } catch (err) {} });
+        ro.observe(stage);
+      } else {
+        window.addEventListener('resize', resizeCanvas);
+      }
+    } catch (err) { window.addEventListener('resize', resizeCanvas); }
+    window.addEventListener('orientationchange', resizeCanvas);
   }
   function frame(ts) {
     if (!active) return;
@@ -2112,6 +2355,7 @@
     lastTs = ts;
     if (dt > 0.08) dt = 0.08;
     if (run && run.stage === 'playing') {
+      if (run.viewW !== viewW) { run.viewW = viewW; run.viewH = viewH; }
       step(run, dt, readInput());
       if (run.stage === 'levelup') showChoices();
       if (run.stage === 'result') showResult();
@@ -2140,17 +2384,22 @@
     const fusionWrap = $('sv-fusions'); if (fusionWrap) fusionWrap.innerHTML = '';
     const itemsWrap = $('sv-items'); if (itemsWrap) { itemsWrap.hidden = true; itemsWrap.innerHTML = ''; }
     lastHud = ''; lastFusions = ''; lastItems = ''; resultShownFor = null;
+    followTrail = []; compPts = [];
     showTitle();
     updateHud(true);
+    resizeCanvas();
     draw();
     if (rafId) cancelAnimationFrame(rafId);
     lastTs = 0;
     rafId = requestAnimationFrame(frame);
+    // 弹窗布局稳定后再算一次，避免动画期间尺寸不准
+    requestAnimationFrame(() => { try { resizeCanvas(); draw(); } catch (e) {} });
   }
   function closeUI() {
     active = false;
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     keys = {}; pointer = null;
+    hideStick();
   }
 
   function boot() {
