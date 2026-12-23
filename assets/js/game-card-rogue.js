@@ -7,11 +7,11 @@
   // ---------------------------------------------------------------------------
   // 基础工具
   // ---------------------------------------------------------------------------
-  // 难度 N1～N10：每级只写这一级新加或改掉的规则，前面各级的规则都继续生效
+  // 难度 N1～N15：每级只写这一级新加或改掉的规则，前面各级的规则都继续生效
   // hp、dmg 敌人生命和伤害倍率；elite、rest 岔路上精英和休整点出现的权重；start 开局生命比例；curse 牌组里的废牌数
-  // str 精英和首领开场的力量；gold 战斗金币倍率；bossHeal 打完首领回复已损失生命的比例；twoBoss 第三幕连打两名首领；score 得分倍率
+  // str 精英和首领开场的力量；foeStr 普通敌人开场的力量；maxHp 玩家最大生命倍率；price 商店价格倍率；bossHard 首领的特殊规则加强；nightmare 噩梦模式；gold 战斗金币倍率；bossHeal 打完首领回复已损失生命的比例；twoBoss 第三幕连打两名首领；score 得分倍率
   const LEVELS = [
-    { hp: 1, dmg: 1, elite: 38, rest: 28, start: 1, curse: 0, str: 0, gold: 1, startGold: 45, twoBoss: false, bossHeal: 1, score: 1 },
+    { hp: 1, dmg: 1, elite: 38, rest: 28, start: 1, curse: 0, str: 0, gold: 1, startGold: 45, twoBoss: false, bossHeal: 1, foeStr: 0, maxHp: 1, price: 1, bossHard: false, nightmare: false, score: 1 },
     { elite: 60, score: 1.05 },
     { hp: 1.15, score: 1.1 },
     { start: 0.85, bossHeal: 0.8, score: 1.2 },
@@ -21,14 +21,34 @@
     { gold: 0.75, startGold: 35, rest: 14, score: 1.65 },
     { hp: 1.28, dmg: 1.2, score: 1.9 },
     { twoBoss: true, score: 2.15 },
+    { maxHp: 0.92, score: 2.4 },
+    { price: 1.2, score: 2.65 },
+    { foeStr: 1, score: 2.95 },
+    { curse: 2, score: 3.25 },
+    { bossHard: true, score: 3.6 },
+    { nightmare: true, score: 5 },
   ];
   const DIFFS = {};
   LEVELS.reduce(function (prev, add, i) {
-    const d = Object.assign({}, prev, add, { id: 'n' + (i + 1), name: 'N' + (i + 1), level: i + 1, added: i ? Object.keys(add) : [] });
+    const d = Object.assign({}, prev, add, add.nightmare ? { id: 'nightmare', name: '噩梦' } : { id: 'n' + (i + 1), name: 'N' + (i + 1) }, { level: i + 1, added: i ? Object.keys(add) : [] });
     DIFFS[d.id] = d;
     return d;
   }, {});
   const DIFF_IDS = Object.keys(DIFFS);
+  // 噩梦模式，参考杀戮尖塔 2 的恐惧模式：N15 的规则全开，再加三条。
+  // 1. 每一幕的小怪和精英都带上本幕首领的一个能力（OMENS，键是首领编号），第三幕看第二名首领，打首领时不生效
+  // 2. 首领自己再强化一次（FOE_BOOST）  3. 进第二幕、第三幕时每人牌组再多一张黑历史
+  const OMENS = {
+    boss_seki: { name: '无糖可乐', desc: '每两回合，每个敌人力量 +1' },
+    boss_jiji: { name: '秧歌伴舞', desc: '每场战斗多一只伴舞秧歌星' },
+    boss_sleep: { name: '社恐', desc: '每名玩家一回合打出 3 张牌以后，每再打一张，每个敌人获得 3 点格挡' },
+    boss_haruka: { name: '裹被子', desc: '' },
+    boss_yuka: { name: '课前没收', desc: '第一回合，每名玩家少抽 2 张牌' },
+    boss_404: { name: '读心', desc: '第二回合开始时，每名玩家获得 2 层虚弱和 1 层易伤' },
+    boss_shengge: { name: '高音', desc: '每回合结束时，每名玩家受到伤害，第一回合 1 点，之后每回合多 1 点，格挡能挡住' },
+  };
+  const OMEN_BLOCK = 4, OMEN_SHY = 3, OMEN_WEAK = 2, OMEN_VULN = 1;
+  const FOE_BOOST = { boss_seki: { str: 2 }, boss_jiji: { call: 1 } }, FOE_BOOST_HP = 1.08;
   // 这一级实际生效的规则，fresh 表示是这一级新加的
   function levelRules(d) {
     const pct = function (x) { return Math.round(Math.abs(x - 1) * 100) + '%'; };
@@ -39,7 +59,14 @@
     add('dmg', d.dmg > 1, '敌人伤害 +' + pct(d.dmg));
     add('gold', d.gold < 1, '战斗金币少 ' + pct(d.gold) + '，休整点更少');
     add('str', d.str > 0, '精英和首领开场有 ' + d.str + ' 点力量');
-    add('curse', d.curse > 0, '牌组多一张打不出的「' + CARDS.x_past.name + '」');
+    add('curse', d.curse > 0, '牌组多 ' + d.curse + ' 张打不出的「' + CARDS.x_past.name + '」');
+    add('maxHp', d.maxHp < 1, '最大生命少 ' + pct(d.maxHp));
+    add('price', d.price > 1, '商店的牌、遗物和删牌贵 ' + pct(d.price));
+    add('foeStr', d.foeStr > 0, '普通敌人开场有 ' + d.foeStr + ' 点力量');
+    add('bossHard', d.bossHard, '首领的特殊规则更难应付');
+    add('nightmare', d.nightmare, '小怪和精英都带上本幕首领的一个能力');
+    add('nightmare', d.nightmare, '首领更强：星汐Seki 多 2 点力量，东爱璃Lovely 多叫一只秧歌星，其他首领生命再 +' + Math.round((FOE_BOOST_HP - 1) * 100) + '%');
+    add('nightmare', d.nightmare, '进第二幕、第三幕时，牌组各再多一张「' + CARDS.x_past.name + '」');
     add('bossHeal', d.bossHeal < 1, '打完首领只回失去生命的 ' + Math.round(d.bossHeal * 100) + '%');
     add('start', d.start < 1, '开局少 ' + pct(d.start) + ' 生命');
     add('elite', d.elite > LEVELS[0].elite, '精英更常出现');
@@ -383,8 +410,8 @@
   defCard({ id: 'n_peek', name: '观众围观', cls: 'neutral', type: 'skill', rarity: 'uncommon', cost: 1, emote: '只是在看你_扶脸_.gif', target: 'none',
     base: { draw: 2 }, up: { draw: 3 }, desc: v => `抽 ${v.draw} 张牌。`, play: ctx => ctx.draw(ctx.v.draw) });
   defCard({ id: 'n_ad', name: '广告弹窗', cls: 'neutral', type: 'attack', rarity: 'common', cost: 1, emote: '小电视_摇摇晃晃.jpg', target: 'enemy',
-    base: { dmg: 8, gold: 8 }, up: { dmg: 11, gold: 10 }, desc: v => `造成 ${v.dmg} 点伤害，获得 ${v.gold} 金币。`,
-    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); ctx.gold(ctx.v.gold); } });
+    base: { dmg: 8, gold: 15 }, up: { dmg: 11, gold: 20 }, desc: v => `造成 ${v.dmg} 点伤害。用它击倒目标时，获得 ${v.gold} 金币，战斗中途叫来的敌人不算。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); if (ctx.target.hp <= 0 && !ctx.target.summoned) ctx.gold(ctx.v.gold); } });
   defCard({ id: 'n_charge', name: '充电宝', cls: 'neutral', type: 'skill', rarity: 'uncommon', cost: 0, emote: '举手.jpg', target: 'none', exhaust: true,
     base: { energy: 1 }, up: { energy: 1, draw: 1 }, desc: v => `获得 ${v.energy} 点能量${v.draw ? `，抽 ${v.draw} 张牌` : ''}。消耗。`,
     play: ctx => { ctx.energy(ctx.v.energy); if (ctx.v.draw) ctx.draw(ctx.v.draw); } });
@@ -679,12 +706,12 @@
     drip: { name: '打吊针', hint: '你每出一张牌都要挨一针',
       count: function (e) { return e.drip; },
       desc: function (e) { return '你每打出一张牌，受到 ' + e.drip + ' 点伤害，格挡能挡住。她每次「鸽鸽上线」，这个伤害 +1'; } },
-    call: { name: '召集', hint: '半血时会叫来两只秧歌星',
+    call: { name: '召集', hint: '半血时会叫来几只秧歌星',
       count: function () { return null; },
-      desc: function (e) { return e.phase >= 2 ? '两只秧歌星已经到场。打倒东爱璃，它们会跟着离场' : '生命掉到一半时叫来两只秧歌星。打倒东爱璃，它们会跟着离场'; } },
+      desc: function (e) { return (e.phase >= 2 ? '一二三'[e.phase2.summon.length - 1].replace('二', '两') + '只秧歌星已经到场。' : '生命掉到一半时叫来' + '一二三'[e.phase2.summon.length - 1].replace('二', '两') + '只秧歌星' + (e.hard ? '，各带 ' + HARD_CALL + ' 点力量。' : '。')) + '打倒东爱璃，它们会跟着离场'; } },
     cola: { name: '可乐', hint: '每三回合喝一罐可乐，越拖越疼',
       count: function (e) { return (3 - e.turns % 3) % 3 || null; },
-      desc: function (e) { const n = (3 - e.turns % 3) % 3; return '每三回合喝一罐无糖可乐，力量 +3。' + (n ? n + ' 回合后喝下一罐' : '这回合就喝'); } },
+      desc: function (e) { const n = (3 - e.turns % 3) % 3; return '每三回合喝一罐无糖可乐，力量 +' + e.moves.find(function (m) { return m.every; }).buffStr + '。' + (n ? n + ' 回合后喝下一罐' : '这回合就喝'); } },
     shy: { name: '社恐', hint: '一回合出牌太多，她会不停加格挡',
       count: function (e, p) { return Math.max(0, SHY_FREE - (p && p.flags.cardsPlayedThisTurn || 0)); },
       desc: function (e, p) { const n = Math.max(0, SHY_FREE - (p && p.flags.cardsPlayedThisTurn || 0)); return '每名玩家一回合打出 ' + SHY_FREE + ' 张牌后，每再打出一张，她获得 ' + e.need + ' 点格挡。' + (n ? '这回合还能放心打 ' + n + ' 张' : '她已经警觉了'); } },
@@ -702,6 +729,8 @@
       desc: function (e) { return '每三回合起音一次，下一回合放出高音爆发。爆发前让她失去 ' + e.need + ' 点生命就能打断，' + (e.intent && e.intent.move.chained ? '现在还差 ' + Math.max(0, e.need - e.tn) + ' 点' : '起音后开始计算'); } },
   };
   const SHY_FREE = 3, SHY_BLOCK = 7, NAP_TURNS = 3, NAP_BLOCK = 45, SEIZE_NEED = 18, LUDI_LIMIT = 100, SONG_NEED = 46, READ_PCT = [12, 8, 6, 5];
+  // N15 起首领特殊规则的加强倍数，限号是越低越难
+  const HARD_NEED = { limit: 0.85, seize: 1.35, song: 1.3, shy: 1.4, read: 1.4 }, HARD_NAP = 1.3, HARD_CALL = 2;
   // 最终首领：第一回合体检，之后两招攻击、一次鸽鸽上线，循环
   ENEMIES.boss_ludi = { id: 'boss_ludi', name: '露蒂丝Rutice', emote: 'card-rogue/boss-ludi.webp', hp: 420, boss: true, noActScale: true, trait: 'limit', trait2: 'drip',
     moves: [
@@ -983,7 +1012,8 @@
     rawPlayers.forEach((rp, i) => {
       const cls = CLASSES[rp.cls] ? rp.cls : 'brawler';
       let nm = String(rp.name == null ? '' : rp.name).trim().slice(0, 12) || ('队员' + (i + 1));
-      const p = { id: i + 1, name: nm, cls, auto: !!rp.auto, hp: Math.floor(CLASSES[cls].hp * diff.start), maxHp: CLASSES[cls].hp, deck: [] };
+      const maxHp = Math.floor(CLASSES[cls].hp * diff.maxHp);
+      const p = { id: i + 1, name: nm, cls, auto: !!rp.auto, hp: Math.floor(maxHp * diff.start), maxHp: maxHp, deck: [] };
       STARTING_DECKS[cls].forEach(id => p.deck.push(makeCardInst(run, id, false)));
       for (let k = 0; k < diff.curse; k++) p.deck.push(makeCardInst(run, 'x_past', false));
       run.players.push(p);
@@ -1002,7 +1032,7 @@
   }
   // 结算单：lines 是逐项得分，total 是乘完难度倍率的总分。通关才算的成就只在 victory 时列出
   function scoreSheet(run, victory) {
-    const T = run.tally, diff = DIFFS[run.difficulty] || DIFFS.n1, n = run.players.length;
+    const T = run.tally, factor = (DIFFS[run.difficulty] || DIFFS.n1).score, n = run.players.length;
     const lines = [];
     const add = function (name, note, pts, bonus) { if (pts > 0) lines.push({ name: name, note: note, pts: pts, bonus: !!bonus }); };
     const tier = function (list, v) { const hit = list.find(function (t) { return v >= t[0]; }); return hit ? hit[1] : 0; };
@@ -1035,7 +1065,7 @@
       if (rounds <= SCORE.fast.need) add('速战速决', rounds + ' 回合通关', SCORE.fast.pts, true);
     }
     const sum = lines.reduce(function (a, l) { return a + l.pts; }, 0);
-    return { lines: lines, sum: sum, factor: diff.score, total: Math.floor(sum * diff.score) };
+    return { lines: lines, sum: sum, factor: factor, total: Math.floor(sum * factor) };
   }
   function finalScoreOf(run) {
     return run.result ? run.result.score : scoreSheet(run, !!run.cleared).total;
@@ -1047,6 +1077,12 @@
   // ---------------------------------------------------------------------------
   // 地图节点
   // ---------------------------------------------------------------------------
+  // 噩梦模式里这一幕的小怪和精英带哪个首领的能力。第三幕连打两名首领，看第二名
+  function actOmen(run) {
+    if (!(DIFFS[run.difficulty] || DIFFS.n1).nightmare || run.act > LAST_ACT) return null;
+    const first = run.bossByAct[run.act];
+    return run.act === LAST_ACT && !run.secondBoss ? currentAct(run).bosses.find(k => k !== first) : first;
+  }
   function genChoices(run) {
     const act = currentAct(run);
     if (run.step >= act.steps) return [{ type: 'boss' }];
@@ -1125,6 +1161,13 @@
     for (let i = startIdx; i < B.players.length; i++) if (!B.players[i].down && B.players[i].hp > 0) return B.players[i];
     return null;
   }
+  function foeBlockMult(run, def) {
+    return (def.noActScale ? 1 : ACT_HP[Math.min(run.act, ACT_HP.length) - 1]) * (DIFFS[run.difficulty] || DIFFS.n1).hp * (1 + (run.players.length - 1) * 0.7);
+  }
+  // 裹被子的格挡随幕数、难度和人数变，直接写出数字
+  function omenDesc(key, blockMult) {
+    return key === 'boss_haruka' ? '每回合结束时，每个敌人获得 ' + Math.round(OMEN_BLOCK * blockMult) + ' 点格挡' : OMENS[key].desc;
+  }
   function spawnEnemy(run, key, idx) {
     const def = ENEMIES[key];
     if (!def) throw new Error('未知敌人: ' + key);
@@ -1135,18 +1178,22 @@
     const actDmg = def.noActScale ? 1 : ACT_DMG[actIdx];
     const crowd = CROWD[n];
     const hpScale = 1 + (n - 1) * crowd.hp * (def.boss ? 1.55 : def.elite ? 1.5 : 1.45);
-    const hp = Math.max(1, Math.round(def.hp * actHp * diff.hp * hpScale));
-    const blockMult = (def.noActScale ? 1 : ACT_HP[actIdx]) * diff.hp * (1 + (n - 1) * 0.7);
+    const hp = Math.max(1, Math.round(def.hp * actHp * diff.hp * hpScale * (diff.nightmare && def.boss && !FOE_BOOST[key] ? FOE_BOOST_HP : 1)));
+    const boost = diff.nightmare && FOE_BOOST[key] || {};
+    const hard = !!(def.boss && diff.bossHard); // N15：首领的特殊规则加强
+    const blockMult = foeBlockMult(run, def);
     return {
       id: idx + 1, key, name: def.name, emote: def.emote, elite: !!def.elite, boss: !!def.boss,
-      hp, maxHp: hp, block: 0, strength: def.elite || def.boss ? diff.str : 0, weak: 0, vulnerable: 0, poison: 0, stun: 0,
-      phase: 1, phase2: def.phase2 || null, moves: def.moves,
+      hp, maxHp: hp, block: 0, strength: (def.elite || def.boss ? diff.str : diff.foeStr) + (boost.str || 0), weak: 0, vulnerable: 0, poison: 0, stun: 0,
+      phase: 1, phase2: boost.call ? Object.assign({}, def.phase2, { summon: def.phase2.summon.concat(def.phase2.summon[0]) }) : def.phase2 || null, hard: hard,
+      moves: hard && def.trait === 'cola' ? def.moves.map(m => m.every ? Object.assign({}, m, { buffStr: m.buffStr + 1 }) : m) : def.moves,
       dmgMult: crowd.dmg * diff.dmg * actDmg * (1 + (n - 1) * (def.boss ? 0.66 : 0.58)),
       aoeMult: crowd.aoe * diff.dmg * actDmg * (1 + (n - 1) * 0.34),
       blockMult: blockMult, lastMove: null, intent: null,
       trait: def.trait || null, trait2: def.trait2 || null, drip: def.trait2 === 'drip' ? 1 : 0, turns: 0, tn: 0, read: 0, next: null, wait: false,
       asleep: def.trait === 'nap' ? NAP_TURNS : 0,
-      need: def.trait === 'limit' ? Math.round(LUDI_LIMIT * diff.hp * hpScale) : def.trait === 'seize' ? Math.round(SEIZE_NEED * diff.hp) : def.trait === 'song' ? Math.round(SONG_NEED * diff.hp * (1 + (n - 1) * 0.6)) : def.trait === 'shy' ? Math.round(SHY_BLOCK * diff.hp) : def.trait === 'read' ? READ_PCT[n - 1] : 0,
+      need: Math.round((hard ? HARD_NEED[def.trait] || 1 : 1) * (def.trait === 'limit' ? LUDI_LIMIT * diff.hp * hpScale : def.trait === 'seize' ? SEIZE_NEED * diff.hp
+        : def.trait === 'song' ? SONG_NEED * diff.hp * (1 + (n - 1) * 0.6) : def.trait === 'shy' ? SHY_BLOCK * diff.hp : def.trait === 'read' ? READ_PCT[n - 1] : 0)),
     };
   }
   function rollEnemyIntent(run, B, e) {
@@ -1225,9 +1272,11 @@
     };
   }
   function startBattle(run, enemyKeys, kind) {
+    const omen = kind === 'boss' ? null : actOmen(run);
+    if (omen === 'boss_jiji') enemyKeys = enemyKeys.concat('dancer');
     const B = {
       round: 0, active: 0, players: [], enemies: [], kind: kind || 'battle',
-      over: false, tauntId: null, log: [], kindLabel: kind || 'battle',
+      over: false, tauntId: null, log: [], kindLabel: kind || 'battle', omen: omen,
     };
     run.battleCount += 1;
     run.players.forEach((rp, i) => {
@@ -1243,7 +1292,7 @@
       B.players.push(bp);
     });
     enemyKeys.forEach((key, i) => B.enemies.push(spawnEnemy(run, key, i)));
-    B.enemies.forEach(e => { if (e.asleep) e.block = Math.round(NAP_BLOCK * e.blockMult); });
+    B.enemies.forEach(e => { if (e.asleep) e.block = Math.round(NAP_BLOCK * e.blockMult * (e.hard ? HARD_NAP : 1)); });
     // 遗物：战斗开始效果
     if (hasRelic(run, 'r_glove')) B.players.forEach(p => { p.combo += 2; });
     if (hasRelic(run, 'r_amp')) B.players.forEach(p => { p.strength += 2; });
@@ -1338,6 +1387,7 @@
       logBattle(run, B, e.phase2.text);
       (e.phase2.summon || []).forEach(key => {
         const s = spawnEnemy(run, key, B.enemies.length);
+        s.summoned = true; s.strength = e.hard ? HARD_CALL : 0;
         rollEnemyIntent(run, B, s);
         s.wait = !!B.acting; // 敌人行动途中叫来的，等下一回合再动手
         B.enemies.push(s);
@@ -1368,7 +1418,7 @@
     return Math.max(0, dmg);
   }
   function attackEnemy(run, B, p, e, base) {
-    if (!e || e.hp <= 0) return 0;
+    if (!e || e.hp <= 0 || p.down) return 0;
     const dmg = calcPlayerHit(run, p, e, base);
     const dealt = damageEnemy(run, B, e, dmg);
     run.tally.maxHit = Math.max(run.tally.maxHit, dmg);
@@ -1489,6 +1539,7 @@
     const maxE = 3 + (hasRelic(run, 'r_bottle') ? 1 : 0);
     p.energy = maxE + (p.bonusNextEnergy || 0);
     p.bonusNextEnergy = 0;
+    if (B.omen === 'boss_404' && B.round === 2) { p.weak += OMEN_WEAK; p.vulnerable += OMEN_VULN; logBattle(run, B, `${p.name} 被读心，获得 ${OMEN_WEAK} 层虚弱和 ${OMEN_VULN} 层易伤`); }
     // 回合开始遗物格挡
     let startBlock = 0;
     if (hasRelic(run, 'r_shell')) startBlock += 3;
@@ -1496,6 +1547,7 @@
     if (startBlock > 0) gainBlock(p, startBlock);
     // 抽牌
     let drawN = 5 + (hasRelic(run, 'r_shades') && B.round % 2 === 0 ? 1 : 0) - (hasRelic(run, 'r_bottle') ? 1 : 0);
+    if (B.omen === 'boss_yuka' && B.round === 1) drawN -= 2;
     drawN = Math.max(1, drawN);
     drawN += (p.bonusNextDraw || 0);
     p.bonusNextDraw = 0;
@@ -1585,7 +1637,7 @@
       },
       heal: (n) => healBattlePlayer(p, n),
       healAll: (n) => { alivePlayers(B).forEach(x => healBattlePlayer(x, n)); },
-      gold: (n) => { addGold(run, n); },
+      gold: (n) => { addGold(run, n); logBattle(run, B, `${p.name} 获得 ${n} 金币`); },
       taunt: () => { B.tauntId = p.id; },
     };
   }
@@ -1635,6 +1687,7 @@
     if (hasRelic(run, 'r_stick') && p.flags.cardsPlayedThisTurn === 1) addFans(p, 1);
     if (hasRelic(run, 'r_band') && p.flags.cardsPlayedThisTurn === 4) gainBlock(p, 4);
     aliveEnemies(B).forEach(e => {
+      if (B.omen === 'boss_sleep' && p.flags.cardsPlayedThisTurn > SHY_FREE) e.block += OMEN_SHY;
       if (e.trait === 'shy' && p.flags.cardsPlayedThisTurn > SHY_FREE) e.block += e.need;
       if (e.trait === 'read' && p.flags.lastType === def.type) e.read += 1;
     });
@@ -1711,11 +1764,17 @@
       if (aliveEnemies(B).length === 0) { resolveBattleWin(run, B); return; }
       if (alivePlayers(B).length === 0) { resolveDefeat(run, B); return; }
     }
+    if (B.omen === 'boss_shengge') {
+      alivePlayers(B).forEach(p => damagePlayer(run, B, p, B.round, '高音'));
+      if (alivePlayers(B).length === 0) { resolveDefeat(run, B); return; }
+    }
     B.enemies.forEach(e => {
       if (e.hp <= 0) return;
       if (e.weak > 0) e.weak -= 1;
       if (e.vulnerable > 0) e.vulnerable -= 1;
       e.read = 0;
+      if (B.omen === 'boss_seki' && B.round % 2 === 0) e.strength += 1;
+      if (B.omen === 'boss_haruka') e.block += Math.round(OMEN_BLOCK * e.blockMult);
       if (e.asleep && !--e.asleep) {
         e.block = 0;
         logBattle(run, B, `${e.name} 睡饱了，掀开被窝坐了起来`);
@@ -1845,14 +1904,13 @@
   }
   function finishRun(run, victory) {
     if (run.stage === 'result') return;
-    const diff = DIFFS[run.difficulty] || DIFFS.n1;
     const n = run.players.length;
     const sheet = scoreSheet(run, !!victory);
     run.stage = 'result';
     run.reward = null;
     run.result = {
       victory: !!victory, clinic: run.clinic, score: sheet.total, sheet: sheet,
-      difficulty: run.difficulty, diffName: diff.name, diffFactor: diff.score,
+      difficulty: run.difficulty, diffName: (DIFFS[run.difficulty] || DIFFS.n1).name, diffFactor: sheet.factor,
       players: n,
       act: run.act, actName: currentAct(run).name,
       bosses: run.bossesWon, battles: run.battlesWon, elites: run.elitesWon,
@@ -1927,12 +1985,14 @@
         run.cleared = run.turnsTotal;
       }
       run.act += 1; run.step = 0;
+      const gloom = (DIFFS[run.difficulty] || DIFFS.n1).nightmare && run.act <= LAST_ACT;
+      if (gloom) run.players.forEach(p => p.deck.push(makeCardInst(run, 'x_past', false)));
       const healed = healAfterBoss(run);
       if (hasRelic(run, 'r_map')) run.players.forEach(p => { p.maxHp += 6; p.hp += 6; });
       run.choices = genChoices(run);
       run.stage = 'map';
       run.actIntro = true;
-      pushNotice(run, run.cleared ? `三幕已经通关！三张单子交上去，咕咕诊所开门了，${healed}。` : `进入${currentAct(run).name}，${healed}。`);
+      pushNotice(run, run.cleared ? `三幕已经通关！三张单子交上去，咕咕诊所开门了，${healed}。` : `进入${currentAct(run).name}，${healed}。${gloom ? `每人牌组多了一张「${CARDS.x_past.name}」。` : ''}`);
       return { ok: true, nextAct: true, cleared: !!run.cleared };
     }
     advanceStep(run);
@@ -2074,12 +2134,13 @@
   // 商店
   // ---------------------------------------------------------------------------
   function startShop(run) {
+    const mult = (DIFFS[run.difficulty] || DIFFS.n1).price;
     if (hasRelic(run, 'r_piggy')) addGold(run, 25);
     const cardOpts = genCardReward(run, 5 + (run.act >= 3 ? 1 : 0), run.act >= 2);
     const cards = cardOpts.map(o => {
       const def = CARDS[o.cardId];
       const base = SHOP_CARD_PRICE[def.rarity] || 45;
-      const price = Math.round(base * (1 + 0.12 * (run.act - 1)) * (o.upgraded ? 1.3 : 1));
+      const price = Math.round(base * (1 + 0.12 * (run.act - 1)) * (o.upgraded ? 1.3 : 1) * mult);
       return { cardId: o.cardId, upgraded: !!o.upgraded, price: price, sold: false, eligible: eligibleOwnersForCard(run, o.cardId) };
     });
     const relics = [];
@@ -2089,12 +2150,12 @@
       const id = randomRelicId(run, 'normal');
       if (!id || used[id]) continue;
       used[id] = true;
-      relics.push({ id: id, price: RELICS[id].price, sold: false });
+      relics.push({ id: id, price: Math.round(RELICS[id].price * mult), sold: false });
     }
     run.shop = { cards: cards, relics: relics };
     run.stage = 'shop';
   }
-  function shopRemoveCost(run) { return 35 + (run.shopRemovals || 0) * 20; }
+  function shopRemoveCost(run) { return Math.round((35 + (run.shopRemovals || 0) * 20) * (DIFFS[run.difficulty] || DIFFS.n1).price); }
   function shopBuyCard(run, index, ownerId) {
     if (!run || run.stage !== 'shop' || !run.shop) return { ok: false, error: '当前不在商店' };
     const item = run.shop.cards[index];
@@ -3511,6 +3572,7 @@
       const stats = [
         { label: '最终得分', value: R2.score },
         { label: '上榜分类', value: teamLabel },
+        { label: '难度', value: R2.diffName },
         { label: '走到', value: '第 ' + R2.act + ' 幕' },
         { label: '击败首领', value: R2.bosses + ' / ' + (LAST_ACT + (diff.twoBoss ? 1 : 0)) },
       ];
@@ -3557,6 +3619,7 @@
   // 图标与立牌
   // ---------------------------------------------------------------------------
   const ICONS = {
+    moon: '<path d="M20.500 14.800A9 9 0 119.200 3.500a7.300 7.300 0 0011.300 11.300z"/>',
     ticket: '<path d="M2 6.500A1.500 1.500 0 013.500 5h17A1.500 1.500 0 0122 6.500V10a2 2 0 000 4v3.500a1.500 1.500 0 01-1.500 1.500h-17A1.500 1.500 0 012 17.500V14a2 2 0 000-4zM8 7.500v2h1.600v-2zm0 3.500v2h1.600v-2zm0 3.500v2h1.600v-2z" fill-rule="evenodd"/>',
     record: '<path d="M5 2h12.500A2.500 2.500 0 0120 4.500v15a2.500 2.500 0 01-2.500 2.500H5a1.500 1.500 0 01-1.500-1.500v-17A1.500 1.500 0 015 2zm5.200 5v2.700H7.500v2.600h2.700V15h2.600v-2.700h2.700V9.700h-2.700V7z" fill-rule="evenodd"/>',
     bill: '<path d="M4.500 2l2.500 1.800L9.500 2 12 3.800 14.500 2 17 3.800 19.500 2v20L17 20.200 14.500 22 12 20.200 9.500 22 7 20.200 4.500 22zM8 7.500v2.200h8V7.500zm0 4.800v2.200h5.500v-2.200z" fill-rule="evenodd"/>',
@@ -3744,6 +3807,7 @@
     } else o.horizon = H * ({ map: 0.33, rest: 0.72, lobby: 0.46, shop: 0.4 }[stage] || 0.55);
     o.horizon = Math.round(o.horizon / 6) * 6;
     if (o.front) o.front = Math.round(o.front / 6) * 6;
+    layer.classList.toggle('nightmare', !!(DIFFS[!run || stage === 'lobby' ? UI.room && UI.room.difficulty : run.difficulty] || DIFFS.n1).nightmare);
     const key = [theme, W, H, o.horizon, o.front || 0].join();
     if (layer.dataset.key === key) return;
     layer.dataset.key = key;
@@ -3785,19 +3849,23 @@
     return html;
   }
 
-  // N1～N10：上面一排级别，下面是选中那一级的规则。十级都能直接选
+  // N1～N15：上面一排级别，下面是选中那一级的规则，都能直接选。噩梦模式单独占一行
   function renderLevels(room, isHost) {
     const d = DIFFS[room.difficulty] || DIFFS.n1;
     const rules = levelRules(d);
     let html = '<div class="cr-levels"><div class="cr-level-row" role="group" aria-label="难度">';
     DIFF_IDS.forEach(function (id) {
       const x = DIFFS[id];
+      if (x.nightmare) return;
       html += '<button type="button" class="cr-level' + (x === d ? ' active' : '') + '" aria-pressed="' + (x === d) + '" data-cr-action="set-diff" data-diff="' + id + '">' + x.name + '</button>';
     });
-    html += '</div><div class="cr-level-info"><p class="cr-level-head"><b>' + d.name + '</b><span>得分 ×' + d.score + '</span><span>初始 ' + d.startGold + ' 金币</span></p><ul>';
+    html += '</div><div class="cr-level-info"><p class="cr-level-head"><b>' + d.name + (d.nightmare ? '模式' : '') + '</b><span>得分 ×' + d.score + '</span><span>初始 ' + d.startGold + ' 金币</span></p><ul>';
     if (!rules.length) html += '<li>没有额外规则，第一次玩选这个</li>';
     rules.forEach(function (x) { html += '<li' + (x.fresh ? ' class="fresh"' : '') + '>' + (x.fresh ? '<em>新</em>' : '') + esc(x.text) + '</li>'; });
-    html += '</ul></div></div>';
+    html += '</ul></div>';
+    const nm = DIFFS.nightmare;
+    html += '<button type="button" class="cr-nightmare' + (d === nm ? ' active' : '') + (isHost ? '' : ' cr-locked') + '" aria-pressed="' + (d === nm) + '" data-cr-action="set-diff" data-diff="nightmare"' + tipAttr(Object.keys(OMENS).map(function (k) { return [ENEMIES[k].name + '：' + OMENS[k].name, OMENS[k].desc || '每回合结束时，每个敌人获得格挡']; })) + '>' + icon('moon') + '<b>噩梦模式</b><span>N15 的规则全开，小怪和精英还会带上本幕首领的能力</span><i>得分 ×' + nm.score + '</i></button>';
+    html += '</div>';
     html += '<button type="button" class="cr-btn primary big' + (isHost ? '' : ' cr-locked') + '" data-cr-action="start-run">出发远征</button>';
     return html;
   }
@@ -3835,7 +3903,7 @@
     const act = currentAct(run);
     const inBattle = run.stage === 'battle' && run.battle;
     let html = '<div class="cr-hud">';
-    html += '<span class="cr-hud-title"><span class="cr-hud-act">第' + '一二三四'[run.act - 1] + '幕 </span><span class="cr-hud-place">' + esc(act.short) + '</span><span class="cr-hud-level">' + (DIFFS[run.difficulty] || DIFFS.n1).name + '</span></span>';
+    html += '<span class="cr-hud-title"><span class="cr-hud-act">第' + '一二三四'[run.act - 1] + '幕 </span><span class="cr-hud-place">' + esc(act.short) + '</span><span class="cr-hud-level' + (run.difficulty === 'nightmare' ? ' nightmare' : '') + '">' + (DIFFS[run.difficulty] || DIFFS.n1).name + (run.difficulty === 'nightmare' ? icon('moon') : '') + '</span></span>';
     html += '<span class="cr-steps" role="img" aria-label="第 ' + Math.min(run.step + 1, act.steps + 1) + ' 站，共 ' + (act.steps + 1) + ' 站，最后是首领">';
     for (let i = 0; i < act.steps; i++) html += '<i class="' + (i < run.step ? 'done' : i === run.step ? 'now' : '') + '"></i>';
     html += icon('horn', run.step >= act.steps ? 'now' : '') + '</span>';
@@ -3873,12 +3941,14 @@
   function renderMap(run) {
     const act = currentAct(run);
     const bossDef = ENEMIES[(run.bossByAct && run.bossByAct[run.act]) || act.boss];
-    let html = '<div class="cr-map">';
+    const omen = run.step >= act.steps ? null : actOmen(run);
+    let html = '<div class="cr-map' + (omen ? ' has-omen' : '') + '">';
     html += '<div class="cr-path" id="cr-path"></div>';
     html += '<div class="cr-map-head"><h2 class="cr-title">' + (run.secondBoss ? '最后一名首领' : run.step >= act.steps ? '首领就在前面' : '下一站去哪') + '</h2>';
     if (run.notice && run.notice.text) html += '<p>' + esc(run.notice.text) + '</p>';
     else if (run.step === 0) html += '<p>' + esc(act.intro) + '</p>';
     html += renderSlips(run) + '</div>';
+    if (omen) html += '<p class="cr-omen">' + icon('moon') + '<b>' + OMENS[omen].name + '</b><span>' + omenDesc(omen, foeBlockMult(run, {})) + '</span><i>本幕小怪和精英都有，来自' + (run.act === LAST_ACT ? '第二名首领' : '') + ENEMIES[omen].name + '</i></p>';
     html += '<div class="cr-choices">';
     (run.choices || []).forEach(function (c, i) {
       const meta = NODE_META[c.type] || { icon: 'ask', name: c.type, desc: '' };
@@ -4114,6 +4184,8 @@
     if (res) rows.push([res[1] + ' ' + (u[res[0]] || 0), res[3]]);
     STATUS.forEach(function (s) { if (u[s[0]] > 0) rows.push([s[1] + ' ' + u[s[0]], s[3](u[s[0]])]); });
     unitTraits(u).forEach(function (t) { rows.push([t.name, t.desc(u, activePlayer(UI.run.battle))]); });
+    const omen = !u.cls && OMENS[UI.run.battle.omen];
+    if (omen) rows.push(['噩梦：' + omen.name, omenDesc(UI.run.battle.omen, u.blockMult)]);
     if (u.phase >= 2) rows.push(['狂暴', '生命掉到一半后进入，' + (u.phase2 && u.phase2.str ? '力量更高，' : '') + '还会用新招式']);
     return rows;
   }
@@ -4129,6 +4201,7 @@
       const n = t.count(u, activePlayer(UI.run.battle));
       html += '<span class="cr-stat trait">' + icon(t === TRAITS.drip ? 'needle' : 'crown') + t.name + (n == null ? '' : '<b>' + n + '</b>') + '</span>';
     });
+    if (!u.cls && u.hp > 0 && UI.run.battle.omen) html += '<span class="cr-stat omen">' + icon('moon') + OMENS[UI.run.battle.omen].name + '</span>';
     if (u.phase >= 2) html += '<span class="cr-stat phase">狂暴</span>';
     return '<span class="cr-tags">' + html + '</span>';
   }
@@ -4343,7 +4416,6 @@
   function renderResult(run) {
     const R = run.result;
     if (!R) return '';
-    const diff = DIFFS[R.difficulty] || DIFFS.n1;
     // 第一次出现时逐行亮出来，之后重绘不再重播
     let step = 0;
     const list = function (title, lines) {
@@ -4354,10 +4426,10 @@
     };
     const sheet = R.sheet;
     let html = '<div class="cr-result' + (UI.shownResultFor === run ? '' : ' fresh') + '">';
-    html += '<div class="cr-stage-head"><h2 class="cr-title' + (R.victory ? ' gold' : '') + '">' + (R.victory ? '远征成功' : '远征结束') + '</h2><p>' + (R.victory ? diff.name + ' 三幕通关' + (R.clinic === 'won' ? '，还打赢了露蒂丝' : R.clinic === 'lost' ? '，倒在了咕咕诊所' : '') : '止步' + esc(R.actName)) + '</p></div>';
+    html += '<div class="cr-stage-head"><h2 class="cr-title' + (R.victory ? ' gold' : '') + '">' + (R.victory ? '远征成功' : '远征结束') + '</h2><p>' + (R.victory ? R.diffName + ' 三幕通关' + (R.clinic === 'won' ? '，还打赢了露蒂丝' : R.clinic === 'lost' ? '，倒在了咕咕诊所' : '') : '止步' + esc(R.actName)) + '</p></div>';
     html += '<div class="cr-result-body"><div class="cr-result-figs n' + R.players + '">' + R.classes.map(function (c, i) { return figure(standeeFor(c, skinIdx(R.classes, i)), '', R.names[i]); }).join('') + '</div>';
     html += '<div class="cr-panel cr-score-sheet"><div class="cr-score-cols">' + list('远征', sheet.lines.filter(function (l) { return !l.bonus; })) + list('成就', sheet.lines.filter(function (l) { return l.bonus; })) + '</div>';
-    html += '<div class="cr-result-score" style="--i:' + (step + 1) + '"><span>' + sheet.sum + ' 分<small>' + esc(diff.name) + ' 难度 ×' + sheet.factor + '</small></span><b>' + R.score + '</b></div>';
+    html += '<div class="cr-result-score" style="--i:' + (step + 1) + '"><span>' + sheet.sum + ' 分<small>' + esc(R.diffName) + ' ×' + sheet.factor + '</small></span><b>' + R.score + '</b></div>';
     html += '</div></div>';
     html += '<div class="cr-actions"><button type="button" class="cr-btn" data-cr-action="back-lobby">再来一局</button>' + (R.score > 0 ? '<button type="button" class="cr-btn primary" data-cr-action="submit-score">提交上榜</button>' : '') + '</div></div>';
     return html;
@@ -4963,7 +5035,7 @@
   // 导出（Node 仿真 / 浏览器调试）
   // ---------------------------------------------------------------------------
   const api = {
-    DIFFS: DIFFS, DIFF_IDS: DIFF_IDS, levelRules: levelRules, CLASSES: CLASSES, CLASS_IDS: CLASS_IDS, CARDS: CARDS, CARD_IDS: CARD_IDS,
+    DIFFS: DIFFS, DIFF_IDS: DIFF_IDS, levelRules: levelRules, actOmen: actOmen, OMENS: OMENS, CLASSES: CLASSES, CLASS_IDS: CLASS_IDS, CARDS: CARDS, CARD_IDS: CARD_IDS,
     RELICS: RELICS, RELIC_IDS: RELIC_IDS, ENEMIES: ENEMIES, EVENTS: EVENTS, EVENT_MAP: EVENT_MAP, ACTS: ACTS,
     STARTING_DECKS: STARTING_DECKS, SHOP_CARD_PRICE: SHOP_CARD_PRICE, CARD_RARITY_WEIGHT: CARD_RARITY_WEIGHT,
     cardInstValues: cardInstValues, cardInstName: cardInstName, cardInstDesc: cardInstDesc, cardInstBaseCost: cardInstBaseCost,
