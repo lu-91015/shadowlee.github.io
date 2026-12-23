@@ -7,24 +7,68 @@
 
   const VIEW_W = 960;
   const VIEW_H = 600;
-  const FINAL_BOSS_TIME = 900; // 15:00 咕咕鸽王（参考主流幸存者 15~30 分钟一局）
+  const FINAL_BOSS_TIME = 900; // 15:00 下播闹钟（参考主流幸存者 15~30 分钟一局）
   const BOSS_OVERTIME = 90; // 最终首领出场 90 秒后开始暴走，避免无限风筝
   const MAX_ENEMIES = 260;
   const MAX_PICKUPS = 500;
-  // 首领全部取自李豆沙直播/历史弹幕梗（统计自 live_danmaku 270 万条）
+  // 首领全部改回直播间设备/场景故障，不拿同事、粉丝或负面梗当首领：
+  // 2:00 回声麦克风 → 4:30 失控提词器 → 7:00 断线路由器 → 9:30 过载调音台 → 12:00 午夜聚光灯 → 15:00 下播闹钟
   const BOSS_SCHEDULE = [
-    { t: 150, key: 'question' }, // 问号风暴（问号 14.3 万 + ？7.6 万）
-    { t: 300, key: 'overtime' }, // 狠狠加班（狠狠加班 / 加班 / 上班 / 下班）
-    { t: 450, key: 'cheer' },    // 打call应援团（打call 21.6 万）
-    { t: 600, key: 'flower' },   // 花之塔（点歌 花之塔 / 花之塔）
-    { t: 750, key: 'cry' },      // 不响丸辣（1.6 万）
-    { t: FINAL_BOSS_TIME, key: 'pigeon' }, // 咕咕鸽王（鸽 / 咕咕嘎嘎 / 咕咕诊所）
+    { t: 120, key: 'mic' },
+    { t: 270, key: 'prompter' },
+    { t: 420, key: 'router' },
+    { t: 570, key: 'mixer' },
+    { t: 720, key: 'spotlight' },
+    { t: FINAL_BOSS_TIME, key: 'alarm' },
   ];
   const DIFF_ORDER = ['easy', 'normal', 'hard'];
   const DIFF_DEFS = {
     easy: { id: 'easy', name: '休闲', hp: 0.8, dmg: 0.8, spawn: 0.85, boss: 0.78, score: 0.85, note: '敌人更少更脆，适合第一次开播' },
-    normal: { id: 'normal', name: '标准', hp: 1, dmg: 1, spawn: 1, boss: 1, score: 1, note: '标准直播间，撑到 15:00 击退咕咕鸽王' },
+    normal: { id: 'normal', name: '标准', hp: 1, dmg: 1, spawn: 1, boss: 1, score: 1, note: '标准直播间，撑到 15:00 准时下播' },
     hard: { id: 'hard', name: '噩梦', hp: 1.3, dmg: 1.25, spawn: 1.2, boss: 1.3, score: 1.3, note: '弹幕如潮、首领更硬，结算分数 ×1.3' },
+  };
+
+  // ---------------------------------------------------------------------------
+  // 一次性道具（低概率掉落，拾取后点击或按 4~7 使用）与设备支援卡
+  // 参考 VS 的地面道具（鸡腿/时停/清屏/磁铁）与 Survivor.io 的补给/进化思路
+  // ---------------------------------------------------------------------------
+  const MAX_ITEM_SLOTS = 4;
+  const MAX_ITEM_DROPS = 12;
+  const ITEM_ORDER = ['magnet', 'milktea', 'mute', 'firework', 'shield'];
+  const ITEM_DEFS = {
+    magnet: { name: '竹笋磁铁', short: '磁', icon: '🧲', color: '#8ef0a5', desc: '吸取场上全部竹笋和掉落物' },
+    milktea: { name: '续命奶茶', short: '茶', icon: '🧋', color: '#ff9cc2', desc: '立即回复 35% 最大生命' },
+    mute: { name: '静音键', short: '静', icon: '🔇', color: '#7ee0ff', desc: '冻结全场敌人与弹幕 3 秒（首领 1.2 秒）' },
+    firework: { name: '应援礼花', short: '花', icon: '🎆', color: '#ffd166', desc: '清除敌方弹幕，重创并眩晕全场敌人' },
+    shield: { name: '护盾发生器', short: '盾', icon: '🛡️', color: '#b39ddb', desc: '获得 1 层护盾，抵挡一次伤害（最多 3 层）' },
+  };
+
+  const PASSIVE_ORDER = ['lamp', 'director', 'metronome', 'crit', 'thermos', 'earpiece'];
+  const PASSIVES = {
+    lamp: {
+      name: '补光灯', short: '灯', color: '#ffd166', max: 5,
+      desc(level) { return '所有伤害 +' + (level * 10) + '%（设备支援卡，可叠加）'; },
+    },
+    director: {
+      name: '导播台', short: '播', color: '#7ee0ff', max: 5,
+      desc(level) { return '武器冷却缩短 ' + (level * 7) + '%（最多 35%）'; },
+    },
+    metronome: {
+      name: '节拍器', short: '拍', color: '#c792ea', max: 5,
+      desc(level) { return '移动速度与投射物速度 +' + (level * 8) + '%'; },
+    },
+    crit: {
+      name: '幸运竹笋', short: '运', color: '#8ef0a5', max: 5,
+      desc(level) { return '所有伤害有 ' + (level * 6) + '% 概率暴击，造成 2 倍伤害'; },
+    },
+    thermos: {
+      name: '保温杯', short: '杯', color: '#ffb8d2', max: 5,
+      desc(level) { return '最大生命 +' + (level * 12) + '，并每秒回复 ' + (level * 0.25).toFixed(2) + ' 生命'; },
+    },
+    earpiece: {
+      name: '监听耳返', short: '耳', color: '#6ec6ff', max: 5,
+      desc(level) { return '拾取范围 +' + (level * 15) + '%，经验获取 +' + (level * 8) + '%'; },
+    },
   };
 
   // ---------------------------------------------------------------------------
@@ -210,23 +254,23 @@
   // ---------------------------------------------------------------------------
   // 敌人 / 首领
   // ---------------------------------------------------------------------------
-  // 图标/名字都取自历史弹幕，不使用贬义称呼：弹幕、问号、分号分号、咕咕鸽、奶茶、狠狠加班
+  // 图标/名字都取自历史弹幕，不使用贬义称呼：弹幕、问号、分号分号、咕咕鸽、奶茶、盲盒
   const ENEMY_TYPES = {
     danmu: { label: '弹', color: '#58b7ff', hp: 16, speed: 68, dmg: 6, r: 11, xp: 1, from: 0, weight: 10 },
     wenhao: { label: '？', color: '#ffb35c', hp: 24, speed: 94, dmg: 7, r: 12, xp: 1, from: 30, weight: 7 },
     fenhao: { label: '；', color: '#b39ddb', hp: 36, speed: 60, dmg: 9, r: 14, xp: 2, from: 75, weight: 7 },
     gezi: { label: '鸽', color: '#c8d0dc', hp: 48, speed: 80, dmg: 8, r: 14, xp: 3, from: 120, weight: 5 },
     naicha: { label: '奶', color: '#ff9cc2', hp: 78, speed: 48, dmg: 12, r: 17, xp: 4, from: 210, weight: 4 },
-    jiaban: { label: '班', color: '#ff6b6b', hp: 124, speed: 38, dmg: 15, r: 20, xp: 6, from: 330, weight: 4 },
+    manghe: { label: '盒', color: '#f7b267', hp: 124, speed: 38, dmg: 15, r: 20, xp: 6, from: 330, weight: 4 },
   };
 
   const BOSS_DEFS = {
-    question: { name: '问号风暴', label: '问号', color: '#ffb35c', hp: 3600, speed: 44, dmg: 15, r: 40, xp: 130, touchCd: 0.8 },
-    overtime: { name: '狠狠加班', label: '加班', color: '#ff9f43', hp: 9000, speed: 40, dmg: 17, r: 44, xp: 210, touchCd: 0.8 },
-    cheer: { name: '打call应援团', label: '应援', color: '#ffd166', hp: 16000, speed: 38, dmg: 18, r: 46, xp: 290, touchCd: 0.8 },
-    flower: { name: '花之塔', label: '花塔', color: '#f78fb3', hp: 24000, speed: 40, dmg: 18, r: 48, xp: 360, touchCd: 0.8 },
-    cry: { name: '不响丸辣', label: '丸辣', color: '#7ee0ff', hp: 33000, speed: 42, dmg: 19, r: 50, xp: 430, touchCd: 0.8 },
-    pigeon: { name: '咕咕鸽王', label: '鸽王', color: '#4dd0e1', hp: 48000, speed: 42, dmg: 20, r: 52, xp: 560, touchCd: 0.8, final: true },
+    mic: { name: '回声麦克风', label: '麦克', color: '#ffb35c', hp: 3400, speed: 44, dmg: 15, r: 40, xp: 130, touchCd: 0.8 },
+    prompter: { name: '失控提词器', label: '提词', color: '#ff9f43', hp: 9000, speed: 40, dmg: 17, r: 44, xp: 210, touchCd: 0.8 },
+    router: { name: '断线路由器', label: '路由', color: '#7ee0ff', hp: 16500, speed: 38, dmg: 18, r: 46, xp: 290, touchCd: 0.8 },
+    mixer: { name: '过载调音台', label: '调音', color: '#f78fb3', hp: 25000, speed: 40, dmg: 18, r: 48, xp: 360, touchCd: 0.8 },
+    spotlight: { name: '午夜聚光灯', label: '灯光', color: '#ffd166', hp: 33000, speed: 42, dmg: 19, r: 50, xp: 430, touchCd: 0.8 },
+    alarm: { name: '下播闹钟', label: '闹钟', color: '#4dd0e1', hp: 47000, speed: 42, dmg: 20, r: 52, xp: 560, touchCd: 0.8, final: true },
   };
 
   const GAME_VERSION = 2;
@@ -246,13 +290,16 @@
         level: 1, xp: 0, xpNext: xpNeed(1), pickup: 72, xpMult: 1,
         invuln: 0, hurtFlash: 0, facingX: 1, facingY: 0,
       },
-      upgrades: {}, timers: {}, casts: {},
+      upgrades: {}, passives: {}, timers: {}, casts: {},
       enemies: [], projectiles: [], bullets: [], pickups: [], effects: [], zones: [], rings: [],
-      stats: { kills: 0, eliteKills: 0, bossKills: 0, damage: 0, xp: 0, levelUps: 0, revives: 0 },
-      spawnedBosses: {}, nextSpawn: 0.8, nextEliteTime: 60, revivesUsed: 0,
+      items: [], itemDrops: [], bulletFreeze: 0,
+      stats: { kills: 0, eliteKills: 0, bossKills: 0, damage: 0, xp: 0, levelUps: 0, revives: 0, itemsDropped: 0, itemsUsed: 0 },
+      spawnedBosses: {}, nextSpawn: 0.5, nextEliteTime: 45, revivesUsed: 0,
       aura: { r: 0, slow: 0 }, result: null,
     };
     FUSION_ORDER.forEach((k) => { run.upgrades[k] = 0; });
+    PASSIVE_ORDER.forEach((k) => { run.passives[k] = 0; });
+    run.player.shield = 0;
     run.upgrades.dousha = 1;
     run.timers.dousha = 0.35;
     run.casts = {};
@@ -261,37 +308,61 @@
 
   function getFusion(key) { return FUSIONS[key] || null; }
   function getLevel(run, key) { return run && run.upgrades ? (run.upgrades[key] || 0) : 0; }
-
+  function getPassive(run, key) { return run && run.passives ? (run.passives[key] || 0) : 0; }
+  function cdMult(run) { return Math.max(0.55, 1 - 0.07 * getPassive(run, 'director')); }
   function rollChoices(run) {
     const owned = [];
     const fresh = [];
+    const passives = [];
     FUSION_ORDER.forEach((key) => {
       const lv = getLevel(run, key);
       if (lv >= FUSIONS[key].max) return;
       if (lv > 0) owned.push(key); else fresh.push(key);
     });
+    PASSIVE_ORDER.forEach((key) => {
+      if (getPassive(run, key) < PASSIVES[key].max) passives.push(key);
+    });
     shuffle(run, owned);
     shuffle(run, fresh);
-    // 保证手里已有合体有 2 个升级选项，同时至少给 1 个新同事，方便构筑又不至于卡死
-    let picked = [];
-    if (owned.length >= 2 && fresh.length >= 1) {
-      picked = owned.slice(0, 2).concat(fresh.slice(0, 1));
-    } else if (owned.length >= 1 && fresh.length >= 1) {
-      picked = owned.slice(0, 1).concat(fresh.slice(0, 2));
-    } else {
-      picked = owned.slice(0, 3).concat(fresh.slice(0, 3)).slice(0, 3);
+    shuffle(run, passives);
+    const picked = [];
+    // 先保证有 2 张合体卡（优先已有合体 + 新同事），第三张有概率刷出设备支援卡
+    if (owned.length) picked.push(owned.pop());
+    if (fresh.length) picked.push(fresh.pop());
+    while (picked.length < 2 && (owned.length || fresh.length)) {
+      if (owned.length && (!fresh.length || rand(run) < 0.55)) picked.push(owned.pop());
+      else if (fresh.length) picked.push(fresh.pop());
+      else picked.push(owned.pop());
     }
-    shuffle(run, picked);
+    if (picked.length >= 2 && passives.length && run.player.level >= 3 && rand(run) < 0.45) {
+      picked.push(passives.pop());
+    }
+    while (picked.length < 3 && (owned.length || fresh.length)) {
+      if (owned.length && (!fresh.length || rand(run) < 0.55)) picked.push(owned.pop());
+      else if (fresh.length) picked.push(fresh.pop());
+      else picked.push(owned.pop());
+    }
+    while (picked.length < 3 && passives.length) picked.push(passives.pop());
     // 如果可用选项不足 3 个（几乎不会发生），补通用强化
     while (picked.length < 3) picked.push('__heal_' + picked.length);
+    shuffle(run, picked);
     return picked.map((key) => {
       if (key.indexOf('__heal_') === 0) {
         return { key: 'heal', generic: true, level: 1, isNew: false, title: '奶茶续命', desc: '回复 25 点生命，最大生命 +8。', color: '#f7b267', short: '奶' };
       }
+      if (PASSIVES[key]) {
+        const pdef = PASSIVES[key];
+        const lv = getPassive(run, key);
+        const next = lv + 1;
+        return {
+          key, kind: 'passive', level: next, isNew: lv === 0, ultimate: next >= pdef.max,
+          title: pdef.name, skill: '设备支援', desc: pdef.desc(next), color: pdef.color, short: pdef.short,
+        };
+      }
       const f = FUSIONS[key]; const lv = getLevel(run, key); const next = lv + 1;
       const ultimate = next >= 5;
       return {
-        key, level: next, isNew: lv === 0, ultimate,
+        key, kind: 'fusion', level: next, isNew: lv === 0, ultimate,
         title: f.name,
         skill: ultimate ? f.ultimate : f.skill,
         desc: f.desc(next),
@@ -312,14 +383,24 @@
     if (ch.key === 'heal') {
       run.player.maxHp += 8;
       healPlayer(run, 25);
+    } else if (PASSIVES[ch.key]) {
+      const pdef = PASSIVES[ch.key];
+      const lv = getPassive(run, ch.key);
+      if (lv >= pdef.max) return { ok: false, error: '已满级' };
+      run.passives[ch.key] = lv + 1;
+      if (ch.key === 'thermos') {
+        run.player.maxHp += 12;
+        healPlayer(run, 12);
+      }
     } else {
       const f = FUSIONS[ch.key];
+      if (!f) return { ok: false, error: '无效选项' };
       const lv = getLevel(run, ch.key);
       if (lv >= f.max) return { ok: false, error: '已满级' };
       const next = lv + 1;
       run.upgrades[ch.key] = next;
       if (next === 1 && run.timers[ch.key] == null) run.timers[ch.key] = ch.key === 'dousha' ? 0.2 : 0.45;
-      if (ch.key === 'limo' && run.timers.limoPulse == null) run.timers.limoPulse = 2.6;
+      if (ch.key === 'limo' && run.timers.limoPulse == null) run.timers.limoPulse = 2.6 * cdMult(run);
     }
     run.pendingLevelUps = Math.max(0, run.pendingLevelUps - 1);
     if (run.pendingLevelUps > 0) openLevelUp(run);
@@ -336,11 +417,12 @@
     const rawScore = Math.floor(Math.min(run.time, 1050) * 8 + run.stats.kills * 6 + p.level * 180 + run.stats.bossKills * 900 + (victory ? 5000 : 0));
     const score = Math.max(1, Math.floor(rawScore * df.score));
     const active = FUSION_ORDER.filter((k) => getLevel(run, k) > 0).map((k) => ({ key: k, level: getLevel(run, k), name: FUSIONS[k].name }));
+    const activePassives = PASSIVE_ORDER.filter((k) => getPassive(run, k) > 0).map((k) => ({ key: k, level: getPassive(run, k), name: PASSIVES[k].name }));
     run.result = {
       victory: !!victory, time: +run.time.toFixed(2), level: p.level, kills: run.stats.kills,
       eliteKills: run.stats.eliteKills, bossKills: run.stats.bossKills, score,
       difficulty: df.id, diffName: df.name, scoreMult: df.score,
-      upgrades: active, revives: run.stats.revives,
+      upgrades: active, passives: activePassives, revives: run.stats.revives,
     };
     return run;
   }
@@ -379,11 +461,12 @@
   }
   function addProjectile(run, o) {
     const ang = o.angle != null ? o.angle : Math.atan2(o.vy || 0, o.vx || 1);
-    const sp = o.speed || 400;
+    const met = 1 + 0.08 * getPassive(run, 'metronome');
+    const sp = (o.speed || 400) * met;
     const p = {
       id: run.nextId++, x: o.x, y: o.y,
-      vx: o.vx != null ? o.vx : Math.cos(ang) * sp,
-      vy: o.vy != null ? o.vy : Math.sin(ang) * sp,
+      vx: o.vx != null ? o.vx * met : Math.cos(ang) * sp,
+      vy: o.vy != null ? o.vy * met : Math.sin(ang) * sp,
       speed: sp, r: o.r || 7, dmg: o.dmg || 10, pierce: o.pierce || 0, life: o.life || 1.8, age: 0,
       color: o.color || '#7ee081', kind: o.kind || 'shot', targetId: o.targetId || 0,
       angle: ang, hit: new Set(), dead: false, source: o.source || '',
@@ -422,9 +505,100 @@
     run.player.hp = Math.min(run.player.maxHp, run.player.hp + amount);
   }
 
+  // ---------------------------------------------------------------------------
+  // 一次性道具掉落 / 使用
+  // ---------------------------------------------------------------------------
+  function spawnItemDrop(run, x, y, key) {
+    const k = ITEM_DEFS[key] ? key : pick(run, ITEM_ORDER);
+    if (!run.itemDrops) run.itemDrops = [];
+    if (run.itemDrops.length >= MAX_ITEM_DROPS) run.itemDrops.shift();
+    run.stats.itemsDropped++;
+    run.itemDrops.push({
+      x, y, vx: (rand(run) - 0.5) * 90, vy: (rand(run) - 0.5) * 90,
+      key: k, age: 0, magnet: false,
+    });
+    addPulse(run, x, y, 26, ITEM_DEFS[k].color, 0.35);
+  }
+
+  function updateItemDrops(run, dt) {
+    const drops = run.itemDrops;
+    if (!drops || !drops.length) return;
+    const p = run.player;
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.age += dt;
+      d.x += d.vx * dt; d.y += d.vy * dt;
+      d.vx *= Math.pow(0.02, dt); d.vy *= Math.pow(0.02, dt);
+      const dx = p.x - d.x, dy = p.y - d.y;
+      const dd = hypot(dx, dy) || 1;
+      const canTake = run.items.length < MAX_ITEM_SLOTS;
+      if (canTake && (d.magnet || dd <= Math.max(120, p.pickup * 1.8))) {
+        if (dd > 18) {
+          const sp = d.magnet ? 760 : 340;
+          d.x += (dx / dd) * sp * dt; d.y += (dy / dd) * sp * dt;
+        } else {
+          run.items.push(d.key);
+          addPulse(run, p.x, p.y, 60, ITEM_DEFS[d.key].color, 0.28);
+          drops.splice(i, 1);
+          continue;
+        }
+      }
+      if (d.age > 120) drops.splice(i, 1);
+    }
+  }
+
+  function useItem(run, index) {
+    if (!run || run.stage === 'result' || !run.items || index < 0 || index >= run.items.length) return { ok: false, error: '没有这个道具' };
+    const key = run.items[index];
+    const def = ITEM_DEFS[key];
+    if (!def) return { ok: false, error: '无效道具' };
+    const p = run.player;
+    if (key === 'magnet') {
+      for (let i = 0; i < run.pickups.length; i++) run.pickups[i].magnet = true;
+      for (let i = 0; i < run.itemDrops.length; i++) run.itemDrops[i].magnet = true;
+      addPulse(run, p.x, p.y, 280, def.color, 0.45);
+    } else if (key === 'milktea') {
+      healPlayer(run, Math.ceil(p.maxHp * 0.35));
+      addPulse(run, p.x, p.y, 90, def.color, 0.35);
+    } else if (key === 'mute') {
+      run.bulletFreeze = Math.max(run.bulletFreeze || 0, 3);
+      const arr = run.enemies.slice();
+      for (let i = 0; i < arr.length; i++) {
+        const e = arr[i];
+        if (e.hp <= 0 || e.dead) continue;
+        e.stun = Math.max(e.stun, e.boss ? 1.2 : 3);
+      }
+      addPulse(run, p.x, p.y, 360, def.color, 0.5);
+    } else if (key === 'firework') {
+      run.bullets.length = 0;
+      const arr = run.enemies.slice();
+      for (let i = 0; i < arr.length; i++) {
+        const e = arr[i];
+        if (e.hp <= 0 || e.dead) continue;
+        let dmg;
+        if (e.boss) dmg = Math.max(360, Math.round(e.maxHp * 0.04));
+        else if (e.elite) dmg = Math.max(320, Math.round(e.maxHp * 0.5) + 120);
+        else dmg = e.hp;
+        damageEnemy(run, e, dmg);
+        if (!e.dead) e.stun = Math.max(e.stun, e.boss ? 0.8 : 1.4);
+      }
+      addPulse(run, p.x, p.y, 420, def.color, 0.55);
+    } else if (key === 'shield') {
+      p.shield = Math.min(3, (p.shield || 0) + 1);
+      addPulse(run, p.x, p.y, 80, def.color, 0.35);
+    }
+    run.items.splice(index, 1);
+    run.stats.itemsUsed++;
+    return { ok: true, key };
+  }
+
   function damageEnemy(run, e, amount, opts) {
     if (!e || e.hp <= 0 || e.dead) return 0;
     let dmg = Math.max(0, Number(amount) || 0);
+    const lampLv = getPassive(run, 'lamp');
+    if (lampLv > 0) dmg *= 1 + 0.10 * lampLv;
+    const critLv = getPassive(run, 'crit');
+    if (critLv > 0 && rand(run) < 0.06 * critLv) dmg *= 2;
     if (!opts || !opts.ignoreMark) {
       const an = getLevel(run, 'anwan');
       if (an > 0 && e.marked > 0) dmg *= 1 + 0.10 + 0.02 * an;
@@ -441,12 +615,18 @@
           run.stats.bossKills++;
           run.bullets.length = 0;
           dropXp(run, e.x, e.y, e.xp || 60);
-          addPickup(run, e.x + 14, e.y, 'heal', e.bossKey === 'pigeon' ? 40 : 24);
+          const finalBoss = !!BOSS_DEFS[e.bossKey] && BOSS_DEFS[e.bossKey].final;
+          addPickup(run, e.x + 14, e.y, 'heal', finalBoss ? 40 : 24);
+          if (!finalBoss) spawnItemDrop(run, e.x + 26, e.y, pick(run, ITEM_ORDER));
           addPulse(run, e.x, e.y, e.r * 3.2, e.color || '#fff', 0.5);
-          if (e.bossKey === 'pigeon') finishRun(run, true);
+          if (finalBoss) finishRun(run, true);
         } else {
           dropXp(run, e.x, e.y, e.xp || 1);
           if (e.elite) addPickup(run, e.x + 10, e.y, 'heal', 16);
+          if (!e.summoned) {
+            const dropChance = e.elite ? 0.07 : 0.0008;
+            if (rand(run) < dropChance) spawnItemDrop(run, e.x, e.y, pick(run, ITEM_ORDER));
+          }
         }
       }
     }
@@ -463,6 +643,13 @@
   function hurtPlayer(run, amount) {
     const p = run.player;
     if (!p || run.stage !== 'playing' || p.invuln > 0) return false;
+    if ((p.shield || 0) > 0) {
+      p.shield--;
+      p.invuln = 0.9;
+      p.hurtFlash = 0.3;
+      addPulse(run, p.x, p.y, 110, '#b39ddb', 0.4);
+      return true;
+    }
     const dmg = Math.max(1, Math.round(amount));
     const rl = getLevel(run, 'rutice');
     if (p.hp - dmg <= 0 && rl >= 5 && run.revivesUsed < 1) {
@@ -505,8 +692,8 @@
     const t = run.time / 60;
     const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
     return {
-      hp: (1 + t * 0.5 + Math.pow(t, 1.6) * 0.055) * df.hp,
-      dmg: (1 + t * 0.14) * df.dmg,
+      hp: (1 + t * 0.55 + Math.pow(t, 1.6) * 0.065) * df.hp,
+      dmg: (1 + t * 0.16) * df.dmg,
     };
   }
   function pickEnemyType(run) {
@@ -791,10 +978,11 @@
         if (e.hp <= 0 || e.dead) continue;
         if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, dps * dt, { ignoreMark: true });
       }
+      const cdm = cdMult(run);
       if (limoLv >= 5) {
-        let t = run.timers.limoPulse == null ? 2.6 : run.timers.limoPulse;
+        let t = run.timers.limoPulse == null ? 2.6 * cdm : run.timers.limoPulse;
         t -= dt;
-        while (t <= 0) { triggerLimoPulse(run, limoLv); t += 2.6; if (run.stage !== 'playing') return; }
+        while (t <= 0) { triggerLimoPulse(run, limoLv); t += 2.6 * cdm; if (run.stage !== 'playing') return; }
         run.timers.limoPulse = t;
       }
     } else { run.aura.r = 0; run.aura.slow = 0; }
@@ -816,7 +1004,7 @@
           if (e.hp <= 0 || e.dead || e.orbitCd > 0) continue;
           if (dist2(e.x, e.y, ox, oy) <= (18 + e.r) * (18 + e.r)) {
             damageEnemy(run, e, odmg);
-            e.orbitCd = 0.5;
+            e.orbitCd = 0.5 * cdMult(run);
           }
         }
       }
@@ -836,7 +1024,7 @@
       while (t <= 0 && guard++ < 5) {
         const trig = WEAPON_TRIGGER[key];
         if (trig) trig(run, lv);
-        t += cdTable[lv] || cdTable[cdTable.length - 1] || 1;
+        t += (cdTable[lv] || cdTable[cdTable.length - 1] || 1) * cdMult(run);
         if (run.stage !== 'playing') return;
       }
       run.timers[key] = t;
@@ -926,6 +1114,7 @@
     }
   }
   function updateBullets(run, dt) {
+    if (run.bulletFreeze > 0) return;
     const p = run.player;
     for (let i = run.bullets.length - 1; i >= 0; i--) {
       const b = run.bullets[i];
@@ -992,10 +1181,10 @@
     const def = BOSS_DEFS[e.bossKey];
     const p = run.player;
     if (!def) return;
-    // 咕咕鸽王加时暴走：避免绕场无限风筝刷分
+    // 最终首领加时暴走：避免绕场无限风筝刷分
     const enrageAt = FINAL_BOSS_TIME + BOSS_OVERTIME;
-    if (e.bossKey === 'pigeon' && run.time > enrageAt) {
-      e.speed = Math.min(280, 42 + (run.time - enrageAt) * 1.6);
+    if (def.final && run.time > enrageAt) {
+      e.speed = Math.min(280, (def.speed || 42) + (run.time - enrageAt) * 1.6);
     }
     if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
       e.phase = 2;
@@ -1005,42 +1194,43 @@
     e.shootTimer -= dt;
     e.summonTimer -= dt;
     if (e.shootTimer <= 0) {
-      const cdTable = { question: 2.15, overtime: 1.65, cheer: 2.0, flower: 2.25, cry: 1.9, pigeon: 1.65 };
+      const cdTable = { mic: 2.15, prompter: 1.65, router: 2.0, mixer: 2.25, spotlight: 1.9, alarm: 1.65 };
       e.shootTimer += (cdTable[e.bossKey] || 2) * fast;
       e.castCount++;
       const ang = Math.atan2(p.y - e.y, p.x - e.x);
-      if (e.bossKey === 'question') {
-        // 问号风暴：一圈一圈的问号弹幕
+      if (e.bossKey === 'mic') {
+        // 回声麦克风：一圈一圈的声波
         const n = e.phase === 2 ? 14 : 10;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.12, 150, 10, 7, '#ffb35c', 5);
-      } else if (e.bossKey === 'overtime') {
-        // 狠狠加班：扇形 DDL 文件
+      } else if (e.bossKey === 'prompter') {
+        // 失控提词器：扇形滚动的字幕条
         const n = e.phase === 2 ? 5 : 3;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, ang + (i - (n - 1) / 2) * 0.16, 225, 12, 7, '#ffc078', 5);
         if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.65 : -0.65), 190, 11, 7, '#ffc078', 5);
-      } else if (e.bossKey === 'cheer') {
-        // 打call应援团：旋转应援棒螺旋
+      } else if (e.bossKey === 'router') {
+        // 断线路由器：旋转的四路信号波纹
         const arms = e.phase === 2 ? 4 : 3;
         const per = e.phase === 2 ? 4 : 3;
         const base = e.castCount * 0.5;
         for (let a = 0; a < arms; a++) {
           const armBase = base + (Math.PI * 2 * a) / arms;
-          for (let j = 0; j < per; j++) addBullet(run, e.x, e.y, armBase + j * 0.14, 170, 11, 7, '#ffe08a', 5.5);
+          for (let j = 0; j < per; j++) addBullet(run, e.x, e.y, armBase + j * 0.14, 170, 11, 7, '#7ee0ff', 5.5);
         }
-        if (e.phase === 2) for (let i = 0; i < 3; i++) addBullet(run, e.x, e.y, ang + (i - 1) * 0.16, 210, 12, 7, '#ffb8d2', 5);
-      } else if (e.bossKey === 'flower') {
-        // 花之塔：一圈粉色花瓣 + 阶段二追踪花瓣
+        if (e.phase === 2) for (let i = 0; i < 3; i++) addBullet(run, e.x, e.y, ang + (i - 1) * 0.16, 210, 12, 7, '#b8f1ff', 5);
+      } else if (e.bossKey === 'mixer') {
+        // 过载调音台：旋转的音律旋钮与粉色推子
         const n = e.phase === 2 ? 18 : 14;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.2, 145, 11, 7, '#f78fb3', 5.5);
         if (e.castCount % 2 === 0) for (let i = 0; i < 6; i++) addBullet(run, e.x, e.y, -e.castCount * 0.35 + (Math.PI * 2 * i) / 6, 195, 10, 6, '#ffd6e7', 5);
         if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.4 : -0.4), 220, 13, 8, '#ffe0ef', 5);
-      } else if (e.bossKey === 'cry') {
-        // 不响丸辣：眼泪圈 + 扇形泪滴
+      } else if (e.bossKey === 'spotlight') {
+        // 午夜聚光灯：光圈 + 追踪光束
         const n = e.phase === 2 ? 16 : 12;
-        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + (e.castCount % 2) * 0.2, 160, 11, 7, '#7ee0ff', 5.5);
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + (e.castCount % 2) * 0.2, 160, 11, 7, '#ffd166', 5.5);
         const k = e.phase === 2 ? 5 : 3;
-        for (let i = 0; i < k; i++) addBullet(run, e.x, e.y, ang + (i - (k - 1) / 2) * 0.17, 215, 12, 7, '#a8e9ff', 5);
-      } else if (e.bossKey === 'pigeon') {
+        for (let i = 0; i < k; i++) addBullet(run, e.x, e.y, ang + (i - (k - 1) / 2) * 0.17, 215, 12, 7, '#fff0b0', 5);
+      } else if (e.bossKey === 'alarm') {
+        // 下播闹钟：报时铃声圈 + 指针追踪
         const n = e.phase === 2 ? 16 : 12;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + rand(run) * 0.15, 165, 13, 8, '#7ee8f2', 5);
         const k = e.phase === 2 ? 5 : 3;
@@ -1048,7 +1238,7 @@
       }
     }
     if (e.summonTimer <= 0) {
-      const stTable = { question: 5.2, overtime: 5.8, cheer: 5.0, flower: 5.2, cry: 5.0, pigeon: 5.0 };
+      const stTable = { mic: 5.2, prompter: 5.8, router: 5.0, mixer: 5.2, spotlight: 5.0, alarm: 5.0 };
       e.summonTimer += (stTable[e.bossKey] || 5) * fast;
       const alive = aliveEnemies(run).length;
       if (alive < MAX_ENEMIES - 6) {
@@ -1058,30 +1248,31 @@
             spawnEnemy(run, type, e.x + Math.cos(a) * radius, e.y + Math.sin(a) * radius, { summoned: true });
           }
         };
-        if (e.bossKey === 'question') {
+        if (e.bossKey === 'mic') {
           around('wenhao', 3, 70);
-        } else if (e.bossKey === 'overtime') {
-          around('naicha', 1, 70);
-          if (e.phase === 2) around('jiaban', 1, 80);
-        } else if (e.bossKey === 'cheer') {
+        } else if (e.bossKey === 'prompter') {
+          around('fenhao', e.phase === 2 ? 4 : 3, 70);
+          if (e.phase === 2) around('naicha', 1, 80);
+        } else if (e.bossKey === 'router') {
           around('danmu', e.phase === 2 ? 4 : 3, 70);
-        } else if (e.bossKey === 'flower') {
+        } else if (e.bossKey === 'mixer') {
           around('fenhao', e.phase === 2 ? 6 : 4, 70);
-        } else if (e.bossKey === 'cry') {
+        } else if (e.bossKey === 'spotlight') {
           around('wenhao', e.phase === 2 ? 3 : 2, 70);
           around('fenhao', e.phase === 2 ? 3 : 2, 80);
-        } else if (e.bossKey === 'pigeon') {
-          around('gezi', e.phase === 2 ? 4 : 3, 70);
+        } else if (e.bossKey === 'alarm') {
+          around('manghe', e.phase === 2 ? 3 : 2, 70);
         }
       }
     }
   }
   function updatePickups(run, dt) {
     const p = run.player;
-    // 七宝拾取范围 / 经验加成
+    // 七宝拾取范围 / 经验加成 + 监听耳返支援卡
     const qb = getLevel(run, 'qibao');
-    p.pickup = 72 + (qb > 0 ? [0, 0.2, 0.4, 0.6, 0.8, 1.0][qb] * 72 : 0);
-    p.xpMult = 1 + (qb > 0 ? [0, 0, 0.05, 0.08, 0.14, 0.2][qb] : 0);
+    const ear = getPassive(run, 'earpiece');
+    p.pickup = (72 + (qb > 0 ? [0, 0.2, 0.4, 0.6, 0.8, 1.0][qb] * 72 : 0)) * (1 + 0.15 * ear);
+    p.xpMult = (1 + (qb > 0 ? [0, 0, 0.05, 0.08, 0.14, 0.2][qb] : 0)) * (1 + 0.08 * ear);
     for (let i = run.pickups.length - 1; i >= 0; i--) {
       const g = run.pickups[i];
       g.life += dt;
@@ -1111,17 +1302,18 @@
       if (run.enemies[i].boss && run.enemies[i].hp > 0 && !run.enemies[i].dead) { bossAlive = true; break; }
     }
     const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
-    const interval = Math.max(0.2, 0.85 - run.time * 0.00065) * (bossAlive ? 1.35 : 1) / df.spawn;
+    // 前期节奏加快：开场就有约 1.6 只/秒，2 分钟后逐步进入弹幕潮
+    const interval = Math.max(0.22, 0.62 - run.time * 0.00045) * (bossAlive ? 1.35 : 1) / df.spawn;
     run.nextSpawn -= dt;
     let guard = 0;
     while (run.nextSpawn <= 0 && guard++ < 6) {
       run.nextSpawn += interval;
       if (run.enemies.length >= MAX_ENEMIES) continue;
-      const batch = Math.min(4, 1 + Math.floor(run.time / 150));
+      const batch = Math.min(4, 1 + Math.floor(run.time / 80));
       for (let i = 0; i < batch && run.enemies.length < MAX_ENEMIES; i++) spawnNormalAtEdge(run, false);
     }
-    if (run.time >= run.nextEliteTime && run.time < FINAL_BOSS_TIME - 5) {
-      run.nextEliteTime += 50;
+    if (run.time >= run.nextEliteTime && run.time < FINAL_BOSS_TIME - 8) {
+      run.nextEliteTime += 45;
       if (run.enemies.length < MAX_ENEMIES - 2) spawnNormalAtEdge(run, true);
     }
   }
@@ -1141,13 +1333,17 @@
     const p = run.player;
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
     if (p.hurtFlash > 0) p.hurtFlash = Math.max(0, p.hurtFlash - dt);
-    // 移动
+    if (run.bulletFreeze > 0) run.bulletFreeze = Math.max(0, run.bulletFreeze - dt);
+    const th = getPassive(run, 'thermos');
+    if (th > 0 && p.hp > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 0.25 * th * dt);
+    // 移动（节拍器支援卡提高移速）
     let ix = Number(input && input.x) || 0, iy = Number(input && input.y) || 0;
     const il = hypot(ix, iy);
     if (il > 1) { ix /= il; iy /= il; }
     if (il > 0.01) {
-      p.x += ix * p.speed * dt;
-      p.y += iy * p.speed * dt;
+      const moveMult = 1 + 0.08 * getPassive(run, 'metronome');
+      p.x += ix * p.speed * moveMult * dt;
+      p.y += iy * p.speed * moveMult * dt;
       p.facingX = ix / Math.min(1, il); p.facingY = iy / Math.min(1, il);
     }
     // 首领排程
@@ -1173,6 +1369,7 @@
     if (run.stage !== 'playing') return run;
     updatePickups(run, dt);
     if (run.stage !== 'playing') return run;
+    updateItemDrops(run, dt);
     updateEffects(run, dt); // 保持短特效不积压
     return run;
   }
@@ -1186,7 +1383,10 @@
       xp: Math.floor(run.player.xp), xpNext: run.player.xpNext,
       kills: run.stats.kills, eliteKills: run.stats.eliteKills, bossKills: run.stats.bossKills,
       enemies: run.enemies.length, bullets: run.bullets.length, pickups: run.pickups.length,
-      upgrades: Object.assign({}, run.upgrades),
+      upgrades: Object.assign({}, run.upgrades), passives: Object.assign({}, run.passives),
+      items: run.items.slice(), itemDrops: run.itemDrops.length, shield: run.player.shield || 0,
+      itemsDropped: run.stats.itemsDropped || 0, itemsUsed: run.stats.itemsUsed || 0,
+      bulletFreeze: +(+run.bulletFreeze || 0).toFixed(2),
       bosses: BOSS_SCHEDULE.filter((b) => run.spawnedBosses[b.key]).map((b) => b.key),
       result: run.result,
     };
@@ -1194,7 +1394,8 @@
 
   const api = {
     VIEW_W, VIEW_H, FINAL_BOSS_TIME, BOSS_SCHEDULE, FUSION_ORDER, FUSIONS, ENEMY_TYPES, BOSS_DEFS, DIFF_ORDER, DIFF_DEFS,
-    createRun, step, chooseUpgrade, snapshot, xpNeed, gainXp, finishRun,
+    ITEM_ORDER, ITEM_DEFS, PASSIVE_ORDER, PASSIVES, MAX_ITEM_SLOTS,
+    createRun, step, chooseUpgrade, useItem, spawnItemDrop, snapshot, xpNeed, gainXp, finishRun,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.SurvivorRogue = api;
@@ -1241,6 +1442,7 @@
   } catch (e) {}
   let lastHud = '';
   let lastFusions = '';
+  let lastItems = '';
   let resultShownFor = null;
 
   function $(id) { return document.getElementById(id); }
@@ -1269,7 +1471,8 @@
       '    <div id="sv-title" class="sv-overlay"></div>',
       '  </div>',
       '  <div id="sv-fusions" class="sv-fusions"></div>',
-      '  <p class="game-tip">WASD / 方向键移动，也可按住画面拖动；自动攻击，升级时从 3 个同事合体里选 1 个。</p>',
+      '  <div id="sv-items" class="sv-items" hidden></div>',
+      '  <p class="game-tip">WASD / 方向键或拖动移动；自动攻击，升级三选一；稀有道具点击或按 4~7 使用</p>',
       '</div>',
     ].join('');
     return true;
@@ -1304,6 +1507,15 @@
       .sv-choice-tag { margin-left: auto; flex: none; align-self: center; font-size: .72em; padding: 3px 7px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #dbe6ff; white-space: nowrap; }
       .sv-fusions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; min-height: 22px; font-size: .78em; color: #c7d4f4; }
       .sv-fusion-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); white-space: nowrap; }
+      .sv-passive-chip { border-style: dashed; background: rgba(126,224,255,.07); }
+      .sv-items { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; min-height: 26px; }
+      .sv-items[hidden] { display: none !important; }
+      .sv-items-label { font-size: .76em; color: #aebfe6; }
+      .sv-item-btn { display: inline-flex; align-items: center; gap: 5px; border: 1.5px solid var(--c, #ffd166); border-radius: 999px; background: rgba(17, 26, 54, .94); color: #f4f7ff; padding: 3px 10px; font: inherit; font-size: .78em; cursor: pointer; }
+      .sv-item-btn:hover, .sv-item-btn:focus-visible { background: rgba(38, 54, 96, .98); transform: translateY(-1px); }
+      .sv-item-btn b { font-weight: 700; }
+      .sv-item-icon { font-size: 1.02em; line-height: 1; }
+      .sv-item-key { color: #aebfe6; font-size: .86em; margin-left: 1px; }
       .sv-stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px auto; max-width: 420px; }
       .sv-stat { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px; text-align: center; }
       .sv-stat span { display: block; color: #aebfe6; font-size: .78em; }
@@ -1340,21 +1552,62 @@
       put('sv-kills', run.stats.kills);
       put('sv-best', bestScore);
     }
-    const fSig = FUSION_ORDER.map((k) => k + (run.upgrades[k] || 0)).join(',');
+    const fSig = FUSION_ORDER.map((k) => k + (run.upgrades[k] || 0)).join(',') + '|' + PASSIVE_ORDER.map((k) => k + (run.passives[k] || 0)).join(',');
     if (force || fSig !== lastFusions) {
       lastFusions = fSig;
-      const wrap = $('sv-fusions'); if (!wrap) return;
-      wrap.innerHTML = '';
-      const activeF = FUSION_ORDER.filter((k) => (run.upgrades[k] || 0) > 0);
-      activeF.forEach((k) => {
-        const f = FUSIONS[k];
-        const sp = document.createElement('span');
-        sp.className = 'sv-fusion-chip';
-        sp.style.borderColor = f.color;
-        sp.innerHTML = '<b style="color:' + f.color + '">' + esc(f.short) + '</b> ' + esc(f.partner) + ' Lv.' + run.upgrades[k];
-        wrap.appendChild(sp);
-      });
+      const wrap = $('sv-fusions');
+      if (wrap) {
+        wrap.innerHTML = '';
+        const activeF = FUSION_ORDER.filter((k) => (run.upgrades[k] || 0) > 0);
+        activeF.forEach((k) => {
+          const f = FUSIONS[k];
+          const sp = document.createElement('span');
+          sp.className = 'sv-fusion-chip';
+          sp.style.borderColor = f.color;
+          sp.innerHTML = '<b style="color:' + f.color + '">' + esc(f.short) + '</b> ' + esc(f.partner) + ' Lv.' + run.upgrades[k];
+          wrap.appendChild(sp);
+        });
+        const activeP = PASSIVE_ORDER.filter((k) => getPassive(run, k) > 0);
+        activeP.forEach((k) => {
+          const pd = PASSIVES[k];
+          const sp = document.createElement('span');
+          sp.className = 'sv-fusion-chip sv-passive-chip';
+          sp.style.borderColor = pd.color;
+          sp.innerHTML = '<b style="color:' + pd.color + '">' + esc(pd.short) + '</b> ' + esc(pd.name) + ' Lv.' + getPassive(run, k);
+          wrap.appendChild(sp);
+        });
+      }
     }
+    const itemSig = (run.items || []).join(',');
+    if (force || itemSig !== lastItems) {
+      lastItems = itemSig;
+      renderItems();
+    }
+  }
+  function renderItems() {
+    const wrap = $('sv-items'); if (!wrap) return;
+    if (!run || !run.items || !run.items.length) { wrap.hidden = true; wrap.innerHTML = ''; return; }
+    wrap.hidden = false;
+    wrap.innerHTML = '<span class="sv-items-label">一次性道具</span>' + run.items.map((key, i) => {
+      const d = ITEM_DEFS[key];
+      return '<button type="button" class="sv-item-btn" data-item-index="' + i + '" style="--c:' + d.color + '" title="' + esc(d.desc) + '"><span class="sv-item-icon">' + d.icon + '</span><b>' + esc(d.name) + '</b><span class="sv-item-key">' + (i + 4) + '</span></button>';
+    }).join('');
+    wrap.querySelectorAll('.sv-item-btn').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        const idx = Number(btn.getAttribute('data-item-index'));
+        try { btn.blur(); } catch (e) {}
+        useItemUI(idx);
+      });
+    });
+  }
+  function useItemUI(index) {
+    if (!run) return;
+    const res = useItem(run, index);
+    if (!res || !res.ok) return;
+    lastHud = ''; lastFusions = ''; lastItems = '__used__';
+    updateHud(true);
+    draw();
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1367,8 +1620,8 @@
     tEl.innerHTML =
       '<div class="sv-panel">' +
       '<h3>豆沙幸存者 · 同事合体</h3>' +
-      '<p>竹林直播间被弹幕和直播事故淹没了！保护豆沙，升级时和同事合体，撑到 15:00 击退咕咕鸽王。</p>' +
-      '<div class="sv-title-line">升级三选一 = 豆沙 × 同事合体；5 级解锁「半血技能」终极形态</div>' +
+      '<p>竹林直播间被失控的设备和弹幕淹没了！保护豆沙，升级时和同事合体，撑到 15:00 准时下播。</p>' +
+      '<div class="sv-title-line">升级三选一 = 豆沙 × 同事合体 / 直播设备支援卡；5 级解锁终极形态；稀有掉落道具点击或按 4~7 使用</div>' +
       '<div class="sv-title-fusions">' + FUSION_ORDER.map((k) => {
         const f = FUSIONS[k];
         return '<span style="color:' + f.color + '">' + esc(f.partner) + '</span>' + (k === 'dousha' ? '·竹笋连发' : '·' + esc(f.skill));
@@ -1400,7 +1653,7 @@
     const rEl = $('sv-result'); if (rEl) rEl.hidden = true;
     run = createRun({ difficulty: selectedDiff });
     resultShownFor = null;
-    lastHud = ''; lastFusions = '';
+    lastHud = ''; lastFusions = ''; lastItems = '';
     keys = {}; pointer = null; inputVec = { x: 0, y: 0 };
     updateHud(true);
     draw();
@@ -1411,9 +1664,9 @@
     const box = $('sv-choices'); if (!box) return;
     box.hidden = false;
     const choices = run.upgradeChoices || [];
-    box.innerHTML = '<div class="sv-panel"><h3>升级！选择同事合体</h3><p>当前等级 ' + run.player.level + ' · 按 1 / 2 / 3 或点击选择</p><div class="sv-choice-list">' +
+    box.innerHTML = '<div class="sv-panel"><h3>升级！选择合体或支援卡</h3><p>当前等级 ' + run.player.level + ' · 按 1 / 2 / 3 或点击选择</p><div class="sv-choice-list">' +
       choices.map((ch, i) => {
-        const tag = ch.generic ? '补给' : (ch.ultimate ? '终极合体' : (ch.isNew ? '新合体' : 'Lv.' + ch.level));
+        const tag = ch.generic ? '补给' : (ch.kind === 'passive' ? (ch.isNew ? '设备支援' : (ch.ultimate ? '满级支援' : '支援 Lv.' + ch.level)) : (ch.ultimate ? '终极合体' : (ch.isNew ? '新合体' : 'Lv.' + ch.level)));
         return '<button type="button" class="sv-choice" data-ci="' + i + '" style="--c:' + ch.color + '">' +
           '<span class="sv-choice-icon">' + esc(ch.short) + '</span>' +
           '<span class="sv-choice-body"><span class="sv-choice-title">' + (i + 1) + '. ' + esc(ch.title) + (ch.skill ? ' · ' + esc(ch.skill) : '') + '</span>' +
@@ -1455,18 +1708,22 @@
     updateHud(true);
     const box = $('sv-result'); if (!box) return;
     const cEl = $('sv-choices'); if (cEl) cEl.hidden = true;
+    const itemsEl = $('sv-items'); if (itemsEl) { itemsEl.hidden = true; itemsEl.innerHTML = ''; }
+    lastItems = '';
     box.hidden = false;
     const fusionText = R.upgrades.filter((u) => u.level > 0).map((u) => FUSIONS[u.key].partner + 'Lv.' + u.level).join(' ');
+    const passiveText = (R.passives || []).map((p) => PASSIVES[p.key] ? PASSIVES[p.key].name + 'Lv.' + p.level : '').filter(Boolean).join(' ');
     box.innerHTML = '<div class="sv-panel">' +
-      '<h3>' + (R.victory ? '直播成功！咕咕鸽王下班了' : '豆沙倒下了……') + '</h3>' +
-      '<p>' + (R.victory ? '成功撑过直播间，豆沙和同事们合体出道！' : '别灰心，下次升级记得多和同事合体。') + '</p>' +
+      '<h3>' + (R.victory ? '顺利下播！' : '豆沙倒下了……') + '</h3>' +
+      '<p>' + (R.victory ? '撑到 15:00，关掉下播闹钟，豆沙和同事们成功收工！' : '别灰心，下次升级记得多和同事合体。') + '</p>' +
       '<div class="sv-stats-grid">' +
       '<div class="sv-stat"><span>存活时间</span><b>' + fmtTime(R.time) + '</b></div>' +
       '<div class="sv-stat"><span>击杀</span><b>' + R.kills + '</b></div>' +
       '<div class="sv-stat"><span>等级</span><b>Lv.' + R.level + '</b></div>' +
       '<div class="sv-stat"><span>本局得分</span><b>' + R.score.toLocaleString('zh-CN') + '</b></div>' +
       '</div>' +
-      '<p style="margin-top:6px">难度：<b style="color:#ffd166">' + esc(R.diffName || '标准') + '</b> · 合体：' + esc(fusionText || '豆沙本尊') + '</p>' +
+      '<p style="margin-top:6px">难度：<b style="color:#ffd166">' + esc(R.diffName || '标准') + '</b> · 合体：' + esc(fusionText || '豆沙本尊') +
+      (passiveText ? ' · 支援：' + esc(passiveText) : '') + '</p>' +
       '<div class="sv-actions">' +
       '<button type="button" class="sv-btn" id="sv-submit-btn">提交上榜</button>' +
       '<button type="button" class="sv-btn secondary" id="sv-restart-btn">再来一局</button>' +
@@ -1495,7 +1752,7 @@
       LB.showResult({
         game: 'survivor',
         icon: '🎋',
-        heading: R.victory ? '直播成功！咕咕鸽王下班了' : '豆沙倒下了……',
+        heading: R.victory ? '顺利下播！' : '豆沙倒下了……',
         badge: R.victory ? '通关' : '止步 ' + fmtTime(R.time),
         score: R.score,
         stats: stats,
@@ -1574,6 +1831,22 @@
         g.fillStyle = '#a6f78b'; g.beginPath(); g.arc(x, y, gemp.value >= 15 ? 7 : 4, 0, Math.PI * 2); g.fill();
         g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(x - 1.5, y - 1.5, 1.4, 0, Math.PI * 2); g.fill();
       }
+    }
+    // 一次性道具掉落
+    for (let i = 0; i < run.itemDrops.length; i++) {
+      const d = run.itemDrops[i];
+      const def = ITEM_DEFS[d.key];
+      const x = sx(d.x), y = sy(d.y);
+      const pulse = 1 + Math.sin(run.time * 6 + i) * 0.12;
+      g.save();
+      g.globalAlpha = 0.22; g.fillStyle = def.color;
+      g.beginPath(); g.arc(x, y, 22 * pulse, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1; g.beginPath(); g.arc(x, y, 12.5 * pulse, 0, Math.PI * 2);
+      g.fillStyle = def.color; g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = '#111a33'; g.font = 'bold 13px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(def.short, x, y + 0.5);
+      g.restore();
     }
     // 光圈 / 冲刺 / 声波 / 脉冲
     for (let i = 0; i < run.effects.length; i++) {
@@ -1699,6 +1972,11 @@
   }
   function drawPlayer(g, p, x, y) {
     g.save();
+    if ((p.shield || 0) > 0) {
+      g.strokeStyle = '#b39ddb'; g.lineWidth = 3; g.globalAlpha = 0.8;
+      g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 1;
+    }
     if (p.hurtFlash > 0) { g.fillStyle = 'rgba(255,80,110,' + (0.35 * p.hurtFlash / 0.25) + ')'; g.beginPath(); g.arc(x, y, 34, 0, Math.PI * 2); g.fill(); }
     g.beginPath(); g.arc(x, y, 21, 0, Math.PI * 2); g.fillStyle = '#ffe8b0'; g.fill();
     g.lineWidth = 3; g.strokeStyle = p.invuln > 0 ? '#ffffff' : '#ffb8d2'; g.stroke();
@@ -1733,6 +2011,10 @@
     drawBar(g, 18, xpY, bw, 9, p.xp / p.xpNext, 'rgba(7,12,28,.78)', '#8ef0a5', 'rgba(255,255,255,.45)');
     g.fillStyle = '#eaf6ff'; g.font = '11px "Microsoft YaHei",sans-serif';
     g.fillText('Lv.' + p.level + ' · 竹笋 ' + Math.floor(p.xp) + ' / ' + p.xpNext, 18 + bw + 10, xpY + 4.5);
+    if ((p.shield || 0) > 0) {
+      g.fillStyle = '#d7c4f7'; g.font = 'bold 12px "Microsoft YaHei",sans-serif';
+      g.fillText('🛡 护盾 ×' + p.shield, 24, hpY - 10);
+    }
     // boss 血条
     let boss = null;
     for (let i = 0; i < run.enemies.length; i++) { const e = run.enemies[i]; if (e.boss && e.hp > 0 && !e.dead) { boss = e; break; } }
@@ -1746,10 +2028,14 @@
     // 生存进度（左上角，避开首领血条）
     if (run.time < FINAL_BOSS_TIME) {
       g.fillStyle = 'rgba(234,246,255,.78)'; g.font = '12px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillText('距离咕咕鸽王 ' + fmtTime(FINAL_BOSS_TIME - run.time), 18, 14);
+      g.fillText('距离下播闹钟 ' + fmtTime(FINAL_BOSS_TIME - run.time), 18, 14);
     } else {
       g.fillStyle = '#ffe08a'; g.font = 'bold 13px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillText('最终战：击退咕咕鸽王！', 18, 14);
+      g.fillText('最终战：关掉下播闹钟！', 18, 14);
+    }
+    if ((run.bulletFreeze || 0) > 0) {
+      g.fillStyle = '#9feaff'; g.font = 'bold 12px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText('🔇 静音中 ' + run.bulletFreeze.toFixed(1) + 's', 190, 14);
     }
     g.restore();
   }
@@ -1783,6 +2069,7 @@
       if (run && run.stage === 'result') { e.preventDefault(); startRun(); return; }
       if (run && run.stage === 'levelup') { e.preventDefault(); pickChoice(0); return; }
     }
+    if (run && run.stage !== 'result' && /^[4-7]$/.test(e.key)) { e.preventDefault(); useItemUI(Number(e.key) - 4); return; }
     if (run && run.stage === 'levelup' && /^[1-3]$/.test(e.key)) { e.preventDefault(); pickChoice(Number(e.key) - 1); return; }
     if (keys[code] !== true) keys[code] = true;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(code) >= 0) e.preventDefault();
@@ -1851,7 +2138,8 @@
     putText('sv-kills', '0');
     putText('sv-best', bestScore);
     const fusionWrap = $('sv-fusions'); if (fusionWrap) fusionWrap.innerHTML = '';
-    lastHud = ''; lastFusions = ''; resultShownFor = null;
+    const itemsWrap = $('sv-items'); if (itemsWrap) { itemsWrap.hidden = true; itemsWrap.innerHTML = ''; }
+    lastHud = ''; lastFusions = ''; lastItems = ''; resultShownFor = null;
     showTitle();
     updateHud(true);
     draw();
