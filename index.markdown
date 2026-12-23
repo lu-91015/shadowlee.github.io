@@ -686,4 +686,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-number.js' | relative_url }}?v=20" defer></script>
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
-<script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=19" defer></script>
+<script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=20" defer></script>

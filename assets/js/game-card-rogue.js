@@ -252,8 +252,8 @@
     now: (v, r) => ({ blk: v.blk + r.combo }),
     play: ctx => ctx.block(ctx.v.blk + ctx.comboValue()) });
   defCard({ id: 'b_burst', name: '剑意爆发', cls: 'brawler', type: 'power', rarity: 'rare', cost: 1, emote: '魔法熊猫.jpg', target: 'none',
-    base: { combo: 3 }, up: { combo: 5 }, desc: v => `获得 ${v.combo} 点连击。本场战斗中，之后每次获得连击都多得 1 点。`,
-    play: ctx => { ctx.combo(ctx.v.combo); ctx.p.flags.extraCombo = true; } });
+    base: { combo: 3 }, up: { combo: 5 }, desc: v => `获得 ${v.combo} 点连击。本场战斗中，之后每次获得连击都多得 1 点（多张可叠加）。`,
+    play: ctx => { ctx.combo(ctx.v.combo); ctx.p.flags.extraCombo = (ctx.p.flags.extraCombo || 0) + 1; } });
   defCard({ id: 'b_finish', name: '剑意终结', cls: 'brawler', type: 'attack', rarity: 'rare', cost: 2, emote: '熊猫_震惊.jpg', target: 'enemy',
     base: { dmg: 9, per: 5 }, up: { dmg: 12, per: 6 }, desc: v => `连击 +1，再造成 ${v.dmg} + 连击×${v.per} 点伤害，然后连击减半，舍去小数。`,
     now: (v, r) => ({ dmg: v.dmg + r.combo * v.per }),
@@ -278,7 +278,7 @@
     now: (v, r) => ({ blk: v.blk + Math.floor(r.fans / v.div) }),
     play: ctx => ctx.blockAll(ctx.v.blk + Math.floor(ctx.fansValue() / ctx.v.div)) });
   defCard({ id: 'i_cheer', name: '打气', cls: 'idol', type: 'skill', rarity: 'common', cost: 1, emote: '脸红李.jpg', target: 'ally',
-    base: { blk: 4 }, up: { blk: 7 }, desc: v => `一名友方获得 ${v.blk} 点格挡并抽 1 张牌。`,
+    base: { blk: 4 }, up: { blk: 7 }, desc: v => `一名友方获得 ${v.blk} 点格挡并抽 1 张牌（可选自己；目标不是你时，改为其下回合多抽 1 张牌）。`,
     play: ctx => { ctx.blockFor(ctx.ally, ctx.v.blk); ctx.drawFor(ctx.ally, 1); } });
   defCard({ id: 'i_slogan', name: '应援口号', cls: 'idol', type: 'skill', rarity: 'common', cost: 0, emote: 'wink_.jpg', target: 'none',
     base: { blk: 3, fans: 2 }, up: { blk: 4, fans: 3 }, desc: v => `所有友方获得 ${v.blk} 点格挡，额外获得 ${v.fans} 点粉丝。`,
@@ -294,11 +294,11 @@
     now: (v, r) => ({ dmg: v.dmg + Math.floor(r.fans / v.div) }),
     play: ctx => { ctx.attack(ctx.target, ctx.v.dmg + Math.floor(ctx.fansValue() / ctx.v.div)); ctx.draw(1); } });
   defCard({ id: 'i_encore', name: '安可返场', cls: 'idol', type: 'skill', rarity: 'uncommon', cost: 1, emote: '谢谢你.png', target: 'ally', exhaust: true,
-    base: { energy: 1, draw: 1, fans: 2 }, up: { energy: 1, draw: 1, fans: 3 }, desc: v => `一名友方获得 ${v.energy} 点能量并抽 ${v.draw} 张牌，你额外获得 ${v.fans} 点粉丝。消耗。`,
+    base: { energy: 1, draw: 1, fans: 2 }, up: { energy: 1, draw: 1, fans: 3 }, desc: v => `一名友方获得 ${v.energy} 点能量并抽 ${v.draw} 张牌（可选自己；目标不是你时，改为其下回合生效）；你额外获得 ${v.fans} 点粉丝。消耗。`,
     play: ctx => { ctx.energyFor(ctx.ally, ctx.v.energy); ctx.drawFor(ctx.ally, ctx.v.draw); ctx.fans(ctx.v.fans); } });
   defCard({ id: 'i_super', name: '超级偶像', cls: 'idol', type: 'power', rarity: 'rare', cost: 1, emote: 'wink.png', target: 'none',
-    base: { fans: 3 }, up: { fans: 5 }, desc: v => `额外获得 ${v.fans} 点粉丝。本场战斗中，之后每次获得粉丝都多得 1 点。`,
-    play: ctx => { ctx.fans(ctx.v.fans); ctx.p.flags.extraFans = true; } });
+    base: { fans: 3 }, up: { fans: 5 }, desc: v => `额外获得 ${v.fans} 点粉丝。本场战斗中，之后每次获得粉丝都多得 1 点（多张可叠加）。`,
+    play: ctx => { ctx.fans(ctx.v.fans); ctx.p.flags.extraFans = (ctx.p.flags.extraFans || 0) + 1; } });
   defCard({ id: 'i_concert', name: '万人演唱会', cls: 'idol', type: 'attack', rarity: 'rare', cost: 2, emote: '惊讶_打歌服_.gif', target: 'none',
     base: { dmg: 8, per: 1 }, up: { dmg: 12, per: 1 }, desc: v => `粉丝 +1，再对所有敌人造成 ${v.dmg} + 粉丝×${v.per} 点伤害。`,
     now: (v, r) => ({ dmg: v.dmg + r.fans * v.per }),
@@ -320,12 +320,12 @@
     now: (v, r) => ({ dmg: v.dmg + r.insight * v.per }),
     play: ctx => { const c = ctx.takeInsight(); ctx.attack(ctx.target, ctx.v.dmg + c * ctx.v.per); ctx.poison(ctx.target, ctx.v.poison + c); } });
   defCard({ id: 'w_spit', name: '毒液喷溅', cls: 'warlock', type: 'skill', rarity: 'common', cost: 1, emote: '略略略.jpg', target: 'none',
-    base: { poison: 3 }, up: { poison: 4 }, desc: v => `对所有敌人施加 ${v.poison} 层毒。`, play: ctx => ctx.poisonAll(ctx.v.poison) });
+    base: { poison: 4 }, up: { poison: 5 }, desc: v => `对所有敌人施加 ${v.poison} 层毒。`, play: ctx => ctx.poisonAll(ctx.v.poison) });
   defCard({ id: 'w_notes', name: '摸鱼心得', cls: 'warlock', type: 'skill', rarity: 'common', cost: 1, emote: '思考.png', target: 'none',
     base: { draw: 1, insight: 2 }, up: { draw: 2, insight: 2 }, desc: v => `抽 ${v.draw} 张牌，额外获得 ${v.insight} 点灵感。`,
     play: ctx => { ctx.draw(ctx.v.draw); ctx.insight(ctx.v.insight); } });
   defCard({ id: 'w_saltfish', name: '咸鱼突刺', cls: 'warlock', type: 'attack', rarity: 'common', cost: 1, emote: '小豆_小豆无语.jpg', target: 'enemy',
-    base: { dmg: 6, bonus: 4 }, up: { dmg: 8, bonus: 5 }, desc: v => `造成 ${v.dmg} 点伤害。目标身上有毒时，再加 ${v.bonus} 点。`,
+    base: { dmg: 7, bonus: 5 }, up: { dmg: 9, bonus: 6 }, desc: v => `造成 ${v.dmg} 点伤害。目标身上有毒时，再加 ${v.bonus} 点。`,
     play: ctx => { const extra = ctx.target.poison > 0 ? ctx.v.bonus : 0; ctx.attack(ctx.target, ctx.v.dmg + extra); } });
   defCard({ id: 'w_nap', name: '打盹', cls: 'warlock', type: 'skill', rarity: 'common', cost: 1, emote: '小豆无语.gif', target: 'none',
     base: { blk: 4 }, up: { blk: 7 }, desc: v => `获得 ${v.blk} 点格挡，抽 1 张牌。`, play: ctx => { ctx.block(ctx.v.blk); ctx.draw(1); } });
@@ -339,14 +339,14 @@
     base: { dmg: 12 }, up: { dmg: 16 }, desc: v => `造成 ${v.dmg} 点伤害。击倒目标时，获得 1 点能量并抽 2 张牌。`,
     play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); if (ctx.target.hp <= 0) { ctx.energy(1); ctx.draw(2); } } });
   defCard({ id: 'w_catalyze', name: '毒素催化', cls: 'warlock', type: 'skill', rarity: 'uncommon', cost: 1, emote: '炒菜.png', target: 'none',
-    base: { add: 1 }, up: { add: 2 }, desc: v => `所有敌人的毒 +${v.add} 层，然后立刻各受一次等于毒层数的伤害，层数不减。`,
+    base: { add: 2 }, up: { add: 3 }, desc: v => `所有敌人的毒 +${v.add} 层，然后立刻各受一次等于毒层数的伤害，层数不减。`,
     play: ctx => { ctx.aliveEnemies().forEach(e => { ctx.poison(e, ctx.v.add); ctx.triggerPoison(e); }); } });
   defCard({ id: 'w_loop', name: '灵感循环', cls: 'warlock', type: 'skill', rarity: 'uncommon', cost: 1, emote: 'GIF_看管人只会害了你_不要看管人啦.gif', target: 'none',
     base: { draw: 2, insight: 1 }, up: { draw: 3, insight: 1 }, desc: v => `抽 ${v.draw} 张牌，额外获得 ${v.insight} 点灵感。`,
     play: ctx => { ctx.draw(ctx.v.draw); ctx.insight(ctx.v.insight); } });
   defCard({ id: 'w_dark', name: '黑化', cls: 'warlock', type: 'power', rarity: 'rare', cost: 2, emote: '黑条遮眼.jpeg', target: 'none',
-    base: { insight: 3, bonus: 1 }, up: { insight: 4, bonus: 2 }, desc: v => `额外获得 ${v.insight} 点灵感。本场战斗中，之后每次施加毒都多加 ${v.bonus} 层。`,
-    play: ctx => { ctx.insight(ctx.v.insight); ctx.p.flags.poisonBonus = ctx.v.bonus; } });
+    base: { insight: 3, bonus: 2 }, up: { insight: 4, bonus: 3 }, desc: v => `额外获得 ${v.insight} 点灵感。本场战斗中，每次施加毒额外 +${v.bonus} 层，且敌人的毒不再自然减少（多张可叠加）。`,
+    play: ctx => { ctx.insight(ctx.v.insight); ctx.p.flags.poisonBonus = (ctx.p.flags.poisonBonus || 0) + ctx.v.bonus; ctx.p.flags.poisonNoDecay = true; } });
   defCard({ id: 'w_field', name: '摆烂领域', cls: 'warlock', type: 'skill', rarity: 'rare', cost: 2, emote: '熊猫_没眼看.jpg', target: 'none',
     base: { weak: 1, vuln: 1, poison: 3 }, up: { weak: 2, vuln: 2, poison: 3 }, desc: v => `所有敌人获得 ${v.weak} 层虚弱、${v.vuln} 层易伤和 ${v.poison} 层毒。`,
     play: ctx => ctx.applyAll({ weak: ctx.v.weak, vuln: ctx.v.vuln, poison: ctx.v.poison }) });
@@ -360,9 +360,9 @@
   defCard({ id: 'g_shield', name: '奶龙护盾', cls: 'guardian', type: 'skill', rarity: 'starter', cost: 1, emote: 'cute_白色奶龙.jpeg', target: 'none',
     base: { blk: 5 }, up: { blk: 8 }, desc: v => `获得 ${v.blk} 点格挡。`, play: ctx => ctx.block(ctx.v.blk) });
   defCard({ id: 'g_cover', name: '援护', cls: 'guardian', type: 'skill', rarity: 'starter', cost: 1, emote: '啵啵小熊.gif', target: 'ally',
-    base: { blk: 6 }, up: { blk: 9 }, desc: v => `一名友方获得 ${v.blk} 点格挡。`, play: ctx => ctx.blockFor(ctx.ally, ctx.v.blk) });
+    base: { blk: 6 }, up: { blk: 9 }, desc: v => `一名友方获得 ${v.blk} 点格挡（可选自己）。`, play: ctx => ctx.blockFor(ctx.ally, ctx.v.blk) });
   defCard({ id: 'g_taunt', name: '龙之示威', cls: 'guardian', type: 'skill', rarity: 'starter', cost: 1, emote: '嚣张.jpg', target: 'none',
-    base: { blk: 4 }, up: { blk: 6 }, desc: v => `本回合所有敌人只能攻击你。获得 ${v.blk} 点格挡。`,
+    base: { blk: 4 }, up: { blk: 6 }, desc: v => `本回合敌人的单体攻击只会指向你。获得 ${v.blk} 点格挡。`,
     play: ctx => { ctx.taunt(); ctx.block(ctx.v.blk); } });
   defCard({ id: 'g_iron', name: '铁壁', cls: 'guardian', type: 'skill', rarity: 'common', cost: 1, emote: '睡衣小熊.jpg', target: 'none',
     base: { blk: 5, thorns: 1 }, up: { blk: 8, thorns: 2 }, desc: v => `获得 ${v.blk} 点格挡和 ${v.thorns} 点荆棘。`,
@@ -377,9 +377,9 @@
   defCard({ id: 'g_guardall', name: '守护队友', cls: 'guardian', type: 'skill', rarity: 'uncommon', cost: 1, emote: '熊猫卖萌.jpg', target: 'none',
     base: { blk: 5 }, up: { blk: 7 }, desc: v => `所有友方获得 ${v.blk} 点格挡。`, play: ctx => ctx.blockAll(ctx.v.blk) });
   defCard({ id: 'g_charge', name: '奶龙冲锋', cls: 'guardian', type: 'attack', rarity: 'uncommon', cost: 2, emote: '熊猫_不想玩啦！.jpg', target: 'enemy',
-    base: { dmg: 11, div: 2 }, up: { dmg: 15, div: 2 }, desc: v => `造成 ${v.dmg} + 格挡÷${v.div} 点伤害，舍去小数，然后自己的格挡减半。`,
-    now: (v, r) => ({ dmg: v.dmg + Math.floor(r.block / v.div) }),
-    play: ctx => { const bonus = Math.floor(ctx.p.block / ctx.v.div); ctx.attack(ctx.target, ctx.v.dmg + bonus); ctx.p.block = Math.floor(ctx.p.block / 2); } });
+    base: { dmg: 12 }, up: { dmg: 16 }, desc: v => `造成 ${v.dmg} + 格挡 点伤害，然后自己的格挡减半。`,
+    now: (v, r) => ({ dmg: v.dmg + r.block }),
+    play: ctx => { const bonus = ctx.p.block; ctx.attack(ctx.target, ctx.v.dmg + bonus); ctx.p.block = Math.floor(ctx.p.block / 2); } });
   defCard({ id: 'g_burst', name: '荆棘爆发', cls: 'guardian', type: 'attack', rarity: 'uncommon', cost: 1, emote: '烦.jpg', target: 'enemy',
     base: { dmg: 4, per: 2 }, up: { dmg: 6, per: 2 }, desc: v => `造成 ${v.dmg} + 荆棘×${v.per} 点伤害。`,
     now: (v, r) => ({ dmg: v.dmg + r.thorns * v.per }),
@@ -394,9 +394,9 @@
     base: { str: 2, dex: 1 }, up: { str: 3, dex: 2 }, desc: v => `获得 ${v.str} 点力量和 ${v.dex} 点敏捷。`,
     play: ctx => ctx.buff({ strength: ctx.v.str, dex: ctx.v.dex }) });
   defCard({ id: 'g_aegis', name: '巨龙摆尾', cls: 'guardian', type: 'attack', rarity: 'rare', cost: 2, emote: '熊猫_爱心.jpg', target: 'none',
-    base: { dmg: 12, div: 2 }, up: { dmg: 16, div: 2 }, desc: v => `对所有敌人造成 ${v.dmg} + 格挡÷${v.div} 点伤害，舍去小数。`,
-    now: (v, r) => ({ dmg: v.dmg + Math.floor(r.block / v.div) }),
-    play: ctx => ctx.attackAll(ctx.v.dmg + Math.floor(ctx.p.block / ctx.v.div)) });
+    base: { dmg: 14 }, up: { dmg: 18 }, desc: v => `对所有敌人造成 ${v.dmg} + 格挡 点伤害，自己的格挡不会减少。`,
+    now: (v, r) => ({ dmg: v.dmg + r.block }),
+    play: ctx => ctx.attackAll(ctx.v.dmg + ctx.p.block) });
   defCard({ id: 'g_titan', name: '不动如山', cls: 'guardian', type: 'power', rarity: 'rare', cost: 1, emote: '禁止_.jpg', target: 'none',
     base: { blk: 8 }, up: { blk: 11 }, desc: v => `获得 ${v.blk} 点格挡。本场战斗中，你的格挡不会在回合开始时减少。`,
     play: ctx => { ctx.p.flags.fullKeepBlock = true; ctx.block(ctx.v.blk); } });
@@ -410,8 +410,8 @@
   defCard({ id: 'n_peek', name: '观众围观', cls: 'neutral', type: 'skill', rarity: 'uncommon', cost: 1, emote: '只是在看你_扶脸_.gif', target: 'none',
     base: { draw: 2 }, up: { draw: 3 }, desc: v => `抽 ${v.draw} 张牌。`, play: ctx => ctx.draw(ctx.v.draw) });
   defCard({ id: 'n_ad', name: '广告弹窗', cls: 'neutral', type: 'attack', rarity: 'common', cost: 1, emote: '小电视_摇摇晃晃.jpg', target: 'enemy',
-    base: { dmg: 8, gold: 15 }, up: { dmg: 11, gold: 20 }, desc: v => `造成 ${v.dmg} 点伤害。用它击倒目标时，获得 ${v.gold} 金币，战斗中途叫来的敌人不算。`,
-    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); if (ctx.target.hp <= 0 && !ctx.target.summoned) ctx.gold(ctx.v.gold); } });
+    base: { dmg: 8, gold: 15 }, up: { dmg: 11, gold: 20 }, desc: v => `造成 ${v.dmg} 点伤害。用它击倒目标时，获得 ${v.gold} 金币。`,
+    play: ctx => { ctx.attack(ctx.target, ctx.v.dmg); if (ctx.target.hp <= 0) ctx.gold(ctx.v.gold); } });
   defCard({ id: 'n_charge', name: '充电宝', cls: 'neutral', type: 'skill', rarity: 'uncommon', cost: 0, emote: '举手.jpg', target: 'none', exhaust: true,
     base: { energy: 1 }, up: { energy: 1, draw: 1 }, desc: v => `获得 ${v.energy} 点能量${v.draw ? `，抽 ${v.draw} 张牌` : ''}。消耗。`,
     play: ctx => { ctx.energy(ctx.v.energy); if (ctx.v.draw) ctx.draw(ctx.v.draw); } });
@@ -1328,8 +1328,8 @@
     p.hp = Math.min(p.maxHp, p.hp + Math.max(0, Math.floor(n)));
     return p.hp - before;
   }
-  function addCombo(p, n) { p.combo = (p.combo || 0) + Math.max(0, Math.floor(n)) + (p.flags && p.flags.extraCombo ? 1 : 0); }
-  function addFans(p, n) { p.fans = (p.fans || 0) + Math.max(0, Math.floor(n)) + (p.flags && p.flags.extraFans ? 1 : 0); }
+  function addCombo(p, n) { p.combo = (p.combo || 0) + Math.max(0, Math.floor(n)) + (Number(p.flags && p.flags.extraCombo) || 0); }
+  function addFans(p, n) { p.fans = (p.fans || 0) + Math.max(0, Math.floor(n)) + (Number(p.flags && p.flags.extraFans) || 0); }
   function applyPlayerBuff(p, obj) {
     if (!p || !obj) return;
     if (obj.strength) p.strength += obj.strength;
@@ -1743,12 +1743,15 @@
     // 敌人行动前清空格挡
     B.enemies.forEach(e => { if (e.hp > 0 && !e.asleep) e.block = 0; });
     B.acting = true;
-    // 毒素结算
+    // 毒素结算（黑化：毒层不自然减少）
+    const poisonNoDecay = B.players.some(p => p.flags && p.flags.poisonNoDecay);
     for (const e of B.enemies) {
       if (e.hp <= 0) continue;
       if (e.poison > 0) {
         triggerPoisonOnEnemy(run, B, e);
-        if (e.hp > 0) e.poison -= 1; else e.poison = 0;
+        if (e.hp > 0) {
+          if (!poisonNoDecay) e.poison -= 1;
+        } else e.poison = 0;
         if (aliveEnemies(B).length === 0) { resolveBattleWin(run, B); return; }
       }
     }
@@ -2345,7 +2348,7 @@
       if (p.cls === 'guardian') v += (f.fullKeepBlock ? 1 : 0.5) * p.block * W.blk * 8;
       v += (p.strength * W.str + p.dex * W.dex + p.thorns * W.thorns) * long / 2.5;
       v += (p.cls === 'brawler' ? p.combo : p.cls === 'idol' ? p.fans : p.cls === 'warlock' ? p.insight : 0) * W.res * W.spend[p.idx] * Math.min(1, long);
-      v += ((f.extraCombo ? 1 : 0) + (f.extraFans ? 1 : 0) + (f.poisonBonus || 0) + (f.fullKeepBlock ? 1 : 0)) * W.flag * Math.min(1.5, long / 2);
+      v += ((Number(f.extraCombo) || 0) + (Number(f.extraFans) || 0) + (f.poisonBonus || 0) + (f.fullKeepBlock ? 1 : 0)) * W.flag * Math.min(1.5, long / 2);
       v -= p.weak * 1.2 + p.vulnerable * 1.5;
     });
     return B.win ? v + 1000 : v;
@@ -2452,8 +2455,8 @@
   const AI_CARD_VALUE = {
     brawler: { b_shoulder: 22.5, b_finish: 14.4, n_milktea: 9.2, b_burst: 5.4, b_qi: 5, b_charge: 4.7, b_twin: 4.5, b_barrage: 3.5, n_poke: 2.1, b_whirl: 0.5, b_parry: 0.5, b_roar: 0.1, n_charge: -3.3, n_peek: -5.4, n_ad: -7.9 },
     idol: { i_cheer: 16.3, i_handshake: 16.1, i_super: 13.8, i_encore: 12.1, n_milktea: 11.9, i_shine: 11.7, i_light: 9.3, i_concert: 8.2, i_slogan: 7.4, n_charge: 4, n_peek: 3.8, n_poke: 2, i_glow: -0.1, i_chorus: -0.9, n_ad: -3.1 },
-    warlock: { w_curse: 16.4, w_catalyze: 8, w_field: 7.3, w_barrier: 7.3, n_milktea: 6, w_nap: 5.2, w_notes: 3.6, w_loop: 2.4, w_fishking: 1.1, n_charge: 0.8, n_poke: -1.2, w_spit: -2.5, w_saltfish: -5.8, n_peek: -7.1, n_ad: -8.1, w_dark: -10.3, w_overtime: -10.7 },
-    guardian: { g_form: 20.1, g_iron: 15.6, g_absolute: 15.4, g_regen: 12.5, g_titan: 10.7, g_armor: 7.6, g_wall: 6.8, g_guardall: 3.1, n_ad: 0.1, n_milktea: -1.5, g_burst: -2.7, n_charge: -3.2, g_claw: -3.4, g_charge: -4, n_peek: -4.1, g_aegis: -4.9, n_poke: -5.5 },
+    warlock: { w_curse: 16.4, w_catalyze: 12, w_field: 7.3, w_barrier: 7.3, n_milktea: 6, w_nap: 5.2, w_dark: 7, w_fishking: 4, w_notes: 3.6, w_loop: 2.4, w_spit: 3, n_charge: 0.8, n_poke: -1.2, w_saltfish: 0, n_peek: -7.1, n_ad: -8.1, w_overtime: -10.7 },
+    guardian: { g_form: 20.1, g_iron: 15.6, g_absolute: 15.4, g_regen: 12.5, g_titan: 10.7, g_aegis: 10, g_armor: 7.6, g_wall: 6.8, g_charge: 6, g_guardall: 3.1, n_ad: 0.1, n_milktea: -1.5, g_burst: -2.7, n_charge: -3.2, g_claw: -3.4, n_peek: -4.1, n_poke: -5.5 },
   };
   function aiCardScore(p, cardId, upgraded) {
     const v = AI_CARD_VALUE[p.cls][cardId] || 0, have = p.deck.filter(c => c.id === cardId).length;
@@ -4017,8 +4020,8 @@
   function resourcesOnPlay(p, def) {
     const f = p.flags || {};
     return {
-      combo: (p.combo || 0) + (p.cls === 'brawler' && def.type === 'attack' ? 1 + (f.extraCombo ? 1 : 0) : 0),
-      fans: (p.fans || 0) + (p.cls === 'idol' ? 1 + (f.extraFans ? 1 : 0) : 0),
+      combo: (p.combo || 0) + (p.cls === 'brawler' && def.type === 'attack' ? 1 + (Number(f.extraCombo) || 0) : 0),
+      fans: (p.fans || 0) + (p.cls === 'idol' ? 1 + (Number(f.extraFans) || 0) : 0),
       insight: (p.insight || 0) + (p.cls === 'warlock' && def.type !== 'attack' ? 1 : 0),
       thorns: p.thorns || 0, block: p.block || 0,
     };
