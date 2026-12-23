@@ -19,7 +19,7 @@ const EMOTE_DIR = 'assets/images/emotes';
 
 // ---------- 排行榜（Cloudflare KV） ----------
 const LB_PREFIX = 'leaderboard:v1:';
-const LB_GAMES = ['merge', 'slot', 'breakout', 'flappy', 'jump', 'number', 'card_rogue'];
+const LB_GAMES = ['merge', 'slot', 'breakout', 'flappy', 'jump', 'number', 'card_rogue', 'survivor'];
 const LB_MAX_ENTRIES = 500;
 const LB_RETURN_LIMIT = 50;
 const LB_MAX_SCORE = 100000000;

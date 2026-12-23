@@ -1,0 +1,1831 @@
+/* 豆沙幸存者 · 同事合体（幸存者肉鸽）
+ * 极简 UI 的幸存者玩法：豆沙在竹林直播间被弹幕和直播事故包围，升级时选择与同事合体。
+ * 引擎不依赖 DOM，可在 Node 下 require 做自动仿真。
+ */
+(function (global) {
+  'use strict';
+
+  const VIEW_W = 960;
+  const VIEW_H = 600;
+  const FINAL_BOSS_TIME = 330; // 5:30 咕咕鸽王
+  const MAX_ENEMIES = 260;
+  const MAX_PICKUPS = 500;
+  const BOSS_SCHEDULE = [
+    { t: 75, key: 'storm' },
+    { t: 150, key: 'ddl' },
+    { t: 225, key: 'history' },
+    { t: FINAL_BOSS_TIME, key: 'pigeon' },
+  ];
+  const DIFF_ORDER = ['easy', 'normal', 'hard'];
+  const DIFF_DEFS = {
+    easy: { id: 'easy', name: '休闲', hp: 0.8, dmg: 0.8, spawn: 0.85, boss: 0.78, score: 0.85, note: '敌人更少更脆，适合第一次开播' },
+    normal: { id: 'normal', name: '标准', hp: 1, dmg: 1, spawn: 1, boss: 1, score: 1, note: '标准直播间，撑到 5:30 击退咕咕鸽王' },
+    hard: { id: 'hard', name: '噩梦', hp: 1.3, dmg: 1.25, spawn: 1.2, boss: 1.3, score: 1.3, note: '弹幕如潮、首领更硬，结算分数 ×1.3' },
+  };
+
+  // ---------------------------------------------------------------------------
+  // 工具 / 随机数
+  // ---------------------------------------------------------------------------
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function hypot(x, y) { return Math.sqrt(x * x + y * y); }
+  function dist(a, b) { const dx = a.x - b.x, dy = a.y - b.y; return hypot(dx, dy); }
+  function dist2(ax, ay, bx, by) { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
+  function seededDefault(seed) {
+    if (Number.isFinite(seed)) return (seed >>> 0) || 0x1a2b3c4d;
+    return ((Date.now() & 0xffffffff) ^ (Math.floor(Math.random() * 0xffffffff))) >>> 0 || 0x1a2b3c4d;
+  }
+  function rand(run) {
+    let x = (run.rngState >>> 0) || 0x9e3779b9;
+    x ^= x << 13; x >>>= 0;
+    x ^= x >>> 17; x >>>= 0;
+    x ^= x << 5; x >>>= 0;
+    run.rngState = x >>> 0;
+    return x / 4294967296;
+  }
+  function randInt(run, n) { return n <= 0 ? 0 : Math.floor(rand(run) * n); }
+  function pick(run, arr) { return arr[randInt(run, arr.length)]; }
+  function shuffle(run, arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randInt(run, i + 1); const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+  function xpNeed(level) {
+    return Math.floor(6 + (level - 1) * 5 + Math.pow(Math.max(0, level - 2), 1.35));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 同事合体 / 升级定义
+  // ---------------------------------------------------------------------------
+  const FUSION_ORDER = ['dousha', 'dongaili', 'xingxi', 'limo', 'haruka', 'yuka', 'anwan', 'shengge', 'rutice', 'qibao'];
+  const FUSIONS = {
+    dousha: {
+      name: '豆沙本尊', partner: '豆沙', skill: '竹笋连发', ultimate: '竹笋连发', short: '豆', color: '#7ee081',
+      max: 5, face: 'face-dousha.webp',
+      cd: [0, 0.78, 0.70, 0.64, 0.58, 0.50], dmg: [0, 12, 16, 20, 25, 31], count: [0, 1, 1, 2, 2, 3], pierce: [0, 0, 1, 1, 2, 3],
+      desc(level) {
+        return [
+          '',
+          '自动向最近的弹幕发射竹笋，造成 12 点伤害。',
+          '竹笋伤害 16，发射间隔 0.70 秒。',
+          '一次发射 2 枚竹笋，每枚 20 伤害，穿透 1 个额外目标。',
+          '竹笋伤害 25，发射间隔 0.58 秒，穿透 2 个目标。',
+          '一次发射 3 枚竹笋，每枚 31 伤害，穿透 3 个目标。',
+        ][level] || '';
+      },
+    },
+    dongaili: {
+      name: '豆沙 × 东爱璃', partner: '东爱璃', skill: '人形唢呐', ultimate: '全员合唱', short: '璃', color: '#ffd166',
+      max: 5, face: 'face-dongaili.webp',
+      desc(level) {
+        return [
+          '',
+          '向最近敌人吹出穿透声波，造成 20 伤害，穿透 2 个额外敌人。',
+          '声波伤害 25，一次吹出 2 道，冷却 1.45 秒。',
+          '声波伤害 31，穿透 4 个额外敌人，冷却 1.35 秒。',
+          '声波伤害 38，一次 3 道，穿透 5 个敌人，冷却 1.25 秒。',
+          '终极「全员合唱」：一次 4 道声波，每道 46 伤害；每 2 次施放追加一圈 8 向合唱音符。',
+        ][level] || '';
+      },
+    },
+    xingxi: {
+      name: '豆沙 × 星汐', partner: '星汐', skill: '山猪王冲撞', ultimate: '山猪王暴走', short: '汐', color: '#ff8a65',
+      max: 5, face: 'face-xingxi.webp',
+      desc(level) {
+        return [
+          '',
+          '每 3.2 秒朝最近敌人冲撞，对沿途敌人造成 30 伤害，冲撞时短暂无敌。',
+          '冲撞伤害 40，冲撞距离 200，冷却 3.0 秒。',
+          '冲撞伤害 52，冲撞距离 220，冷却 2.8 秒。',
+          '冲撞伤害 66，冲撞距离 250，冷却 2.6 秒。',
+          '终极「山猪王暴走」：冲撞伤害 82，距离 280，每次追加第二次冲撞。',
+        ][level] || '';
+      },
+    },
+    limo: {
+      name: '豆沙 × 礼墨', partner: '礼墨', skill: '社恐低气压', ultimate: '阳光女大形态', short: '墨', color: '#6ec6ff',
+      max: 5, face: 'face-limo.webp',
+      desc(level) {
+        return [
+          '',
+          '身边形成社恐低气压：持续伤害并减速 15%。',
+          '光环范围 112，每秒 13 伤害，减速 20%。',
+          '光环范围 130，每秒 18 伤害，减速 25%。',
+          '光环范围 150，每秒 24 伤害，减速 30%。',
+          '终极「阳光女大形态」：光环范围 172、每秒 32 伤害、减速 38%；每 2.6 秒追加一次龙尾横扫脉冲。',
+        ][level] || '';
+      },
+    },
+    haruka: {
+      name: '豆沙 × 白神遥', partner: '白神遥', skill: '海豹拍肚皮', ultimate: '黑魔遥觉醒', short: '遥', color: '#c792ea',
+      max: 5, face: 'face-haruka.webp',
+      desc(level) {
+        return [
+          '',
+          '每 4 秒拍肚皮震击周围敌人：20 伤害、回 2 点生命并短暂冻结。',
+          '伤害 27，范围 138，回复 3 点生命。',
+          '伤害 35，范围 156，回复 4 点生命，冻结更久。',
+          '伤害 45，范围 176，回复 5 点生命，冷却 3.1 秒。',
+          '终极「黑魔遥觉醒」：每第 3 次施放范围更大，造成 120 伤害、回复 12 点生命并冻结全场。',
+        ][level] || '';
+      },
+    },
+    yuka: {
+      name: '豆沙 × 北柚香', partner: '北柚香', skill: '期末考场', ultimate: '期末考试', short: '柚', color: '#f06292',
+      max: 5, face: 'sticker/yuka.webp',
+      desc(level) {
+        return [
+          '',
+          '每次在敌人脚下摆下 2 个期末考场，0.55 秒后造成 26 伤害。',
+          '考场 3 个，伤害 34，冷却 2.7 秒。',
+          '考场 4 个，伤害 43，范围扩大，冷却 2.5 秒。',
+          '考场 5 个，伤害 54，冷却 2.3 秒。',
+          '终极「期末考试」：考场 7 个，伤害 68，范围更大，冷却 2.0 秒。',
+        ][level] || '';
+      },
+    },
+    anwan: {
+      name: '豆沙 × 安晚', partner: '安晚', skill: '心理侧写', ultimate: '读心暴击', short: '晚', color: '#b39ddb',
+      max: 5, face: 'face-anwan.webp',
+      desc(level) {
+        return [
+          '',
+          '发射追踪读心弹，造成 16 伤害；命中的敌人被读心，额外承受 12% 伤害。',
+          '读心弹伤害 21，读心增伤 14%。',
+          '一次 2 枚读心弹，伤害 27，读心增伤 16%。',
+          '读心弹伤害 34，冷却 1.02 秒，读心增伤 18%。',
+          '终极「读心暴击」：一次 3 枚读心弹，伤害 43；攻击已读心目标必定暴击，读心增伤 20%。',
+        ][level] || '';
+      },
+    },
+    shengge: {
+      name: '豆沙 × 笙歌', partner: '笙歌', skill: '高音连击', ultimate: '想你了牢塔', short: '歌', color: '#ffb74d',
+      max: 5, face: 'face-shengge.webp',
+      desc(level) {
+        return [
+          '',
+          '以自身为中心扩散高音声波，命中的敌人受到 30 伤害。',
+          '高音伤害 38，声波范围 205。',
+          '高音伤害 48，声波范围 230。',
+          '高音伤害 60，声波范围 260，冷却 2.05 秒。',
+          '终极「想你了牢塔」：每第 3 次高音变成超大范围声波，造成 130 伤害并眩晕。',
+        ][level] || '';
+      },
+    },
+    rutice: {
+      name: '豆沙 × 露蒂丝', partner: '露蒂丝', skill: '鸽鸽上线', ultimate: '咕咕诊所', short: '露', color: '#4dd0e1',
+      max: 5, face: 'sticker/ludi.webp',
+      desc(level) {
+        return [
+          '',
+          '1 只鸽鸽环绕撞击敌人；每 5.5 秒回 3 点生命并射出 2 根连环吊针。',
+          '鸽鸽伤害 17，吊针 14，回 4 点生命。',
+          '2 只鸽鸽环绕，吊针 3 根，回 6 点生命。',
+          '鸽鸽伤害 30，吊针 24，回 8 点生命，冷却 4.8 秒。',
+          '终极「咕咕诊所」：3 只鸽鸽、4 根吊针；每场首次倒下时以 35% 生命复活，并震退全场。',
+        ][level] || '';
+      },
+    },
+    qibao: {
+      name: '豆沙 × 七宝', partner: '七宝', skill: '合影闪光', ultimate: '幸运合影', short: '七', color: '#ff9cc2',
+      max: 5, face: '',
+      desc(level) {
+        return [
+          '',
+          '每 4.2 秒闪光合影：对周围造成 16 伤害并眩晕；拾取范围 +20%。',
+          '伤害 22，范围 160，眩晕更久，经验获取 +5%。',
+          '伤害 29，范围 180，拾取范围 +60%，经验 +8%。',
+          '伤害 38，范围 205，拾取范围 +80%，经验 +14%。',
+          '终极「幸运合影」：伤害 50，范围 235；闪光吸附全场竹笋，拾取范围 +100%，经验 +20%。',
+        ][level] || '';
+      },
+    },
+  };
+
+  // ---------------------------------------------------------------------------
+  // 敌人 / 首领
+  // ---------------------------------------------------------------------------
+  const ENEMY_TYPES = {
+    danmu: { label: '弹', color: '#58b7ff', hp: 16, speed: 68, dmg: 6, r: 11, xp: 1, from: 0, weight: 10 },
+    lezi: { label: '乐', color: '#ffb35c', hp: 22, speed: 94, dmg: 7, r: 11, xp: 1, from: 24, weight: 7 },
+    hei: { label: '黑', color: '#9f8dff', hp: 34, speed: 58, dmg: 9, r: 14, xp: 2, from: 48, weight: 7 },
+    gg: { label: '鸽', color: '#c8d0dc', hp: 42, speed: 80, dmg: 8, r: 14, xp: 3, from: 85, weight: 5 },
+    ad: { label: '广告', color: '#ff8fb1', hp: 70, speed: 48, dmg: 12, r: 17, xp: 4, from: 140, weight: 4 },
+    ddl: { label: 'DDL', color: '#ff6b6b', hp: 110, speed: 38, dmg: 15, r: 20, xp: 6, from: 200, weight: 4 },
+  };
+
+  const BOSS_DEFS = {
+    storm: { name: '节奏风暴', label: '节奏', color: '#ff6b6b', hp: 1700, speed: 44, dmg: 15, r: 40, xp: 60, touchCd: 0.8 },
+    ddl: { name: 'DDL 魔王', label: 'DDL', color: '#ff9f43', hp: 4500, speed: 40, dmg: 17, r: 44, xp: 100, touchCd: 0.8 },
+    history: { name: '黑历史聚合体', label: '黑历史', color: '#a29bfe', hp: 7500, speed: 38, dmg: 18, r: 46, xp: 140, touchCd: 0.8 },
+    pigeon: { name: '咕咕鸽王', label: '鸽王', color: '#4dd0e1', hp: 16000, speed: 42, dmg: 20, r: 52, xp: 260, touchCd: 0.8, final: true },
+  };
+
+  const GAME_VERSION = 1;
+
+  // ---------------------------------------------------------------------------
+  // 运行创建
+  // ---------------------------------------------------------------------------
+  function createRun(opts) {
+    opts = opts || {};
+    const seed = seededDefault(opts.seed);
+    const difficulty = DIFF_DEFS[opts.difficulty] ? opts.difficulty : 'normal';
+    const run = {
+      version: GAME_VERSION, seed, rngState: seed, time: 0, stage: 'playing', difficulty,
+      nextId: 1, pendingLevelUps: 0, upgradeChoices: [],
+      player: {
+        x: 0, y: 0, r: 16, hp: 120, maxHp: 120, speed: 218,
+        level: 1, xp: 0, xpNext: xpNeed(1), pickup: 72, xpMult: 1,
+        invuln: 0, hurtFlash: 0, facingX: 1, facingY: 0,
+      },
+      upgrades: {}, timers: {}, casts: {},
+      enemies: [], projectiles: [], bullets: [], pickups: [], effects: [], zones: [], rings: [],
+      stats: { kills: 0, eliteKills: 0, bossKills: 0, damage: 0, xp: 0, levelUps: 0, revives: 0 },
+      spawnedBosses: {}, nextSpawn: 0.8, nextEliteTime: 42, revivesUsed: 0,
+      aura: { r: 0, slow: 0 }, result: null,
+    };
+    FUSION_ORDER.forEach((k) => { run.upgrades[k] = 0; });
+    run.upgrades.dousha = 1;
+    run.timers.dousha = 0.35;
+    run.casts = {};
+    return run;
+  }
+
+  function getFusion(key) { return FUSIONS[key] || null; }
+  function getLevel(run, key) { return run && run.upgrades ? (run.upgrades[key] || 0) : 0; }
+
+  function rollChoices(run) {
+    const owned = [];
+    const fresh = [];
+    FUSION_ORDER.forEach((key) => {
+      const lv = getLevel(run, key);
+      if (lv >= FUSIONS[key].max) return;
+      if (lv > 0) owned.push(key); else fresh.push(key);
+    });
+    shuffle(run, owned);
+    shuffle(run, fresh);
+    // 保证手里已有合体有 2 个升级选项，同时至少给 1 个新同事，方便构筑又不至于卡死
+    let picked = [];
+    if (owned.length >= 2 && fresh.length >= 1) {
+      picked = owned.slice(0, 2).concat(fresh.slice(0, 1));
+    } else if (owned.length >= 1 && fresh.length >= 1) {
+      picked = owned.slice(0, 1).concat(fresh.slice(0, 2));
+    } else {
+      picked = owned.slice(0, 3).concat(fresh.slice(0, 3)).slice(0, 3);
+    }
+    shuffle(run, picked);
+    // 如果可用选项不足 3 个（几乎不会发生），补通用强化
+    while (picked.length < 3) picked.push('__heal_' + picked.length);
+    return picked.map((key) => {
+      if (key.indexOf('__heal_') === 0) {
+        return { key: 'heal', generic: true, level: 1, isNew: false, title: '奶茶续命', desc: '回复 25 点生命，最大生命 +8。', color: '#f7b267', short: '奶' };
+      }
+      const f = FUSIONS[key]; const lv = getLevel(run, key); const next = lv + 1;
+      const ultimate = next >= 5;
+      return {
+        key, level: next, isNew: lv === 0, ultimate,
+        title: f.name,
+        skill: ultimate ? f.ultimate : f.skill,
+        desc: f.desc(next),
+        color: f.color, short: f.short,
+      };
+    });
+  }
+
+  function openLevelUp(run) {
+    run.stage = 'levelup';
+    run.upgradeChoices = rollChoices(run);
+  }
+
+  function chooseUpgrade(run, index) {
+    if (!run || run.stage !== 'levelup') return { ok: false, error: '当前不在升级选择' };
+    const ch = run.upgradeChoices[index];
+    if (!ch) return { ok: false, error: '无效选项' };
+    if (ch.key === 'heal') {
+      run.player.maxHp += 8;
+      healPlayer(run, 25);
+    } else {
+      const f = FUSIONS[ch.key];
+      const lv = getLevel(run, ch.key);
+      if (lv >= f.max) return { ok: false, error: '已满级' };
+      const next = lv + 1;
+      run.upgrades[ch.key] = next;
+      if (next === 1 && run.timers[ch.key] == null) run.timers[ch.key] = ch.key === 'dousha' ? 0.2 : 0.45;
+      if (ch.key === 'limo' && run.timers.limoPulse == null) run.timers.limoPulse = 2.6;
+    }
+    run.pendingLevelUps = Math.max(0, run.pendingLevelUps - 1);
+    if (run.pendingLevelUps > 0) openLevelUp(run);
+    else { run.stage = 'playing'; run.upgradeChoices = []; }
+    return { ok: true, choice: ch };
+  }
+
+  function finishRun(run, victory) {
+    if (!run || run.stage === 'result') return run;
+    run.stage = 'result';
+    run.upgradeChoices = [];
+    const p = run.player;
+    const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
+    const rawScore = Math.floor(Math.min(run.time, 600) * 8 + run.stats.kills * 6 + p.level * 180 + run.stats.bossKills * 900 + (victory ? 5000 : 0));
+    const score = Math.max(1, Math.floor(rawScore * df.score));
+    const active = FUSION_ORDER.filter((k) => getLevel(run, k) > 0).map((k) => ({ key: k, level: getLevel(run, k), name: FUSIONS[k].name }));
+    run.result = {
+      victory: !!victory, time: +run.time.toFixed(2), level: p.level, kills: run.stats.kills,
+      eliteKills: run.stats.eliteKills, bossKills: run.stats.bossKills, score,
+      difficulty: df.id, diffName: df.name, scoreMult: df.score,
+      upgrades: active, revives: run.stats.revives,
+    };
+    return run;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 实体与伤害
+  // ---------------------------------------------------------------------------
+  function aliveEnemies(run) { return run.enemies.filter((e) => e.hp > 0 && !e.dead); }
+  function nearestEnemy(run, x, y, filter) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (e.hp <= 0 || e.dead || (filter && !filter(e))) continue;
+      const d = dist2(e.x, e.y, x, y);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function nearestEnemies(run, x, y, n, filter) {
+    const arr = [];
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (e.hp <= 0 || e.dead || (filter && !filter(e))) continue;
+      arr.push({ e, d: dist2(e.x, e.y, x, y) });
+    }
+    arr.sort((a, b) => a.d - b.d);
+    return arr.slice(0, n).map((x) => x.e);
+  }
+
+  function addEffect(run, fx) { run.effects.push(fx); if (run.effects.length > 120) run.effects.splice(0, run.effects.length - 120); }
+  function addPulse(run, x, y, r, color, dur) {
+    addEffect(run, { type: 'pulse', x, y, r, maxR: r, t: 0, dur: dur || 0.35, color: color || '#fff' });
+  }
+  function addDashFx(run, x1, y1, x2, y2, w, color, dur) {
+    addEffect(run, { type: 'dash', x1, y1, x2, y2, w, t: 0, dur: dur || 0.22, color: color || '#fff' });
+  }
+  function addProjectile(run, o) {
+    const ang = o.angle != null ? o.angle : Math.atan2(o.vy || 0, o.vx || 1);
+    const sp = o.speed || 400;
+    const p = {
+      id: run.nextId++, x: o.x, y: o.y,
+      vx: o.vx != null ? o.vx : Math.cos(ang) * sp,
+      vy: o.vy != null ? o.vy : Math.sin(ang) * sp,
+      speed: sp, r: o.r || 7, dmg: o.dmg || 10, pierce: o.pierce || 0, life: o.life || 1.8, age: 0,
+      color: o.color || '#7ee081', kind: o.kind || 'shot', targetId: o.targetId || 0,
+      angle: ang, hit: new Set(), dead: false, source: o.source || '',
+    };
+    run.projectiles.push(p);
+    return p;
+  }
+  function addBullet(run, x, y, angle, speed, dmg, r, color, life) {
+    run.bullets.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, dmg, r: r || 7, color: color || '#ff6b6b', life: life || 5 });
+  }
+  function addPickup(run, x, y, type, value) {
+    if (run.pickups.length >= MAX_PICKUPS) {
+      // 拾取物太多时把旧竹笋折成金币价值：直接塞给最近的，这里简单丢弃
+      if (type === 'xp') { const old = run.pickups.find((p) => p.type === 'xp'); if (old) old.value += value; }
+      return;
+    }
+    run.pickups.push({ x, y, type, value, r: type === 'heal' ? 9 : 6, life: 0, vx: (rand(run) - 0.5) * 80, vy: (rand(run) - 0.5) * 80 });
+  }
+  function dropXp(run, x, y, total) {
+    const n = total >= 20 ? Math.min(5, Math.ceil(total / 15)) : 1;
+    const val = total / n;
+    for (let i = 0; i < n; i++) addPickup(run, x + (rand(run) - 0.5) * 26, y + (rand(run) - 0.5) * 26, 'xp', val);
+  }
+  function healPlayer(run, amount) {
+    if (!run || !run.player || run.player.hp <= 0) return;
+    run.player.hp = Math.min(run.player.maxHp, run.player.hp + amount);
+  }
+
+  function damageEnemy(run, e, amount, opts) {
+    if (!e || e.hp <= 0 || e.dead) return 0;
+    let dmg = Math.max(0, Number(amount) || 0);
+    if (!opts || !opts.ignoreMark) {
+      const an = getLevel(run, 'anwan');
+      if (an > 0 && e.marked > 0) dmg *= 1 + 0.10 + 0.02 * an;
+    }
+    e.hp -= dmg;
+    run.stats.damage += dmg;
+    if (e.hp <= 0) {
+      e.hp = 0;
+      if (!e.dead) {
+        e.dead = true;
+        run.stats.kills++;
+        if (e.elite) run.stats.eliteKills++;
+        if (e.boss) {
+          run.stats.bossKills++;
+          run.bullets.length = 0;
+          dropXp(run, e.x, e.y, e.xp || 60);
+          addPickup(run, e.x + 14, e.y, 'heal', e.bossKey === 'pigeon' ? 35 : 20);
+          addPulse(run, e.x, e.y, e.r * 3.2, e.color || '#fff', 0.5);
+          if (e.bossKey === 'pigeon') finishRun(run, true);
+        } else {
+          dropXp(run, e.x, e.y, e.xp || 1);
+          if (e.elite) addPickup(run, e.x + 10, e.y, 'heal', 14);
+        }
+      }
+    }
+    return dmg;
+  }
+  function damageEnemiesInRadius(run, x, y, radius, dmg, opts) {
+    const arr = run.enemies.slice();
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.hp <= 0 || e.dead) continue;
+      if (dist2(e.x, e.y, x, y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, dmg, opts);
+    }
+  }
+  function hurtPlayer(run, amount) {
+    const p = run.player;
+    if (!p || run.stage !== 'playing' || p.invuln > 0) return false;
+    const dmg = Math.max(1, Math.round(amount));
+    const rl = getLevel(run, 'rutice');
+    if (p.hp - dmg <= 0 && rl >= 5 && run.revivesUsed < 1) {
+      run.revivesUsed++;
+      run.stats.revives++;
+      p.hp = Math.ceil(p.maxHp * 0.35);
+      p.invuln = 1.5; p.hurtFlash = 0.5;
+      run.bullets.length = 0;
+      damageEnemiesInRadius(run, p.x, p.y, 230, 90, { ignoreMark: true });
+      addPulse(run, p.x, p.y, 230, '#4dd0e1', 0.6);
+      return true;
+    }
+    p.hp -= dmg;
+    p.invuln = 0.55;
+    p.hurtFlash = 0.25;
+    if (p.hp <= 0) { p.hp = 0; finishRun(run, false); }
+    return true;
+  }
+  function gainXp(run, amount) {
+    const p = run.player;
+    const val = amount * p.xpMult;
+    p.xp += val;
+    run.stats.xp += val;
+    let leveled = false;
+    while (p.xp >= p.xpNext) {
+      p.xp -= p.xpNext;
+      p.level++;
+      p.xpNext = xpNeed(p.level);
+      run.stats.levelUps++;
+      run.pendingLevelUps++;
+      leveled = true;
+    }
+    if (leveled && run.stage === 'playing') openLevelUp(run);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 生成敌人
+  // ---------------------------------------------------------------------------
+  function scaleNow(run) {
+    const t = run.time / 60;
+    const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
+    return {
+      hp: (1 + t * 0.55 + Math.pow(t, 1.5) * 0.11) * df.hp,
+      dmg: (1 + t * 0.15) * df.dmg,
+    };
+  }
+  function pickEnemyType(run) {
+    let total = 0;
+    const pool = [];
+    for (const k in ENEMY_TYPES) {
+      const d = ENEMY_TYPES[k];
+      if (run.time < d.from) continue;
+      pool.push({ k, w: d.weight });
+      total += d.weight;
+    }
+    let r = rand(run) * total;
+    for (let i = 0; i < pool.length; i++) {
+      r -= pool[i].w;
+      if (r <= 0) return pool[i].k;
+    }
+    return 'danmu';
+  }
+  function spawnPoint(run) {
+    const p = run.player;
+    const hw = VIEW_W / 2 + 50, hh = VIEW_H / 2 + 50;
+    let x, y;
+    const side = randInt(run, 4);
+    if (side === 0) { x = p.x + (rand(run) * 2 - 1) * hw; y = p.y - hh; }
+    else if (side === 1) { x = p.x + (rand(run) * 2 - 1) * hw; y = p.y + hh; }
+    else if (side === 2) { x = p.x - hw; y = p.y + (rand(run) * 2 - 1) * hh; }
+    else { x = p.x + hw; y = p.y + (rand(run) * 2 - 1) * hh; }
+    return { x, y };
+  }
+  function spawnEnemy(run, typeKey, x, y, opts) {
+    opts = opts || {};
+    const def = ENEMY_TYPES[typeKey] || ENEMY_TYPES.danmu;
+    const sc = scaleNow(run);
+    const mult = opts.elite ? 7 : 1;
+    const hp = Math.round(def.hp * sc.hp * mult * (opts.hpMult || 1));
+    const e = {
+      id: run.nextId++, type: typeKey, x, y, r: def.r * (opts.elite ? 1.5 : 1),
+      hp, maxHp: hp, speed: def.speed * (opts.elite ? 0.78 : 1) * (opts.speedMult || 1) * (1 + Math.min(0.3, run.time * 0.0005)),
+      dmg: Math.max(1, Math.round(def.dmg * sc.dmg * (opts.elite ? 1.45 : 1))),
+      xp: def.xp * (opts.elite ? 10 : 1), color: def.color, label: def.label,
+      elite: !!opts.elite, boss: false, marked: 0, stun: 0, hitCd: 0, orbitCd: 0, dead: false, summoned: !!opts.summoned,
+    };
+    run.enemies.push(e);
+    return e;
+  }
+  function spawnBoss(run, key) {
+    const def = BOSS_DEFS[key];
+    if (!def) return null;
+    const p = run.player;
+    const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
+    const bossHp = Math.round(def.hp * df.boss);
+    const ang = rand(run) * Math.PI * 2;
+    const x = p.x + Math.cos(ang) * 470, y = p.y + Math.sin(ang) * 360;
+    const e = {
+      id: run.nextId++, type: 'boss_' + key, bossKey: key, boss: true, x, y, r: def.r,
+      hp: bossHp, maxHp: bossHp, speed: def.speed, dmg: Math.round(def.dmg * df.dmg), xp: def.xp, color: def.color, label: def.label,
+      elite: false, marked: 0, stun: 0, hitCd: 0, orbitCd: 0, dead: false, phase: 1,
+      shootTimer: 1.5, summonTimer: 3.5, castCount: 0,
+    };
+    run.enemies.push(e);
+    addPulse(run, x, y, 100, def.color, 0.6);
+    return e;
+  }
+  function spawnNormalAtEdge(run, elite) {
+    const type = pickEnemyType(run);
+    const pt = spawnPoint(run);
+    const e = spawnEnemy(run, type, pt.x, pt.y, { elite: !!elite });
+    if (elite) e.label = '精英·' + e.label;
+    return e;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 武器触发
+  // ---------------------------------------------------------------------------
+  function aimAngleToNearest(run, x, y) {
+    const e = nearestEnemy(run, x, y);
+    const p = run.player;
+    if (e) return Math.atan2(e.y - y, e.x - x);
+    return Math.atan2(p.facingY || 1, p.facingX || 0);
+  }
+  function triggerDousha(run, lv) {
+    const f = FUSIONS.dousha, p = run.player;
+    const targets = nearestEnemies(run, p.x, p.y, f.count[lv]);
+    const baseAngle = targets.length ? Math.atan2(targets[0].y - p.y, targets[0].x - p.x) : Math.atan2(p.facingY || 1, p.facingX || 0);
+    for (let i = 0; i < f.count[lv]; i++) {
+      let angle = baseAngle;
+      if (targets[i]) angle = Math.atan2(targets[i].y - p.y, targets[i].x - p.x);
+      else if (f.count[lv] > 1) angle = baseAngle + (i - (f.count[lv] - 1) / 2) * 0.16;
+      addProjectile(run, {
+        x: p.x, y: p.y, angle, speed: 520, dmg: f.dmg[lv], pierce: f.pierce[lv], r: 7,
+        color: f.color, kind: 'bamboo', life: 1.8,
+      });
+    }
+  }
+  function triggerDongaili(run, lv) {
+    const p = run.player;
+    const count = [0, 1, 2, 2, 3, 4][lv];
+    const dmg = [0, 20, 25, 31, 38, 46][lv];
+    const pierce = [0, 2, 3, 4, 5, 6][lv];
+    const base = aimAngleToNearest(run, p.x, p.y);
+    for (let i = 0; i < count; i++) {
+      const ang = base + (count > 1 ? (i - (count - 1) / 2) * 0.14 : 0);
+      addProjectile(run, { x: p.x, y: p.y, angle: ang, speed: 430, dmg, pierce, r: 11, color: FUSIONS.dongaili.color, kind: 'wave', life: 1.6 });
+    }
+    run.casts.dongaili = (run.casts.dongaili || 0) + 1;
+    if (lv >= 5 && run.casts.dongaili % 2 === 0) {
+      for (let i = 0; i < 8; i++) {
+        addProjectile(run, { x: p.x, y: p.y, angle: (Math.PI * 2 * i) / 8, speed: 330, dmg: 24, pierce: 1, r: 9, color: '#ffe8a3', kind: 'note', life: 1.8 });
+      }
+      addPulse(run, p.x, p.y, 90, '#ffd166', 0.35);
+    }
+  }
+  function triggerXingxi(run, lv) {
+    const p = run.player;
+    const dmg = [0, 30, 40, 52, 66, 82][lv];
+    const range = [0, 180, 200, 220, 250, 280][lv];
+    const width = [0, 34, 36, 38, 42, 48][lv];
+    const dashes = lv >= 5 ? 2 : 1;
+    for (let d = 0; d < dashes; d++) {
+      const tgt = nearestEnemy(run, p.x, p.y);
+      let ang = tgt ? Math.atan2(tgt.y - p.y, tgt.x - p.x) : Math.atan2(p.facingY || 1, p.facingX || 0);
+      if (d > 0) ang += Math.PI * 0.85;
+      const x1 = p.x, y1 = p.y;
+      const x2 = p.x + Math.cos(ang) * range, y2 = p.y + Math.sin(ang) * range;
+      addDashFx(run, x1, y1, x2, y2, width, FUSIONS.xingxi.color, 0.24);
+      const arr = run.enemies.slice();
+      for (let i = 0; i < arr.length; i++) {
+        const e = arr[i];
+        if (e.hp <= 0 || e.dead) continue;
+        if (segmentDist(e.x, e.y, x1, y1, x2, y2) <= width + e.r) {
+          damageEnemy(run, e, dmg);
+        }
+      }
+      p.x = x2; p.y = y2;
+      p.invuln = Math.max(p.invuln, 0.4);
+      if (run.stage === 'result') return;
+    }
+  }
+  function segmentDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 ? ((px - x1) * dx + (py - y1) * dy) / len2 : 0;
+    t = clamp(t, 0, 1);
+    return hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+  }
+  function triggerHaruka(run, lv) {
+    const p = run.player;
+    const radius = [0, 120, 138, 156, 176, 200][lv];
+    let dmg = [0, 20, 27, 35, 45, 58][lv];
+    let heal = [0, 2, 3, 4, 5, 7][lv];
+    let stun = 0.28;
+    run.casts.haruka = (run.casts.haruka || 0) + 1;
+    const ult = lv >= 5 && run.casts.haruka % 3 === 0;
+    if (ult) { dmg = 120; heal = 12; stun = 0.85; }
+    const rr = ult ? radius * 1.5 : radius;
+    const arr = run.enemies.slice();
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.hp <= 0 || e.dead) continue;
+      if (dist2(e.x, e.y, p.x, p.y) <= (rr + e.r) * (rr + e.r)) {
+        damageEnemy(run, e, dmg);
+        if (!e.dead) e.stun = Math.max(e.stun, e.boss ? stun * 0.35 : stun);
+      }
+    }
+    healPlayer(run, heal);
+    addPulse(run, p.x, p.y, rr, ult ? '#b388ff' : FUSIONS.haruka.color, ult ? 0.6 : 0.38);
+  }
+  function triggerYuka(run, lv) {
+    const p = run.player;
+    const count = [0, 2, 3, 4, 5, 7][lv];
+    const dmg = [0, 26, 34, 43, 54, 68][lv];
+    const radius = [0, 54, 58, 62, 68, 78][lv];
+    const targets = nearestEnemies(run, p.x, p.y, count);
+    for (let i = 0; i < count; i++) {
+      let x, y;
+      if (targets[i]) { x = targets[i].x; y = targets[i].y; }
+      else { const a = rand(run) * Math.PI * 2; const rr = 80 + rand(run) * 160; x = p.x + Math.cos(a) * rr; y = p.y + Math.sin(a) * rr; }
+      // 预判一点移动
+      if (targets[i]) { x += (rand(run) - 0.5) * 24; y += (rand(run) - 0.5) * 24; }
+      run.zones.push({ x, y, r: radius, dmg, timer: 0.55, life: 0.55, color: FUSIONS.yuka.color, boss: lv >= 5 });
+    }
+  }
+  function triggerAnwan(run, lv) {
+    const p = run.player;
+    const count = [0, 1, 1, 2, 2, 3][lv];
+    const dmg = [0, 16, 21, 27, 34, 43][lv];
+    const targets = nearestEnemies(run, p.x, p.y, count, (e) => !(e.marked > 0));
+    const fallback = targets.length ? targets : nearestEnemies(run, p.x, p.y, count);
+    for (let i = 0; i < count; i++) {
+      const t = fallback[i] || fallback[0] || null;
+      const ang = t ? Math.atan2(t.y - p.y, t.x - p.x) : Math.atan2(p.facingY || 1, p.facingX || 0);
+      addProjectile(run, {
+        x: p.x, y: p.y, angle: ang, speed: 330, dmg, pierce: 0, r: 8,
+        color: FUSIONS.anwan.color, kind: 'mind', life: 2.6, targetId: t ? t.id : 0,
+      });
+    }
+  }
+  function triggerShengge(run, lv) {
+    const p = run.player;
+    let dmg = [0, 30, 38, 48, 60, 74][lv];
+    let maxR = [0, 180, 205, 230, 260, 300][lv];
+    let stun = 0;
+    run.casts.shengge = (run.casts.shengge || 0) + 1;
+    const ult = lv >= 5 && run.casts.shengge % 3 === 0;
+    if (ult) { dmg = 130; maxR = 360; stun = 0.6; }
+    run.rings.push({ x: p.x, y: p.y, r: 20, maxR, speed: 760, dmg, stun, hit: new Set(), color: ult ? '#ffe082' : FUSIONS.shengge.color });
+  }
+  function triggerRutice(run, lv) {
+    const p = run.player;
+    const heal = [0, 3, 4, 6, 8, 11][lv];
+    const needles = [0, 2, 2, 3, 3, 4][lv];
+    const ndmg = [0, 10, 14, 18, 24, 30][lv];
+    healPlayer(run, heal);
+    const targets = nearestEnemies(run, p.x, p.y, needles);
+    for (let i = 0; i < needles; i++) {
+      const t = targets[i] || targets[0];
+      const ang = t ? Math.atan2(t.y - p.y, t.x - p.x) : Math.atan2(p.facingY || 1, p.facingX || 0);
+      addProjectile(run, { x: p.x, y: p.y, angle: ang, speed: 500, dmg: ndmg, pierce: 0, r: 5, color: FUSIONS.rutice.color, kind: 'needle', life: 1.5 });
+    }
+  }
+  function triggerQibao(run, lv) {
+    const p = run.player;
+    const dmg = [0, 16, 22, 29, 38, 50][lv];
+    const radius = [0, 140, 160, 180, 205, 235][lv];
+    const stun = [0, 0.35, 0.4, 0.45, 0.5, 0.7][lv];
+    const arr = run.enemies.slice();
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.hp <= 0 || e.dead) continue;
+      if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) {
+        damageEnemy(run, e, dmg);
+        if (!e.dead) e.stun = Math.max(e.stun, e.boss ? stun * 0.35 : stun);
+      }
+    }
+    addPulse(run, p.x, p.y, radius, '#ffd6e7', 0.32);
+    if (lv >= 5) {
+      // 吸附全场竹笋
+      for (let i = 0; i < run.pickups.length; i++) {
+        const g = run.pickups[i];
+        if (g.type === 'xp') g.magnet = true;
+      }
+    }
+  }
+  function triggerLimoPulse(run, lv) {
+    const p = run.player;
+    const radius = [0, 0, 0, 0, 0, 172][lv] * 1.15;
+    const arr = run.enemies.slice();
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.hp <= 0 || e.dead) continue;
+      if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, 55);
+    }
+    addPulse(run, p.x, p.y, radius, '#7fd3ff', 0.35);
+  }
+
+  const WEAPON_CD = {
+    dongaili: [0, 1.55, 1.45, 1.35, 1.25, 1.15],
+    xingxi: [0, 3.2, 3.0, 2.8, 2.6, 2.3],
+    haruka: [0, 4.0, 3.7, 3.4, 3.1, 2.8],
+    yuka: [0, 2.9, 2.7, 2.5, 2.3, 2.0],
+    anwan: [0, 1.35, 1.22, 1.12, 1.02, 0.9],
+    shengge: [0, 2.5, 2.35, 2.2, 2.05, 1.8],
+    rutice: [0, 5.5, 5.2, 5.0, 4.8, 4.5],
+    qibao: [0, 4.2, 4.0, 3.8, 3.6, 3.2],
+  };
+  const WEAPON_TRIGGER = {
+    dousha: triggerDousha, dongaili: triggerDongaili, xingxi: triggerXingxi, haruka: triggerHaruka,
+    yuka: triggerYuka, anwan: triggerAnwan, shengge: triggerShengge, rutice: triggerRutice, qibao: triggerQibao,
+  };
+
+  function updateWeapons(run, dt) {
+    const p = run.player;
+    const limoLv = getLevel(run, 'limo');
+    if (limoLv > 0) {
+      const radius = [0, 95, 112, 130, 150, 172][limoLv];
+      const dps = [0, 9, 13, 18, 24, 32][limoLv];
+      const slow = [0, 0.15, 0.2, 0.25, 0.3, 0.38][limoLv];
+      run.aura.r = radius; run.aura.slow = slow;
+      const arr = run.enemies.slice();
+      for (let i = 0; i < arr.length; i++) {
+        const e = arr[i];
+        if (e.hp <= 0 || e.dead) continue;
+        if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, dps * dt, { ignoreMark: true });
+      }
+      if (limoLv >= 5) {
+        let t = run.timers.limoPulse == null ? 2.6 : run.timers.limoPulse;
+        t -= dt;
+        while (t <= 0) { triggerLimoPulse(run, limoLv); t += 2.6; if (run.stage !== 'playing') return; }
+        run.timers.limoPulse = t;
+      }
+    } else { run.aura.r = 0; run.aura.slow = 0; }
+    if (run.stage !== 'playing') return;
+
+    // 露蒂丝环绕鸽鸽
+    const rl = getLevel(run, 'rutice');
+    if (rl > 0) {
+      const orbits = [0, 1, 1, 2, 2, 3][rl];
+      const odmg = [0, 12, 17, 23, 30, 38][rl];
+      const orbitR = [0, 64, 68, 72, 76, 82][rl];
+      const baseAng = run.time * 2.4;
+      const arr = run.enemies.slice();
+      for (let o = 0; o < orbits; o++) {
+        const ang = baseAng + (Math.PI * 2 * o) / orbits;
+        const ox = p.x + Math.cos(ang) * orbitR, oy = p.y + Math.sin(ang) * orbitR;
+        for (let i = 0; i < arr.length; i++) {
+          const e = arr[i];
+          if (e.hp <= 0 || e.dead || e.orbitCd > 0) continue;
+          if (dist2(e.x, e.y, ox, oy) <= (18 + e.r) * (18 + e.r)) {
+            damageEnemy(run, e, odmg);
+            e.orbitCd = 0.5;
+          }
+        }
+      }
+    }
+    if (run.stage !== 'playing') return;
+
+    for (let wi = 0; wi < FUSION_ORDER.length; wi++) {
+      const key = FUSION_ORDER[wi];
+      if (key === 'limo') continue;
+      const lv = getLevel(run, key);
+      if (lv <= 0) continue;
+      const cdTable = key === 'dousha' ? FUSIONS.dousha.cd : WEAPON_CD[key];
+      if (!cdTable) continue;
+      let t = run.timers[key] == null ? 0.45 : run.timers[key];
+      t -= dt;
+      let guard = 0;
+      while (t <= 0 && guard++ < 5) {
+        const trig = WEAPON_TRIGGER[key];
+        if (trig) trig(run, lv);
+        t += cdTable[lv] || cdTable[cdTable.length - 1] || 1;
+        if (run.stage !== 'playing') return;
+      }
+      run.timers[key] = t;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 更新循环
+  // ---------------------------------------------------------------------------
+  function updateRings(run, dt) {
+    for (let i = run.rings.length - 1; i >= 0; i--) {
+      const ring = run.rings[i];
+      ring.r += ring.speed * dt;
+      const arr = run.enemies.slice();
+      for (let j = 0; j < arr.length; j++) {
+        const e = arr[j];
+        if (e.hp <= 0 || e.dead || ring.hit.has(e.id)) continue;
+        const d = hypot(e.x - ring.x, e.y - ring.y);
+        if (d <= ring.r + e.r && d >= ring.r - 44) {
+          ring.hit.add(e.id);
+          damageEnemy(run, e, ring.dmg);
+          if (!e.dead && ring.stun > 0) e.stun = Math.max(e.stun, e.boss ? ring.stun * 0.35 : ring.stun);
+          if (run.stage !== 'playing') return;
+        }
+      }
+      if (ring.r >= ring.maxR) run.rings.splice(i, 1);
+    }
+  }
+  function updateZones(run, dt) {
+    for (let i = run.zones.length - 1; i >= 0; i--) {
+      const z = run.zones[i];
+      z.timer -= dt;
+      if (z.timer <= 0) {
+        damageEnemiesInRadius(run, z.x, z.y, z.r, z.dmg);
+        addPulse(run, z.x, z.y, z.r, z.color, 0.25);
+        run.zones.splice(i, 1);
+        if (run.stage !== 'playing') return;
+      }
+    }
+  }
+  function updateProjectiles(run, dt) {
+    const p = run.player;
+    for (let i = run.projectiles.length - 1; i >= 0; i--) {
+      const pr = run.projectiles[i];
+      pr.age += dt; pr.life -= dt;
+      if (pr.kind === 'mind') {
+        let tgt = pr.targetId ? run.enemies.find((e) => e.id === pr.targetId && e.hp > 0 && !e.dead) : null;
+        if (!tgt) {
+          tgt = nearestEnemy(run, pr.x, pr.y);
+          if (tgt) pr.targetId = tgt.id;
+        }
+        if (tgt) {
+          const ang = Math.atan2(tgt.y - pr.y, tgt.x - pr.x);
+          const turn = 5.2 * dt;
+          let da = ang - pr.angle;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          pr.angle += clamp(da, -turn, turn);
+          pr.vx = Math.cos(pr.angle) * pr.speed; pr.vy = Math.sin(pr.angle) * pr.speed;
+        }
+      }
+      if (pr.vx || pr.vy) { pr.x += pr.vx * dt; pr.y += pr.vy * dt; }
+      if (pr.life <= 0) { run.projectiles.splice(i, 1); continue; }
+      if (pr.kind === 'bamboo' || pr.kind === 'wave' || pr.kind === 'note' || pr.kind === 'needle' || pr.kind === 'mind') {
+        const arr = run.enemies.slice();
+        let removed = false;
+        for (let j = 0; j < arr.length; j++) {
+          const e = arr[j];
+          if (e.hp <= 0 || e.dead || pr.hit.has(e.id)) continue;
+          if (dist2(e.x, e.y, pr.x, pr.y) > (e.r + pr.r) * (e.r + pr.r)) continue;
+          pr.hit.add(e.id);
+          if (pr.kind === 'mind') {
+            const lv = getLevel(run, 'anwan') || 1;
+            const already = e.marked > 0;
+            const dmg = pr.dmg * (lv >= 5 && already ? 1.6 : 1);
+            damageEnemy(run, e, dmg);
+            if (!e.dead) e.marked = Math.max(e.marked, 3.5);
+          } else {
+            damageEnemy(run, e, pr.dmg);
+          }
+          if (run.stage !== 'playing') return;
+          if (pr.pierce > 0) { pr.pierce--; if (pr.kind === 'needle') { removed = true; break; } }
+          else { removed = true; break; }
+        }
+        if (removed) { run.projectiles.splice(i, 1); continue; }
+      }
+    }
+  }
+  function updateBullets(run, dt) {
+    const p = run.player;
+    for (let i = run.bullets.length - 1; i >= 0; i--) {
+      const b = run.bullets[i];
+      b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      if (b.life <= 0 || b.x < p.x - 1200 || b.x > p.x + 1200 || b.y < p.y - 900 || b.y > p.y + 900) {
+        run.bullets.splice(i, 1); continue;
+      }
+      if (dist2(b.x, b.y, p.x, p.y) <= (b.r + p.r) * (b.r + p.r)) {
+        if (p.invuln <= 0) {
+          const hit = hurtPlayer(run, b.dmg);
+          if (hit) { run.bullets.splice(i, 1); }
+          if (run.stage !== 'playing') return;
+        }
+      }
+    }
+    for (let i = run.projectiles.length - 1; i >= 0; i--) {
+      const pr = run.projectiles[i];
+      for (let j = run.bullets.length - 1; j >= 0; j--) {
+        const b = run.bullets[j];
+        if (dist2(pr.x, pr.y, b.x, b.y) <= (pr.r + b.r) * (pr.r + b.r)) {
+          // 玩家的投射物可以打掉部分弹幕（增加一点可玩性）
+          run.bullets.splice(j, 1);
+        }
+      }
+    }
+  }
+  function updateEnemies(run, dt) {
+    const p = run.player;
+    const aura = run.aura;
+    const arr = run.enemies;
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.hp <= 0 || e.dead) continue;
+      if (e.marked > 0) e.marked = Math.max(0, e.marked - dt);
+      if (e.hitCd > 0) e.hitCd = Math.max(0, e.hitCd - dt);
+      if (e.orbitCd > 0) e.orbitCd = Math.max(0, e.orbitCd - dt);
+      if (e.boss && e.stun <= 0) {
+        updateBoss(run, e, dt);
+        if (run.stage !== 'playing') return;
+      }
+      if (e.stun > 0) {
+        e.stun = Math.max(0, e.stun - dt);
+      } else {
+        const dx = p.x - e.x, dy = p.y - e.y;
+        const d = hypot(dx, dy) || 1;
+        let sf = 1;
+        if (aura.slow > 0 && d <= aura.r + e.r && !e.boss) sf = 1 - aura.slow;
+        else if (aura.slow > 0 && d <= aura.r + e.r && e.boss) sf = 1 - aura.slow * 0.4;
+        if (d > p.r + e.r * 0.35) {
+          e.x += (dx / d) * e.speed * sf * dt;
+          e.y += (dy / d) * e.speed * sf * dt;
+        }
+      }
+      // 接触伤害
+      if (e.stun <= 0 && e.hitCd <= 0 && dist2(e.x, e.y, p.x, p.y) <= (e.r + p.r) * (e.r + p.r)) {
+        hurtPlayer(run, e.dmg);
+        e.hitCd = e.boss ? 0.8 : 0.85;
+        if (run.stage !== 'playing') return;
+      }
+    }
+    run.enemies = arr.filter((e) => e.hp > 0 && !e.dead);
+  }
+  function updateBoss(run, e, dt) {
+    const def = BOSS_DEFS[e.bossKey];
+    const p = run.player;
+    if (!def) return;
+    // 鸽王加时暴走：避免绕场无限风筝刷分
+    if (e.bossKey === 'pigeon' && run.time > 420) {
+      e.speed = Math.min(280, 42 + (run.time - 420) * 1.6);
+    }
+    if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
+      e.phase = 2;
+      addPulse(run, e.x, e.y, e.r * 2.2, e.color, 0.5);
+    }
+    const fast = e.phase === 2 ? 0.72 : 1;
+    e.shootTimer -= dt;
+    e.summonTimer -= dt;
+    if (e.shootTimer <= 0) {
+      e.shootTimer += ({ storm: 2.15, ddl: 1.65, history: 2.3, pigeon: 1.65 }[e.bossKey] || 2) * fast;
+      e.castCount++;
+      if (e.bossKey === 'storm') {
+        const n = e.phase === 2 ? 14 : 10;
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + rand(run) * 0.12, 150, 10, 7, '#ff8a8a', 5);
+        if (e.castCount % 2 === 0) for (let i = 0; i < 3; i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'lezi', e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, { summoned: true }); }
+      } else if (e.bossKey === 'ddl') {
+        const ang = Math.atan2(p.y - e.y, p.x - e.x);
+        const n = e.phase === 2 ? 5 : 3;
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, ang + (i - (n - 1) / 2) * 0.16, 225, 12, 7, '#ffc078', 5);
+        if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.65 : -0.65), 190, 11, 7, '#ffc078', 5);
+      } else if (e.bossKey === 'history') {
+        const n = e.phase === 2 ? 18 : 14;
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.2, 145, 11, 7, '#c3b8ff', 5.5);
+        if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, Math.atan2(p.y - e.y, p.x - e.x) + (i ? 0.4 : -0.4), 220, 13, 8, '#d9d2ff', 5);
+      } else if (e.bossKey === 'pigeon') {
+        const n = e.phase === 2 ? 16 : 12;
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + rand(run) * 0.15, 165, 13, 8, '#7ee8f2', 5);
+        const ang = Math.atan2(p.y - e.y, p.x - e.x);
+        const k = e.phase === 2 ? 5 : 3;
+        for (let i = 0; i < k; i++) addBullet(run, e.x, e.y, ang + (i - (k - 1) / 2) * 0.14, 235, 13, 7, '#4dd0e1', 5);
+      }
+    }
+    if (e.summonTimer <= 0) {
+      e.summonTimer += ({ storm: 5.2, ddl: 5.8, history: 5.0, pigeon: 5.0 }[e.bossKey] || 5) * fast;
+      const alive = aliveEnemies(run).length;
+      if (alive < MAX_ENEMIES - 6) {
+        if (e.bossKey === 'ddl') {
+          spawnEnemy(run, 'ad', e.x + (rand(run) - 0.5) * 100, e.y + (rand(run) - 0.5) * 100, { summoned: true });
+          if (e.phase === 2) spawnEnemy(run, 'ddl', e.x + (rand(run) - 0.5) * 100, e.y + (rand(run) - 0.5) * 100, { summoned: true });
+        } else if (e.bossKey === 'history') {
+          for (let i = 0; i < (e.phase === 2 ? 6 : 4); i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'hei', e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70, { summoned: true }); }
+        } else if (e.bossKey === 'pigeon') {
+          for (let i = 0; i < (e.phase === 2 ? 4 : 3); i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'gg', e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70, { summoned: true }); }
+        } else if (e.bossKey === 'storm') {
+          for (let i = 0; i < 3; i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'lezi', e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70, { summoned: true }); }
+        }
+      }
+    }
+  }
+  function updatePickups(run, dt) {
+    const p = run.player;
+    // 七宝拾取范围 / 经验加成
+    const qb = getLevel(run, 'qibao');
+    p.pickup = 72 + (qb > 0 ? [0, 0.2, 0.4, 0.6, 0.8, 1.0][qb] * 72 : 0);
+    p.xpMult = 1 + (qb > 0 ? [0, 0, 0.05, 0.08, 0.14, 0.2][qb] : 0);
+    for (let i = run.pickups.length - 1; i >= 0; i--) {
+      const g = run.pickups[i];
+      g.life += dt;
+      const dx = p.x - g.x, dy = p.y - g.y;
+      const d = hypot(dx, dy) || 1;
+      const inRange = g.magnet || d <= p.pickup;
+      if (inRange) {
+        const sp = g.magnet ? 620 : Math.min(420, 280 + g.life * 80);
+        if (d > 12) { g.x += (dx / d) * sp * dt; g.y += (dy / d) * sp * dt; }
+        else {
+          if (g.type === 'heal') healPlayer(run, g.value || 10);
+          else gainXp(run, g.value || 1);
+          run.pickups.splice(i, 1);
+          if (run.stage !== 'playing') return;
+          continue;
+        }
+      }
+      // 竹笋不自然消失，避免玩家被追着跑时经验全浪费
+    }
+  }
+  function updateSpawning(run, dt) {
+    if (run.time >= FINAL_BOSS_TIME) return;
+    let bossAlive = false;
+    for (let i = 0; i < run.enemies.length; i++) {
+      if (run.enemies[i].boss && run.enemies[i].hp > 0 && !run.enemies[i].dead) { bossAlive = true; break; }
+    }
+    const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
+    const interval = Math.max(0.16, 0.68 - run.time * 0.0015) * (bossAlive ? 1.35 : 1) / df.spawn;
+    run.nextSpawn -= dt;
+    let guard = 0;
+    while (run.nextSpawn <= 0 && guard++ < 6) {
+      run.nextSpawn += interval;
+      if (run.enemies.length >= MAX_ENEMIES) continue;
+      const batch = Math.min(3, 1 + Math.floor(run.time / 85));
+      for (let i = 0; i < batch && run.enemies.length < MAX_ENEMIES; i++) spawnNormalAtEdge(run, false);
+    }
+    if (run.time >= run.nextEliteTime && run.time < FINAL_BOSS_TIME - 5) {
+      run.nextEliteTime += 42;
+      if (run.enemies.length < MAX_ENEMIES - 2) spawnNormalAtEdge(run, true);
+    }
+  }
+  function updateEffects(run, dt) {
+    for (let i = run.effects.length - 1; i >= 0; i--) {
+      const fx = run.effects[i];
+      fx.t += dt;
+      if (fx.t >= fx.dur) run.effects.splice(i, 1);
+    }
+  }
+
+  function step(run, dt, input) {
+    if (!run || run.stage !== 'playing') return run;
+    dt = Math.max(0, Math.min(0.05, Number(dt) || 0));
+    if (dt <= 0) return run;
+    run.time += dt;
+    const p = run.player;
+    if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+    if (p.hurtFlash > 0) p.hurtFlash = Math.max(0, p.hurtFlash - dt);
+    // 移动
+    let ix = Number(input && input.x) || 0, iy = Number(input && input.y) || 0;
+    const il = hypot(ix, iy);
+    if (il > 1) { ix /= il; iy /= il; }
+    if (il > 0.01) {
+      p.x += ix * p.speed * dt;
+      p.y += iy * p.speed * dt;
+      p.facingX = ix / Math.min(1, il); p.facingY = iy / Math.min(1, il);
+    }
+    // 首领排程
+    for (let i = 0; i < BOSS_SCHEDULE.length; i++) {
+      const b = BOSS_SCHEDULE[i];
+      if (run.time >= b.t && !run.spawnedBosses[b.key]) {
+        run.spawnedBosses[b.key] = true;
+        spawnBoss(run, b.key);
+      }
+    }
+    updateSpawning(run, dt);
+    updateWeapons(run, dt);
+    if (run.stage !== 'playing') return run;
+    updateRings(run, dt);
+    if (run.stage !== 'playing') return run;
+    updateZones(run, dt);
+    if (run.stage !== 'playing') return run;
+    updateProjectiles(run, dt);
+    if (run.stage !== 'playing') return run;
+    updateBullets(run, dt);
+    if (run.stage !== 'playing') return run;
+    updateEnemies(run, dt);
+    if (run.stage !== 'playing') return run;
+    updatePickups(run, dt);
+    if (run.stage !== 'playing') return run;
+    updateEffects(run, dt); // 保持短特效不积压
+    return run;
+  }
+
+  // 供调试/测试使用的快照
+  function snapshot(run) {
+    if (!run) return null;
+    return {
+      time: +run.time.toFixed(2), stage: run.stage,
+      hp: Math.ceil(run.player.hp), maxHp: run.player.maxHp, level: run.player.level,
+      xp: Math.floor(run.player.xp), xpNext: run.player.xpNext,
+      kills: run.stats.kills, eliteKills: run.stats.eliteKills, bossKills: run.stats.bossKills,
+      enemies: run.enemies.length, bullets: run.bullets.length, pickups: run.pickups.length,
+      upgrades: Object.assign({}, run.upgrades),
+      bosses: BOSS_SCHEDULE.filter((b) => run.spawnedBosses[b.key]).map((b) => b.key),
+      result: run.result,
+    };
+  }
+
+  const api = {
+    VIEW_W, VIEW_H, FINAL_BOSS_TIME, BOSS_SCHEDULE, FUSION_ORDER, FUSIONS, ENEMY_TYPES, BOSS_DEFS, DIFF_ORDER, DIFF_DEFS,
+    createRun, step, chooseUpgrade, snapshot, xpNeed, gainXp, finishRun,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.SurvivorRogue = api;
+
+  // ---------------------------------------------------------------------------
+  // 浏览器：最小化 Canvas UI + 轻量 DOM 覆盖层
+  // ---------------------------------------------------------------------------
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  const IMG_BASE = (function () {
+    const b = String(window.SITE_BASE || '/').replace(/\/+$/, '');
+    return b + '/assets/images/card-rogue/';
+  })();
+  const faceImg = (function () {
+    const img = new Image();
+    img.src = IMG_BASE + 'face-dousha.webp';
+    return img;
+  })();
+  const companionImgs = {};
+  function companionImg(file) {
+    if (!file) return null;
+    if (!companionImgs[file]) {
+      const img = new Image();
+      img.src = IMG_BASE + file;
+      companionImgs[file] = img;
+    }
+    return companionImgs[file];
+  }
+
+  let active = false;
+  let run = null;
+  let rafId = 0;
+  let lastTs = 0;
+  let uiBound = false;
+  let keys = {};
+  let pointer = null;
+  let inputVec = { x: 0, y: 0 };
+  let bestScore = 0;
+  try { bestScore = parseInt(localStorage.getItem('survivor_best') || '0', 10) || 0; } catch (e) { bestScore = 0; }
+  let selectedDiff = 'normal';
+  try {
+    const savedDiff = localStorage.getItem('survivor_diff') || '';
+    if (DIFF_DEFS[savedDiff]) selectedDiff = savedDiff;
+  } catch (e) {}
+  let lastHud = '';
+  let lastFusions = '';
+  let resultShownFor = null;
+
+  function $(id) { return document.getElementById(id); }
+  function setText(el, text) {
+    if (!el) return;
+    const s = String(text);
+    if (el.textContent === s) return;
+    el.textContent = s;
+  }
+  function ensureDom() {
+    if ($('sv-canvas')) return true;
+    const host = $('game-survivor');
+    if (!host) return false;
+    host.innerHTML = [
+      '<div id="sv-app">',
+      '  <div class="game-hud">',
+      '    <span class="hud-chip"><span class="hud-label">时间</span><span class="hud-num" id="sv-time">00:00</span></span>',
+      '    <span class="hud-chip"><span class="hud-label">等级</span><span class="hud-num" id="sv-level">1</span></span>',
+      '    <span class="hud-chip"><span class="hud-label">击杀</span><span class="hud-num" id="sv-kills">0</span></span>',
+      '    <span class="hud-chip best"><span class="hud-label">最高</span><span class="hud-num" id="sv-best">0</span></span>',
+      '  </div>',
+      '  <div class="sv-stage game-screen" style="--ratio: 16 / 10;">',
+      '    <canvas id="sv-canvas" width="960" height="600"></canvas>',
+      '    <div id="sv-choices" class="sv-overlay" hidden></div>',
+      '    <div id="sv-result" class="sv-overlay" hidden></div>',
+      '    <div id="sv-title" class="sv-overlay"></div>',
+      '  </div>',
+      '  <div id="sv-fusions" class="sv-fusions"></div>',
+      '  <p class="game-tip">WASD / 方向键移动，也可按住画面拖动；自动攻击，升级时从 3 个同事合体里选 1 个。</p>',
+      '</div>',
+    ].join('');
+    return true;
+  }
+
+  function ensureStyle() {
+    if ($('sv-style')) return;
+    const st = document.createElement('style');
+    st.id = 'sv-style';
+    st.textContent = `
+      #game-survivor { width: min(760px, 100%); }
+      #sv-app { display: flex; flex-direction: column; gap: 9px; width: 100%; }
+      #game-survivor .sv-stage { position: relative; width: min(720px, calc(100vw - 72px), calc((100dvh - 215px) * 1.6)); max-width: 100%; aspect-ratio: 16 / 10; margin: 0 auto; border-radius: 16px; overflow: hidden; background: #0d1328; cursor: crosshair; }
+      #game-survivor .sv-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+      .sv-overlay { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(6, 10, 26, .72); color: #f4f7ff; overflow: auto; }
+      .sv-overlay[hidden] { display: none !important; }
+      .sv-panel { width: min(620px, 100%); text-align: center; }
+      .sv-panel h3 { margin: 0 0 6px; font-size: 1.25em; color: #fff; }
+      .sv-panel p { margin: 0 0 10px; color: #c7d4f4; font-size: .9em; line-height: 1.5; }
+      .sv-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      .sv-btn { border: 0; border-radius: 999px; padding: 10px 24px; font: inherit; font-weight: 700; cursor: pointer; color: #172341; background: linear-gradient(135deg, #ffe7a0, #ffb8d2); box-shadow: 0 8px 22px rgba(255, 150, 190, .25); }
+      .sv-btn:hover { filter: brightness(1.06); }
+      .sv-btn.secondary { color: #f4f7ff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); box-shadow: none; }
+      .sv-choice-list { display: grid; gap: 8px; margin-top: 10px; }
+      .sv-choice { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 2px solid var(--c, #ffd166); background: rgba(17, 26, 54, .96); color: #f4f7ff; cursor: pointer; font: inherit; }
+      .sv-choice:hover, .sv-choice:focus-visible { background: rgba(31, 44, 84, .98); transform: translateY(-1px); }
+      .sv-choice-icon { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #111a33; font-weight: 800; background: var(--c, #ffd166); }
+      .sv-choice-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .sv-choice-title { font-weight: 700; font-size: .98em; }
+      .sv-choice-meta { color: #ffd166; font-size: .8em; }
+      .sv-choice-desc { color: #c4d1ef; font-size: .82em; line-height: 1.45; }
+      .sv-choice-tag { margin-left: auto; flex: none; align-self: center; font-size: .72em; padding: 3px 7px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #dbe6ff; white-space: nowrap; }
+      .sv-fusions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; min-height: 22px; font-size: .78em; color: #c7d4f4; }
+      .sv-fusion-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); white-space: nowrap; }
+      .sv-stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px auto; max-width: 420px; }
+      .sv-stat { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px; text-align: center; }
+      .sv-stat span { display: block; color: #aebfe6; font-size: .78em; }
+      .sv-stat b { display: block; margin-top: 2px; font-size: 1.06em; color: #fff; }
+      .sv-title-line { color: #ffd166; font-size: .9em; margin: 6px 0 10px; }
+      .sv-title-fusions { font-size: .8em; color: #c7d4f4; line-height: 1.7; margin-bottom: 10px; }
+      .sv-diffs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 4px 0 4px; }
+      .sv-diff-btn { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.06); color: #dfe8ff; border-radius: 999px; padding: 5px 16px; font: inherit; font-size: .84em; cursor: pointer; }
+      .sv-diff-btn:hover { background: rgba(255,255,255,.14); }
+      .sv-diff-btn.active { color: #172341; font-weight: 800; background: linear-gradient(135deg, #ffe7a0, #ffb8d2); border-color: transparent; }
+      .sv-diff-note { color: #aebfe6; font-size: .78em; margin: 0 0 10px; min-height: 1.2em; }
+      @media (max-height: 650px) { .sv-overlay { padding: 8px; } .sv-choice { padding: 6px 9px; } .sv-choice-desc { font-size: .76em; } }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function updateHud(force) {
+    if (!run) return;
+    const p = run.player;
+    const sig = [Math.floor(run.time), p.level, run.stats.kills, bestScore].join('|');
+    if (force || sig !== lastHud) {
+      lastHud = sig;
+      const GM = window.__gameModal || {};
+      const put = (id, val) => {
+        const el = $(id); if (!el) return;
+        if (GM.setNum) GM.setNum(el, val); else el.textContent = String(val);
+      };
+      put('sv-time', fmtTime(Math.min(run.time, FINAL_BOSS_TIME + 120)));
+      put('sv-level', p.level);
+      put('sv-kills', run.stats.kills);
+      put('sv-best', bestScore);
+    }
+    const fSig = FUSION_ORDER.map((k) => k + (run.upgrades[k] || 0)).join(',');
+    if (force || fSig !== lastFusions) {
+      lastFusions = fSig;
+      const wrap = $('sv-fusions'); if (!wrap) return;
+      wrap.innerHTML = '';
+      const activeF = FUSION_ORDER.filter((k) => (run.upgrades[k] || 0) > 0);
+      activeF.forEach((k) => {
+        const f = FUSIONS[k];
+        const sp = document.createElement('span');
+        sp.className = 'sv-fusion-chip';
+        sp.style.borderColor = f.color;
+        sp.innerHTML = '<b style="color:' + f.color + '">' + esc(f.short) + '</b> ' + esc(f.partner) + ' Lv.' + run.upgrades[k];
+        wrap.appendChild(sp);
+      });
+    }
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function showTitle() {
+    const tEl = $('sv-title'); if (!tEl) return;
+    tEl.hidden = false;
+    $('sv-choices').hidden = true; $('sv-result').hidden = true;
+    tEl.innerHTML =
+      '<div class="sv-panel">' +
+      '<h3>豆沙幸存者 · 同事合体</h3>' +
+      '<p>竹林直播间被弹幕和直播事故淹没了！保护豆沙，升级时和同事合体，撑到 5:30 击退咕咕鸽王。</p>' +
+      '<div class="sv-title-line">升级三选一 = 豆沙 × 同事合体；5 级解锁「半血技能」终极形态</div>' +
+      '<div class="sv-title-fusions">' + FUSION_ORDER.map((k) => {
+        const f = FUSIONS[k];
+        return '<span style="color:' + f.color + '">' + esc(f.partner) + '</span>' + (k === 'dousha' ? '·竹笋连发' : '·' + esc(f.skill));
+      }).join('　') + '</div>' +
+      '<div class="sv-diffs">' + DIFF_ORDER.map((id) => {
+        const d = DIFF_DEFS[id];
+        return '<button type="button" class="sv-diff-btn' + (id === selectedDiff ? ' active' : '') + '" data-diff="' + id + '" aria-pressed="' + (id === selectedDiff) + '">' + esc(d.name) + '</button>';
+      }).join('') + '</div>' +
+      '<p class="sv-diff-note" id="sv-diff-note">' + esc((DIFF_DEFS[selectedDiff] || DIFF_DEFS.normal).note) + '</p>' +
+      '<button type="button" class="sv-btn" id="sv-start-btn">开始直播</button>' +
+      '</div>';
+    const btn = $('sv-start-btn');
+    if (btn) btn.addEventListener('click', () => { try { btn.blur(); } catch (e) {} startRun(); });
+    tEl.querySelectorAll('.sv-diff-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = b.getAttribute('data-diff');
+        if (!DIFF_DEFS[id]) return;
+        selectedDiff = id;
+        try { localStorage.setItem('survivor_diff', id); } catch (e) {}
+        try { b.blur(); } catch (e) {}
+        showTitle();
+      });
+    });
+  }
+
+  function startRun() {
+    const tEl = $('sv-title'); if (tEl) tEl.hidden = true;
+    const cEl = $('sv-choices'); if (cEl) cEl.hidden = true;
+    const rEl = $('sv-result'); if (rEl) rEl.hidden = true;
+    run = createRun({ difficulty: selectedDiff });
+    resultShownFor = null;
+    lastHud = ''; lastFusions = '';
+    keys = {}; pointer = null; inputVec = { x: 0, y: 0 };
+    updateHud(true);
+    draw();
+  }
+
+  function showChoices() {
+    if (!run || run.stage !== 'levelup') return;
+    const box = $('sv-choices'); if (!box) return;
+    box.hidden = false;
+    const choices = run.upgradeChoices || [];
+    box.innerHTML = '<div class="sv-panel"><h3>升级！选择同事合体</h3><p>当前等级 ' + run.player.level + ' · 按 1 / 2 / 3 或点击选择</p><div class="sv-choice-list">' +
+      choices.map((ch, i) => {
+        const tag = ch.generic ? '补给' : (ch.ultimate ? '终极合体' : (ch.isNew ? '新合体' : 'Lv.' + ch.level));
+        return '<button type="button" class="sv-choice" data-ci="' + i + '" style="--c:' + ch.color + '">' +
+          '<span class="sv-choice-icon">' + esc(ch.short) + '</span>' +
+          '<span class="sv-choice-body"><span class="sv-choice-title">' + (i + 1) + '. ' + esc(ch.title) + (ch.skill ? ' · ' + esc(ch.skill) : '') + '</span>' +
+          '<span class="sv-choice-meta">' + esc(tag) + '</span>' +
+          '<span class="sv-choice-desc">' + esc(ch.desc) + '</span></span>' +
+          '<span class="sv-choice-tag">' + (i === 0 ? '1' : i === 1 ? '2' : '3') + '</span></button>';
+      }).join('') + '</div></div>';
+    box.querySelectorAll('.sv-choice').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.ci);
+        try { btn.blur(); } catch (e) {}
+        pickChoice(idx);
+      });
+    });
+  }
+  function pickChoice(idx) {
+    if (!run || run.stage !== 'levelup') return;
+    const res = chooseUpgrade(run, idx);
+    if (!res.ok) return;
+    if (run.stage === 'levelup') { showChoices(); updateHud(true); return; }
+    const box = $('sv-choices'); if (box) box.hidden = true;
+    keys = {}; inputVec = { x: 0, y: 0 };
+    lastHud = ''; lastFusions = '';
+    updateHud(true);
+  }
+
+  function showResult() {
+    if (!run || run.stage !== 'result' || !run.result) return;
+    if (resultShownFor === run.result) return;
+    resultShownFor = run.result;
+    const R = run.result;
+    if (R.score > bestScore) {
+      bestScore = R.score;
+      try { localStorage.setItem('survivor_best', String(bestScore)); } catch (e) {}
+      if (window.__gameModal && typeof window.__gameModal.refreshBest === 'function') {
+        try { window.__gameModal.refreshBest(); } catch (e) {}
+      }
+    }
+    updateHud(true);
+    const box = $('sv-result'); if (!box) return;
+    const cEl = $('sv-choices'); if (cEl) cEl.hidden = true;
+    box.hidden = false;
+    const fusionText = R.upgrades.filter((u) => u.level > 0).map((u) => FUSIONS[u.key].partner + 'Lv.' + u.level).join(' ');
+    box.innerHTML = '<div class="sv-panel">' +
+      '<h3>' + (R.victory ? '直播成功！咕咕鸽王下班了' : '豆沙倒下了……') + '</h3>' +
+      '<p>' + (R.victory ? '成功撑过直播间，豆沙和同事们合体出道！' : '别灰心，下次升级记得多和同事合体。') + '</p>' +
+      '<div class="sv-stats-grid">' +
+      '<div class="sv-stat"><span>存活时间</span><b>' + fmtTime(R.time) + '</b></div>' +
+      '<div class="sv-stat"><span>击杀</span><b>' + R.kills + '</b></div>' +
+      '<div class="sv-stat"><span>等级</span><b>Lv.' + R.level + '</b></div>' +
+      '<div class="sv-stat"><span>本局得分</span><b>' + R.score.toLocaleString('zh-CN') + '</b></div>' +
+      '</div>' +
+      '<p style="margin-top:6px">难度：<b style="color:#ffd166">' + esc(R.diffName || '标准') + '</b> · 合体：' + esc(fusionText || '豆沙本尊') + '</p>' +
+      '<div class="sv-actions">' +
+      '<button type="button" class="sv-btn" id="sv-submit-btn">提交上榜</button>' +
+      '<button type="button" class="sv-btn secondary" id="sv-restart-btn">再来一局</button>' +
+      '</div>' +
+      '</div>';
+    const btn = $('sv-restart-btn');
+    if (btn) btn.addEventListener('click', () => { try { btn.blur(); } catch (e) {} startRun(); });
+    const submitBtn = $('sv-submit-btn');
+    if (submitBtn) submitBtn.addEventListener('click', () => { try { submitBtn.blur(); } catch (e) {} openSubmitScore(); });
+    resultShownFor = run.result;
+  }
+
+  function openSubmitScore() {
+    if (!run || !run.result) return;
+    const R = run.result;
+    const LB = window.LidoushaLeaderboard;
+    if (!LB || typeof LB.showResult !== 'function') return;
+    const stats = [
+      { label: '最终得分', value: R.score },
+      { label: '难度', value: R.diffName || '标准' },
+      { label: '存活时间', value: fmtTime(R.time) },
+      { label: '击败首领', value: (R.bossKills || 0) + ' / 4' },
+      { label: '等级 / 击杀', value: 'Lv.' + R.level + ' · ' + R.kills },
+    ];
+    try {
+      LB.showResult({
+        game: 'survivor',
+        icon: '🎋',
+        heading: R.victory ? '直播成功！咕咕鸽王下班了' : '豆沙倒下了……',
+        badge: R.victory ? '通关' : '止步 ' + fmtTime(R.time),
+        score: R.score,
+        stats: stats,
+        restartText: '再来一局',
+        extra: {
+          label: (R.diffName || '标准') + ' · ' + (R.victory ? '通关' : '存活'),
+          timeMs: Math.round(R.time * 1000),
+          victory: R.victory ? 1 : 0,
+          diff: R.difficulty || 'normal',
+          level: R.level,
+          kills: R.kills,
+        },
+        onRestart: function () { startRun(); },
+      });
+    } catch (e) {
+      if (typeof console !== 'undefined') console.error('survivor showResult', e);
+    }
+  }
+
+  // ---------- 绘制 ----------
+  let ctx = null;
+  let canvas = null;
+  const COLORS = { bg1: '#0b1126', bg2: '#131d3c', grid: 'rgba(130,160,255,.08)' };
+  function draw() {
+    if (!canvas) return;
+    if (!ctx) ctx = canvas.getContext('2d');
+    const g = ctx;
+    const W = VIEW_W, H = VIEW_H;
+    // 背景
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, COLORS.bg1); grad.addColorStop(1, COLORS.bg2);
+    g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    if (!run) {
+      drawTitleScene(g, W, H);
+      return;
+    }
+    const p = run.player;
+    const camX = p.x - W / 2, camY = p.y - H / 2;
+    const sx = (x) => x - camX, sy = (y) => y - camY;
+    // 网格
+    const grid = 80;
+    const ox = -((camX % grid) + grid) % grid;
+    const oy = -((camY % grid) + grid) % grid;
+    g.strokeStyle = COLORS.grid; g.lineWidth = 1;
+    g.beginPath();
+    for (let x = ox; x < W; x += grid) { g.moveTo(x, 0); g.lineTo(x, H); }
+    for (let y = oy; y < H; y += grid) { g.moveTo(0, y); g.lineTo(W, y); }
+    g.stroke();
+    // 竹林氛围小点
+    g.fillStyle = 'rgba(126,224,129,.07)';
+    for (let x = ox; x < W; x += grid * 2) {
+      for (let y = oy; y < H; y += grid * 2) {
+        const k = Math.floor((x + camX) / (grid * 2)) * 13 + Math.floor((y + camY) / (grid * 2)) * 7;
+        if ((k % 5) === 0) { g.beginPath(); g.arc(x + 34, y + 40, 4, 0, Math.PI * 2); g.fill(); }
+      }
+    }
+    // 考场区域
+    for (let i = 0; i < run.zones.length; i++) {
+      const z = run.zones[i];
+      const zx = sx(z.x), zy = sy(z.y);
+      g.save();
+      g.globalAlpha = 0.18; g.fillStyle = z.color;
+      g.beginPath(); g.arc(zx, zy, z.r, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 0.9; g.strokeStyle = z.color; g.lineWidth = 2;
+      g.beginPath(); g.arc(zx, zy, z.r, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    }
+    // 竹笋 / 奶茶
+    for (let i = 0; i < run.pickups.length; i++) {
+      const gemp = run.pickups[i];
+      const x = sx(gemp.x), y = sy(gemp.y);
+      if (gemp.type === 'heal') {
+        g.fillStyle = '#ff9cc2'; g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#fff'; g.font = 'bold 9px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('+', x, y + 0.5);
+      } else {
+        g.fillStyle = '#a6f78b'; g.beginPath(); g.arc(x, y, gemp.value >= 15 ? 7 : 4, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(x - 1.5, y - 1.5, 1.4, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // 光圈 / 冲刺 / 声波 / 脉冲
+    for (let i = 0; i < run.effects.length; i++) {
+      const fx = run.effects[i];
+      if (fx.type === 'pulse') {
+        const prog = clamp(fx.t / fx.dur, 0, 1);
+        g.save(); g.globalAlpha = 1 - prog; g.strokeStyle = fx.color || '#fff'; g.lineWidth = 4 * (1 - prog) + 1;
+        g.beginPath(); g.arc(sx(fx.x), sy(fx.y), fx.maxR * (0.35 + 0.65 * prog), 0, Math.PI * 2); g.stroke(); g.restore();
+      } else if (fx.type === 'dash') {
+        const prog = clamp(fx.t / fx.dur, 0, 1);
+        g.save(); g.globalAlpha = 0.75 * (1 - prog); g.strokeStyle = fx.color; g.lineWidth = fx.w * (1 - prog * 0.6); g.lineCap = 'round';
+        g.beginPath(); g.moveTo(sx(fx.x1), sy(fx.y1)); g.lineTo(sx(fx.x2), sy(fx.y2)); g.stroke(); g.restore();
+      }
+    }
+    for (let i = 0; i < run.rings.length; i++) {
+      const r = run.rings[i];
+      g.save(); g.strokeStyle = r.color; g.globalAlpha = 0.78; g.lineWidth = 7;
+      g.beginPath(); g.arc(sx(r.x), sy(r.y), r.r, 0, Math.PI * 2); g.stroke(); g.restore();
+    }
+    // 敌人
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (e.hp <= 0 || e.dead) continue;
+      const x = sx(e.x), y = sy(e.y);
+      if (x < -120 || x > W + 120 || y < -120 || y > H + 120) continue;
+      const rr = e.r;
+      g.save();
+      g.fillStyle = e.color; g.globalAlpha = 0.88;
+      g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1; g.lineWidth = e.boss ? 4 : (e.elite ? 3 : 1.5); g.strokeStyle = e.boss ? '#fff2b2' : (e.elite ? '#ffe08a' : 'rgba(255,255,255,.5)');
+      g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
+      if (e.marked > 0) {
+        g.strokeStyle = '#d7b8ff'; g.lineWidth = 2; g.setLineDash([4, 4]);
+        g.beginPath(); g.arc(x, y, rr + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      }
+      g.fillStyle = '#10162e'; g.font = 'bold ' + Math.max(10, Math.min(20, rr * 0.78)) + 'px "Microsoft YaHei",sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e.label, x, y + 0.5);
+      if (e.elite || e.boss) {
+        const w = Math.max(42, rr * 2.2), h = 5;
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - w / 2, y - rr - 12, w, h);
+        g.fillStyle = e.boss ? '#ffe08a' : '#ff9cc2'; g.fillRect(x - w / 2, y - rr - 12, w * clamp(e.hp / e.maxHp, 0, 1), h);
+      }
+      if (e.stun > 0) {
+        g.font = '12px sans-serif'; g.fillText('💫', x + rr * 0.8, y - rr * 0.8);
+      }
+      g.restore();
+    }
+    // 社恐低气压光环
+    if (run.aura && run.aura.r > 0) {
+      g.save();
+      g.beginPath(); g.arc(sx(p.x), sy(p.y), run.aura.r, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(110,198,255,.07)'; g.fill();
+      g.strokeStyle = 'rgba(110,198,255,.34)'; g.lineWidth = 1.5; g.stroke();
+      g.restore();
+    }
+    // 玩家
+    drawPlayer(g, p, sx(p.x), sy(p.y));
+    // 合体伙伴（环绕立牌）
+    let ci = 0;
+    const activeCols = FUSION_ORDER.filter((k) => k !== 'dousha' && (run.upgrades[k] || 0) > 0);
+    activeCols.forEach((k) => {
+      const f = FUSIONS[k];
+      const ang = run.time * 0.55 + (Math.PI * 2 * ci) / Math.max(1, activeCols.length);
+      const rad = 42;
+      const cx = sx(p.x) + Math.cos(ang) * rad, cy = sy(p.y) + Math.sin(ang) * rad;
+      const img = companionImg(f.face);
+      g.save();
+      g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2);
+      if (img && img.complete && img.naturalWidth > 0) {
+        g.save(); g.clip(); g.drawImage(img, cx - 11, cy - 11, 22, 22); g.restore();
+      } else {
+        g.fillStyle = f.color; g.fill();
+        g.fillStyle = '#111a33'; g.font = 'bold 11px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(f.short, cx, cy + 0.5);
+      }
+      g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.8; g.stroke();
+      g.restore(); ci++;
+    });
+    // 露蒂丝环绕鸽鸽
+    const rl = getLevel(run, 'rutice');
+    if (rl > 0) {
+      const orbits = [0, 1, 1, 2, 2, 3][rl];
+      const orbitR = [0, 64, 68, 72, 76, 82][rl];
+      for (let o = 0; o < orbits; o++) {
+        const a = run.time * 2.4 + (Math.PI * 2 * o) / orbits;
+        const ox = sx(p.x + Math.cos(a) * orbitR), oy = sy(p.y + Math.sin(a) * orbitR);
+        g.save(); g.fillStyle = FUSIONS.rutice.color; g.beginPath(); g.arc(ox, oy, 10, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#e8fdff'; g.lineWidth = 1.5; g.stroke();
+        g.fillStyle = '#10213a'; g.font = 'bold 10px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('鸽', ox, oy + 0.5); g.restore();
+      }
+    }
+    // 玩家投射物
+    for (let i = 0; i < run.projectiles.length; i++) {
+      const pr = run.projectiles[i];
+      const x = sx(pr.x), y = sy(pr.y);
+      g.save();
+      g.fillStyle = pr.color;
+      g.beginPath(); g.arc(x, y, pr.r, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 0.35; g.beginPath(); g.arc(x, y, pr.r + 4, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
+    // 敌方子弹
+    for (let i = 0; i < run.bullets.length; i++) {
+      const b = run.bullets[i];
+      const x = sx(b.x), y = sy(b.y);
+      g.save(); g.fillStyle = b.color; g.beginPath(); g.arc(x, y, b.r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.stroke(); g.restore();
+    }
+    // 屏幕 UI：血条 / 经验条 / Boss 血条 / 提示
+    drawCanvasHud(g, W, H);
+  }
+  function drawTitleScene(g, W, H) {
+    // 简单竹林剪影
+    g.save();
+    for (let i = 0; i < 8; i++) {
+      const x = 70 + i * 118 + (i % 2) * 28;
+      g.fillStyle = 'rgba(126,224,129,.07)'; g.fillRect(x, 0, 10, H);
+      g.fillStyle = 'rgba(126,224,129,.1)';
+      for (let y = 60; y < H; y += 118) { g.beginPath(); g.ellipse(x + 30, y, 28, 7, -0.5, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(x - 22, y + 52, 24, 6, 0.5, 0, Math.PI * 2); g.fill(); }
+    }
+    g.restore();
+  }
+  function drawPlayer(g, p, x, y) {
+    g.save();
+    if (p.hurtFlash > 0) { g.fillStyle = 'rgba(255,80,110,' + (0.35 * p.hurtFlash / 0.25) + ')'; g.beginPath(); g.arc(x, y, 34, 0, Math.PI * 2); g.fill(); }
+    g.beginPath(); g.arc(x, y, 21, 0, Math.PI * 2); g.fillStyle = '#ffe8b0'; g.fill();
+    g.lineWidth = 3; g.strokeStyle = p.invuln > 0 ? '#ffffff' : '#ffb8d2'; g.stroke();
+    g.save(); g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.clip();
+    if (faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
+      g.drawImage(faceImg, x - 17, y - 17, 34, 34);
+    } else {
+      g.fillStyle = '#7ee081'; g.fillRect(x - 17, y - 17, 34, 34);
+      g.fillStyle = '#152340'; g.font = 'bold 18px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('豆', x, y + 1);
+    }
+    g.restore();
+    // 方向小箭头
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.arc(x + (p.facingX || 0) * 25, y + (p.facingY || 0) * 25, 4, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  function drawBar(g, x, y, w, h, ratio, bg, fill, border) {
+    g.fillStyle = bg; g.fillRect(x, y, w, h);
+    g.fillStyle = fill; g.fillRect(x, y, w * clamp(ratio, 0, 1), h);
+    g.strokeStyle = border || 'rgba(255,255,255,.55)'; g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
+  }
+  function drawCanvasHud(g, W, H) {
+    if (!run) return;
+    const p = run.player;
+    // 左下：生命 / 经验
+    const bw = 250, hpY = H - 62, xpY = H - 38;
+    g.save();
+    drawBar(g, 18, hpY, bw, 16, p.hp / p.maxHp, 'rgba(7,12,28,.78)', p.hp / p.maxHp < 0.3 ? '#ff5f7e' : '#ff86a8', 'rgba(255,255,255,.65)');
+    g.fillStyle = '#fff'; g.font = 'bold 12px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText('生命 ' + Math.ceil(p.hp) + ' / ' + p.maxHp, 24, hpY + 8.5);
+    drawBar(g, 18, xpY, bw, 9, p.xp / p.xpNext, 'rgba(7,12,28,.78)', '#8ef0a5', 'rgba(255,255,255,.45)');
+    g.fillStyle = '#eaf6ff'; g.font = '11px "Microsoft YaHei",sans-serif';
+    g.fillText('Lv.' + p.level + ' · 竹笋 ' + Math.floor(p.xp) + ' / ' + p.xpNext, 18 + bw + 10, xpY + 4.5);
+    // boss 血条
+    let boss = null;
+    for (let i = 0; i < run.enemies.length; i++) { const e = run.enemies[i]; if (e.boss && e.hp > 0 && !e.dead) { boss = e; break; } }
+    if (boss) {
+      const bx = W / 2 - 190, by = 16;
+      const def = BOSS_DEFS[boss.bossKey];
+      g.fillStyle = '#fff'; g.font = 'bold 14px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText((def.name || '首领') + (boss.phase === 2 ? ' · 狂暴' : '') + '  ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W / 2, by + 7);
+      drawBar(g, bx, by + 18, 380, 13, boss.hp / boss.maxHp, 'rgba(7,12,28,.8)', def.color || '#ff6b6b', 'rgba(255,255,255,.7)');
+    }
+    // 生存进度（左上角，避开首领血条）
+    if (run.time < FINAL_BOSS_TIME) {
+      g.fillStyle = 'rgba(234,246,255,.78)'; g.font = '12px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText('距离咕咕鸽王 ' + fmtTime(FINAL_BOSS_TIME - run.time), 18, 14);
+    } else {
+      g.fillStyle = '#ffe08a'; g.font = 'bold 13px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText('最终战：击退咕咕鸽王！', 18, 14);
+    }
+    g.restore();
+  }
+
+  // ---------- 输入 / 生命周期 ----------
+  function readInput() {
+    let x = 0, y = 0;
+    if (keys.KeyA || keys.ArrowLeft) x -= 1;
+    if (keys.KeyD || keys.ArrowRight) x += 1;
+    if (keys.KeyW || keys.ArrowUp) y -= 1;
+    if (keys.KeyS || keys.ArrowDown) y += 1;
+    if (pointer && pointer.active) {
+      const dx = pointer.cx - pointer.ox, dy = pointer.cy - pointer.oy;
+      const d = hypot(dx, dy);
+      if (d > 8) { const m = Math.min(1, d / 46); x += (dx / d) * m; y += (dy / d) * m; }
+    }
+    const l = hypot(x, y);
+    if (l > 1) { x /= l; y /= l; }
+    inputVec.x = x; inputVec.y = y;
+    return inputVec;
+  }
+  function onKeyDown(e) {
+    if (!active) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return;
+    if (window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.hasOverlay === 'function' && window.LidoushaLeaderboard.hasOverlay()) return;
+    const code = e.code;
+    if (e.key === 'Escape') return;
+    if (code === 'Enter' || code === 'Space') {
+      if (!run && $('sv-title') && !$('sv-title').hidden) { e.preventDefault(); startRun(); return; }
+      if (run && run.stage === 'result') { e.preventDefault(); startRun(); return; }
+      if (run && run.stage === 'levelup') { e.preventDefault(); pickChoice(0); return; }
+    }
+    if (run && run.stage === 'levelup' && /^[1-3]$/.test(e.key)) { e.preventDefault(); pickChoice(Number(e.key) - 1); return; }
+    if (keys[code] !== true) keys[code] = true;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(code) >= 0) e.preventDefault();
+  }
+  function onKeyUp(e) { keys[e.code] = false; }
+  function onPointerDown(e) {
+    if (!active) return;
+    if (!canvas) return;
+    if (e.button != null && e.button !== 0 && e.pointerType === 'mouse') return;
+    const rect = canvas.getBoundingClientRect();
+    pointer = { active: true, pointerId: e.pointerId, ox: e.clientX, oy: e.clientY, cx: e.clientX, cy: e.clientY };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  }
+  function onPointerMove(e) {
+    if (!pointer || !pointer.active || pointer.pointerId !== e.pointerId) return;
+    pointer.cx = e.clientX; pointer.cy = e.clientY;
+  }
+  function onPointerUp(e) {
+    if (pointer && pointer.pointerId === e.pointerId) pointer.active = false;
+  }
+  function bindUI() {
+    if (uiBound) return;
+    canvas = $('sv-canvas');
+    if (!canvas) return;
+    uiBound = true;
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('blur', () => { keys = {}; if (pointer) pointer.active = false; });
+  }
+  function frame(ts) {
+    if (!active) return;
+    rafId = requestAnimationFrame(frame);
+    if (!lastTs) lastTs = ts;
+    let dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    if (dt > 0.08) dt = 0.08;
+    if (run && run.stage === 'playing') {
+      step(run, dt, readInput());
+      if (run.stage === 'levelup') showChoices();
+      if (run.stage === 'result') showResult();
+      updateHud(false);
+    }
+    try { draw(); } catch (e) { /* 绘制失败不打断游戏循环 */ }
+  }
+  function openUI() {
+    if (!ensureDom()) return;
+    ensureStyle();
+    bindUI();
+    active = true;
+    run = null;
+    keys = {}; pointer = null; inputVec = { x: 0, y: 0 };
+    bestScore = 0;
+    try { bestScore = parseInt(localStorage.getItem('survivor_best') || '0', 10) || 0; } catch (e) {}
+    try {
+      const savedDiff = localStorage.getItem('survivor_diff') || '';
+      if (DIFF_DEFS[savedDiff]) selectedDiff = savedDiff;
+    } catch (e) {}
+    const putText = (id, val) => { const el = $(id); if (el) el.textContent = String(val); };
+    putText('sv-time', '00:00');
+    putText('sv-level', '1');
+    putText('sv-kills', '0');
+    putText('sv-best', bestScore);
+    const fusionWrap = $('sv-fusions'); if (fusionWrap) fusionWrap.innerHTML = '';
+    lastHud = ''; lastFusions = ''; resultShownFor = null;
+    showTitle();
+    updateHud(true);
+    draw();
+    if (rafId) cancelAnimationFrame(rafId);
+    lastTs = 0;
+    rafId = requestAnimationFrame(frame);
+  }
+  function closeUI() {
+    active = false;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    keys = {}; pointer = null;
+  }
+
+  function boot() {
+    if (!ensureDom()) return;
+    ensureStyle();
+    bindUI();
+    window.__gameHooks = window.__gameHooks || {};
+    window.__gameHooks.survivor = function (action) {
+      if (action === 'open') openUI();
+      else if (action === 'close') closeUI();
+    };
+    if (typeof window.__gameHookReady === 'function') {
+      try { window.__gameHookReady('survivor'); } catch (e) {}
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -61,8 +61,9 @@
     jump: { title: '跳一跳榜', heading: '熊猫跳一跳', short: '跳一跳', icon: '🐾' },
     number: { title: '大胃王榜', heading: '熊猫大胃王', short: '大胃王', icon: '🍙' },
     card_rogue: { title: '表情包远征榜', heading: '豆沙牌局 · 表情包远征', short: '表情包远征', icon: '🃏' },
+    survivor: { title: '幸存者榜', heading: '豆沙幸存者 · 同事合体', short: '豆沙幸存者', icon: '🎋' },
   };
-  const GAME_ORDER = ['merge', 'merge_rogue', 'card_rogue', 'slot', 'breakout', 'flappy', 'jump', 'number'];
+  const GAME_ORDER = ['merge', 'merge_rogue', 'card_rogue', 'survivor', 'slot', 'breakout', 'flappy', 'jump', 'number'];
 
   function gameMeta(game) {
     return GAME_META[game] || { title: '小游戏榜', heading: '小游戏', icon: '🐼' };
@@ -240,10 +241,12 @@
   }
 
   // 旧版 Worker 不认识 leaderboard 会返回 400/401/405 纯文本；视为需要降级而不是用户错误
+  // 旧版 Worker 白名单没有新游戏时会返回 { ok:false, error:'不支持的游戏' }，同样降级到本机榜
   function isRemoteUnavailable(r) {
     if (!r) return true;
     if (!r.data || typeof r.data !== 'object') return true;
     if (r.status === 404 || r.status === 405 || r.status === 500 || r.status === 502 || r.status === 503 || r.status === 504) return true;
+    if (r.status === 400 && typeof r.data.error === 'string' && /不支持的游戏/.test(r.data.error)) return true;
     return false;
   }
 

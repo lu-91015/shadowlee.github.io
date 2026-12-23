@@ -148,7 +148,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
   <section id="games-panel" class="tab-panel">
     <div class="panel-heading">
       <h2>豆沙游乐场</h2>
-      <p>十个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
+      <p>十一个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
     </div>
     <div class="games-grid">
       <button type="button" class="game-card" data-game="merge" data-merge-mode="classic" aria-label="打开合成天下经典版">
@@ -183,6 +183,17 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
           <span class="game-card-desc">四大职业、三幕地图与 66 张联动卡牌，1–4 人同屏合作打 Boss，肉鸽牌局独立榜单</span>
         </span>
         <span class="game-card-best" data-best-for="card_rogue"></span>
+      </button>
+      <button type="button" class="game-card" data-game="survivor" aria-label="打开豆沙幸存者 同事合体">
+        <span class="game-card-icon" aria-hidden="true">🎋</span>
+        <span class="game-card-text">
+          <span class="game-card-top">
+            <span class="game-card-name">豆沙幸存者 · 同事合体</span>
+            <span class="game-card-tag">幸存者</span>
+          </span>
+          <span class="game-card-desc">走位自动攻击，升级三选一和 10 位同事合体，撑到 5:30 击退咕咕鸽王，幸存者独立榜单</span>
+        </span>
+        <span class="game-card-best" data-best-for="survivor"></span>
       </button>
       <button type="button" class="game-card" data-game="idle" aria-label="打开李豆沙的直播间">
         <span class="game-card-icon" aria-hidden="true">📺</span>
@@ -650,6 +661,10 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
         <div class="game-instance" id="game-card_rogue" data-game="card_rogue" data-title="豆沙牌局 · 表情包远征" style="display:none;">
           <div id="cr-app"></div>
         </div>
+
+        <div class="game-instance" id="game-survivor" data-game="survivor" data-title="豆沙幸存者 · 同事合体" style="display:none;">
+          <div id="sv-app"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -676,8 +691,8 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 </script>
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
-<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=24" defer></script>
-<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=11" defer></script>
+<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=25" defer></script>
+<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=12" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
 <script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=44" defer></script>
@@ -687,3 +702,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
 <script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=20" defer></script>
+<script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=1" defer></script>
