@@ -191,7 +191,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
             <span class="game-card-name">豆沙幸存者 · 同事合体</span>
             <span class="game-card-tag">幸存者</span>
           </span>
-          <span class="game-card-desc">走位自动攻击，升级三选一和 10 位同事合体，撑到 5:30 击退咕咕鸽王，幸存者独立榜单</span>
+          <span class="game-card-desc">走位自动攻击，升级三选一和 10 位同事合体，15:00 击退咕咕鸽王，幸存者独立榜单</span>
         </span>
         <span class="game-card-best" data-best-for="survivor"></span>
       </button>
@@ -702,4 +702,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
 <script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=20" defer></script>
-<script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=1" defer></script>
+<script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=2" defer></script>

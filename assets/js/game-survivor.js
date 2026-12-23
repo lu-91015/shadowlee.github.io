@@ -7,19 +7,23 @@
 
   const VIEW_W = 960;
   const VIEW_H = 600;
-  const FINAL_BOSS_TIME = 330; // 5:30 咕咕鸽王
+  const FINAL_BOSS_TIME = 900; // 15:00 咕咕鸽王（参考主流幸存者 15~30 分钟一局）
+  const BOSS_OVERTIME = 90; // 最终首领出场 90 秒后开始暴走，避免无限风筝
   const MAX_ENEMIES = 260;
   const MAX_PICKUPS = 500;
+  // 首领全部取自李豆沙直播/历史弹幕梗（统计自 live_danmaku 270 万条）
   const BOSS_SCHEDULE = [
-    { t: 75, key: 'storm' },
-    { t: 150, key: 'ddl' },
-    { t: 225, key: 'history' },
-    { t: FINAL_BOSS_TIME, key: 'pigeon' },
+    { t: 150, key: 'question' }, // 问号风暴（问号 14.3 万 + ？7.6 万）
+    { t: 300, key: 'overtime' }, // 狠狠加班（狠狠加班 / 加班 / 上班 / 下班）
+    { t: 450, key: 'cheer' },    // 打call应援团（打call 21.6 万）
+    { t: 600, key: 'flower' },   // 花之塔（点歌 花之塔 / 花之塔）
+    { t: 750, key: 'cry' },      // 不响丸辣（1.6 万）
+    { t: FINAL_BOSS_TIME, key: 'pigeon' }, // 咕咕鸽王（鸽 / 咕咕嘎嘎 / 咕咕诊所）
   ];
   const DIFF_ORDER = ['easy', 'normal', 'hard'];
   const DIFF_DEFS = {
     easy: { id: 'easy', name: '休闲', hp: 0.8, dmg: 0.8, spawn: 0.85, boss: 0.78, score: 0.85, note: '敌人更少更脆，适合第一次开播' },
-    normal: { id: 'normal', name: '标准', hp: 1, dmg: 1, spawn: 1, boss: 1, score: 1, note: '标准直播间，撑到 5:30 击退咕咕鸽王' },
+    normal: { id: 'normal', name: '标准', hp: 1, dmg: 1, spawn: 1, boss: 1, score: 1, note: '标准直播间，撑到 15:00 击退咕咕鸽王' },
     hard: { id: 'hard', name: '噩梦', hp: 1.3, dmg: 1.25, spawn: 1.2, boss: 1.3, score: 1.3, note: '弹幕如潮、首领更硬，结算分数 ×1.3' },
   };
 
@@ -51,7 +55,8 @@
     return arr;
   }
   function xpNeed(level) {
-    return Math.floor(6 + (level - 1) * 5 + Math.pow(Math.max(0, level - 2), 1.35));
+    // 15 分钟长局：前 5 级节奏接近原版，中后期需求逐步拉高，避免 9 分钟就点满 50 个合体等级
+    return Math.floor(6 + (level - 1) * 5 + 1.75 * Math.pow(Math.max(0, level - 2), 1.45));
   }
 
   // ---------------------------------------------------------------------------
@@ -205,23 +210,26 @@
   // ---------------------------------------------------------------------------
   // 敌人 / 首领
   // ---------------------------------------------------------------------------
+  // 图标/名字都取自历史弹幕，不使用贬义称呼：弹幕、问号、分号分号、咕咕鸽、奶茶、狠狠加班
   const ENEMY_TYPES = {
     danmu: { label: '弹', color: '#58b7ff', hp: 16, speed: 68, dmg: 6, r: 11, xp: 1, from: 0, weight: 10 },
-    lezi: { label: '乐', color: '#ffb35c', hp: 22, speed: 94, dmg: 7, r: 11, xp: 1, from: 24, weight: 7 },
-    hei: { label: '黑', color: '#9f8dff', hp: 34, speed: 58, dmg: 9, r: 14, xp: 2, from: 48, weight: 7 },
-    gg: { label: '鸽', color: '#c8d0dc', hp: 42, speed: 80, dmg: 8, r: 14, xp: 3, from: 85, weight: 5 },
-    ad: { label: '广告', color: '#ff8fb1', hp: 70, speed: 48, dmg: 12, r: 17, xp: 4, from: 140, weight: 4 },
-    ddl: { label: 'DDL', color: '#ff6b6b', hp: 110, speed: 38, dmg: 15, r: 20, xp: 6, from: 200, weight: 4 },
+    wenhao: { label: '？', color: '#ffb35c', hp: 24, speed: 94, dmg: 7, r: 12, xp: 1, from: 30, weight: 7 },
+    fenhao: { label: '；', color: '#b39ddb', hp: 36, speed: 60, dmg: 9, r: 14, xp: 2, from: 75, weight: 7 },
+    gezi: { label: '鸽', color: '#c8d0dc', hp: 48, speed: 80, dmg: 8, r: 14, xp: 3, from: 120, weight: 5 },
+    naicha: { label: '奶', color: '#ff9cc2', hp: 78, speed: 48, dmg: 12, r: 17, xp: 4, from: 210, weight: 4 },
+    jiaban: { label: '班', color: '#ff6b6b', hp: 124, speed: 38, dmg: 15, r: 20, xp: 6, from: 330, weight: 4 },
   };
 
   const BOSS_DEFS = {
-    storm: { name: '节奏风暴', label: '节奏', color: '#ff6b6b', hp: 1700, speed: 44, dmg: 15, r: 40, xp: 60, touchCd: 0.8 },
-    ddl: { name: 'DDL 魔王', label: 'DDL', color: '#ff9f43', hp: 4500, speed: 40, dmg: 17, r: 44, xp: 100, touchCd: 0.8 },
-    history: { name: '黑历史聚合体', label: '黑历史', color: '#a29bfe', hp: 7500, speed: 38, dmg: 18, r: 46, xp: 140, touchCd: 0.8 },
-    pigeon: { name: '咕咕鸽王', label: '鸽王', color: '#4dd0e1', hp: 16000, speed: 42, dmg: 20, r: 52, xp: 260, touchCd: 0.8, final: true },
+    question: { name: '问号风暴', label: '问号', color: '#ffb35c', hp: 3600, speed: 44, dmg: 15, r: 40, xp: 130, touchCd: 0.8 },
+    overtime: { name: '狠狠加班', label: '加班', color: '#ff9f43', hp: 9000, speed: 40, dmg: 17, r: 44, xp: 210, touchCd: 0.8 },
+    cheer: { name: '打call应援团', label: '应援', color: '#ffd166', hp: 16000, speed: 38, dmg: 18, r: 46, xp: 290, touchCd: 0.8 },
+    flower: { name: '花之塔', label: '花塔', color: '#f78fb3', hp: 24000, speed: 40, dmg: 18, r: 48, xp: 360, touchCd: 0.8 },
+    cry: { name: '不响丸辣', label: '丸辣', color: '#7ee0ff', hp: 33000, speed: 42, dmg: 19, r: 50, xp: 430, touchCd: 0.8 },
+    pigeon: { name: '咕咕鸽王', label: '鸽王', color: '#4dd0e1', hp: 48000, speed: 42, dmg: 20, r: 52, xp: 560, touchCd: 0.8, final: true },
   };
 
-  const GAME_VERSION = 1;
+  const GAME_VERSION = 2;
 
   // ---------------------------------------------------------------------------
   // 运行创建
@@ -241,7 +249,7 @@
       upgrades: {}, timers: {}, casts: {},
       enemies: [], projectiles: [], bullets: [], pickups: [], effects: [], zones: [], rings: [],
       stats: { kills: 0, eliteKills: 0, bossKills: 0, damage: 0, xp: 0, levelUps: 0, revives: 0 },
-      spawnedBosses: {}, nextSpawn: 0.8, nextEliteTime: 42, revivesUsed: 0,
+      spawnedBosses: {}, nextSpawn: 0.8, nextEliteTime: 60, revivesUsed: 0,
       aura: { r: 0, slow: 0 }, result: null,
     };
     FUSION_ORDER.forEach((k) => { run.upgrades[k] = 0; });
@@ -325,7 +333,7 @@
     run.upgradeChoices = [];
     const p = run.player;
     const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
-    const rawScore = Math.floor(Math.min(run.time, 600) * 8 + run.stats.kills * 6 + p.level * 180 + run.stats.bossKills * 900 + (victory ? 5000 : 0));
+    const rawScore = Math.floor(Math.min(run.time, 1050) * 8 + run.stats.kills * 6 + p.level * 180 + run.stats.bossKills * 900 + (victory ? 5000 : 0));
     const score = Math.max(1, Math.floor(rawScore * df.score));
     const active = FUSION_ORDER.filter((k) => getLevel(run, k) > 0).map((k) => ({ key: k, level: getLevel(run, k), name: FUSIONS[k].name }));
     run.result = {
@@ -388,8 +396,18 @@
   }
   function addPickup(run, x, y, type, value) {
     if (run.pickups.length >= MAX_PICKUPS) {
-      // 拾取物太多时把旧竹笋折成金币价值：直接塞给最近的，这里简单丢弃
-      if (type === 'xp') { const old = run.pickups.find((p) => p.type === 'xp'); if (old) old.value += value; }
+      // 拾取物达到上限时把新经验并到离玩家最近的经验上，避免后期经验全堆在远处捡不到
+      if (type === 'xp') {
+        const p = run.player;
+        let best = null, bd = Infinity;
+        for (let i = 0; i < run.pickups.length; i++) {
+          const g = run.pickups[i];
+          if (g.type !== 'xp') continue;
+          const d = dist2(g.x, g.y, p.x, p.y);
+          if (d < bd) { bd = d; best = g; }
+        }
+        if (best) best.value += value;
+      }
       return;
     }
     run.pickups.push({ x, y, type, value, r: type === 'heal' ? 9 : 6, life: 0, vx: (rand(run) - 0.5) * 80, vy: (rand(run) - 0.5) * 80 });
@@ -423,12 +441,12 @@
           run.stats.bossKills++;
           run.bullets.length = 0;
           dropXp(run, e.x, e.y, e.xp || 60);
-          addPickup(run, e.x + 14, e.y, 'heal', e.bossKey === 'pigeon' ? 35 : 20);
+          addPickup(run, e.x + 14, e.y, 'heal', e.bossKey === 'pigeon' ? 40 : 24);
           addPulse(run, e.x, e.y, e.r * 3.2, e.color || '#fff', 0.5);
           if (e.bossKey === 'pigeon') finishRun(run, true);
         } else {
           dropXp(run, e.x, e.y, e.xp || 1);
-          if (e.elite) addPickup(run, e.x + 10, e.y, 'heal', 14);
+          if (e.elite) addPickup(run, e.x + 10, e.y, 'heal', 16);
         }
       }
     }
@@ -487,8 +505,8 @@
     const t = run.time / 60;
     const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
     return {
-      hp: (1 + t * 0.55 + Math.pow(t, 1.5) * 0.11) * df.hp,
-      dmg: (1 + t * 0.15) * df.dmg,
+      hp: (1 + t * 0.5 + Math.pow(t, 1.6) * 0.055) * df.hp,
+      dmg: (1 + t * 0.14) * df.dmg,
     };
   }
   function pickEnemyType(run) {
@@ -974,9 +992,10 @@
     const def = BOSS_DEFS[e.bossKey];
     const p = run.player;
     if (!def) return;
-    // 鸽王加时暴走：避免绕场无限风筝刷分
-    if (e.bossKey === 'pigeon' && run.time > 420) {
-      e.speed = Math.min(280, 42 + (run.time - 420) * 1.6);
+    // 咕咕鸽王加时暴走：避免绕场无限风筝刷分
+    const enrageAt = FINAL_BOSS_TIME + BOSS_OVERTIME;
+    if (e.bossKey === 'pigeon' && run.time > enrageAt) {
+      e.speed = Math.min(280, 42 + (run.time - enrageAt) * 1.6);
     }
     if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
       e.phase = 2;
@@ -986,42 +1005,73 @@
     e.shootTimer -= dt;
     e.summonTimer -= dt;
     if (e.shootTimer <= 0) {
-      e.shootTimer += ({ storm: 2.15, ddl: 1.65, history: 2.3, pigeon: 1.65 }[e.bossKey] || 2) * fast;
+      const cdTable = { question: 2.15, overtime: 1.65, cheer: 2.0, flower: 2.25, cry: 1.9, pigeon: 1.65 };
+      e.shootTimer += (cdTable[e.bossKey] || 2) * fast;
       e.castCount++;
-      if (e.bossKey === 'storm') {
+      const ang = Math.atan2(p.y - e.y, p.x - e.x);
+      if (e.bossKey === 'question') {
+        // 问号风暴：一圈一圈的问号弹幕
         const n = e.phase === 2 ? 14 : 10;
-        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + rand(run) * 0.12, 150, 10, 7, '#ff8a8a', 5);
-        if (e.castCount % 2 === 0) for (let i = 0; i < 3; i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'lezi', e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40, { summoned: true }); }
-      } else if (e.bossKey === 'ddl') {
-        const ang = Math.atan2(p.y - e.y, p.x - e.x);
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.12, 150, 10, 7, '#ffb35c', 5);
+      } else if (e.bossKey === 'overtime') {
+        // 狠狠加班：扇形 DDL 文件
         const n = e.phase === 2 ? 5 : 3;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, ang + (i - (n - 1) / 2) * 0.16, 225, 12, 7, '#ffc078', 5);
         if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.65 : -0.65), 190, 11, 7, '#ffc078', 5);
-      } else if (e.bossKey === 'history') {
+      } else if (e.bossKey === 'cheer') {
+        // 打call应援团：旋转应援棒螺旋
+        const arms = e.phase === 2 ? 4 : 3;
+        const per = e.phase === 2 ? 4 : 3;
+        const base = e.castCount * 0.5;
+        for (let a = 0; a < arms; a++) {
+          const armBase = base + (Math.PI * 2 * a) / arms;
+          for (let j = 0; j < per; j++) addBullet(run, e.x, e.y, armBase + j * 0.14, 170, 11, 7, '#ffe08a', 5.5);
+        }
+        if (e.phase === 2) for (let i = 0; i < 3; i++) addBullet(run, e.x, e.y, ang + (i - 1) * 0.16, 210, 12, 7, '#ffb8d2', 5);
+      } else if (e.bossKey === 'flower') {
+        // 花之塔：一圈粉色花瓣 + 阶段二追踪花瓣
         const n = e.phase === 2 ? 18 : 14;
-        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.2, 145, 11, 7, '#c3b8ff', 5.5);
-        if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, Math.atan2(p.y - e.y, p.x - e.x) + (i ? 0.4 : -0.4), 220, 13, 8, '#d9d2ff', 5);
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.2, 145, 11, 7, '#f78fb3', 5.5);
+        if (e.castCount % 2 === 0) for (let i = 0; i < 6; i++) addBullet(run, e.x, e.y, -e.castCount * 0.35 + (Math.PI * 2 * i) / 6, 195, 10, 6, '#ffd6e7', 5);
+        if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.4 : -0.4), 220, 13, 8, '#ffe0ef', 5);
+      } else if (e.bossKey === 'cry') {
+        // 不响丸辣：眼泪圈 + 扇形泪滴
+        const n = e.phase === 2 ? 16 : 12;
+        for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + (e.castCount % 2) * 0.2, 160, 11, 7, '#7ee0ff', 5.5);
+        const k = e.phase === 2 ? 5 : 3;
+        for (let i = 0; i < k; i++) addBullet(run, e.x, e.y, ang + (i - (k - 1) / 2) * 0.17, 215, 12, 7, '#a8e9ff', 5);
       } else if (e.bossKey === 'pigeon') {
         const n = e.phase === 2 ? 16 : 12;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + rand(run) * 0.15, 165, 13, 8, '#7ee8f2', 5);
-        const ang = Math.atan2(p.y - e.y, p.x - e.x);
         const k = e.phase === 2 ? 5 : 3;
         for (let i = 0; i < k; i++) addBullet(run, e.x, e.y, ang + (i - (k - 1) / 2) * 0.14, 235, 13, 7, '#4dd0e1', 5);
       }
     }
     if (e.summonTimer <= 0) {
-      e.summonTimer += ({ storm: 5.2, ddl: 5.8, history: 5.0, pigeon: 5.0 }[e.bossKey] || 5) * fast;
+      const stTable = { question: 5.2, overtime: 5.8, cheer: 5.0, flower: 5.2, cry: 5.0, pigeon: 5.0 };
+      e.summonTimer += (stTable[e.bossKey] || 5) * fast;
       const alive = aliveEnemies(run).length;
       if (alive < MAX_ENEMIES - 6) {
-        if (e.bossKey === 'ddl') {
-          spawnEnemy(run, 'ad', e.x + (rand(run) - 0.5) * 100, e.y + (rand(run) - 0.5) * 100, { summoned: true });
-          if (e.phase === 2) spawnEnemy(run, 'ddl', e.x + (rand(run) - 0.5) * 100, e.y + (rand(run) - 0.5) * 100, { summoned: true });
-        } else if (e.bossKey === 'history') {
-          for (let i = 0; i < (e.phase === 2 ? 6 : 4); i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'hei', e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70, { summoned: true }); }
+        const around = (type, count, radius) => {
+          for (let i = 0; i < count; i++) {
+            const a = rand(run) * Math.PI * 2;
+            spawnEnemy(run, type, e.x + Math.cos(a) * radius, e.y + Math.sin(a) * radius, { summoned: true });
+          }
+        };
+        if (e.bossKey === 'question') {
+          around('wenhao', 3, 70);
+        } else if (e.bossKey === 'overtime') {
+          around('naicha', 1, 70);
+          if (e.phase === 2) around('jiaban', 1, 80);
+        } else if (e.bossKey === 'cheer') {
+          around('danmu', e.phase === 2 ? 4 : 3, 70);
+        } else if (e.bossKey === 'flower') {
+          around('fenhao', e.phase === 2 ? 6 : 4, 70);
+        } else if (e.bossKey === 'cry') {
+          around('wenhao', e.phase === 2 ? 3 : 2, 70);
+          around('fenhao', e.phase === 2 ? 3 : 2, 80);
         } else if (e.bossKey === 'pigeon') {
-          for (let i = 0; i < (e.phase === 2 ? 4 : 3); i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'gg', e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70, { summoned: true }); }
-        } else if (e.bossKey === 'storm') {
-          for (let i = 0; i < 3; i++) { const a = rand(run) * Math.PI * 2; spawnEnemy(run, 'lezi', e.x + Math.cos(a) * 70, e.y + Math.sin(a) * 70, { summoned: true }); }
+          around('gezi', e.phase === 2 ? 4 : 3, 70);
         }
       }
     }
@@ -1038,8 +1088,10 @@
       const dx = p.x - g.x, dy = p.y - g.y;
       const d = hypot(dx, dy) || 1;
       const inRange = g.magnet || d <= p.pickup;
-      if (inRange) {
-        const sp = g.magnet ? 620 : Math.min(420, 280 + g.life * 80);
+      // 小幅磁吸：击杀点掉落的竹笋在 2.4 倍拾取范围内会缓缓飞向豆沙
+      const pull = inRange || (g.type === 'xp' && d <= p.pickup * 2.4);
+      if (pull) {
+        const sp = g.magnet ? 620 : (inRange ? Math.min(420, 280 + g.life * 80) : 300);
         if (d > 12) { g.x += (dx / d) * sp * dt; g.y += (dy / d) * sp * dt; }
         else {
           if (g.type === 'heal') healPlayer(run, g.value || 10);
@@ -1059,17 +1111,17 @@
       if (run.enemies[i].boss && run.enemies[i].hp > 0 && !run.enemies[i].dead) { bossAlive = true; break; }
     }
     const df = DIFF_DEFS[run.difficulty] || DIFF_DEFS.normal;
-    const interval = Math.max(0.16, 0.68 - run.time * 0.0015) * (bossAlive ? 1.35 : 1) / df.spawn;
+    const interval = Math.max(0.2, 0.85 - run.time * 0.00065) * (bossAlive ? 1.35 : 1) / df.spawn;
     run.nextSpawn -= dt;
     let guard = 0;
     while (run.nextSpawn <= 0 && guard++ < 6) {
       run.nextSpawn += interval;
       if (run.enemies.length >= MAX_ENEMIES) continue;
-      const batch = Math.min(3, 1 + Math.floor(run.time / 85));
+      const batch = Math.min(4, 1 + Math.floor(run.time / 150));
       for (let i = 0; i < batch && run.enemies.length < MAX_ENEMIES; i++) spawnNormalAtEdge(run, false);
     }
     if (run.time >= run.nextEliteTime && run.time < FINAL_BOSS_TIME - 5) {
-      run.nextEliteTime += 42;
+      run.nextEliteTime += 50;
       if (run.enemies.length < MAX_ENEMIES - 2) spawnNormalAtEdge(run, true);
     }
   }
@@ -1315,7 +1367,7 @@
     tEl.innerHTML =
       '<div class="sv-panel">' +
       '<h3>豆沙幸存者 · 同事合体</h3>' +
-      '<p>竹林直播间被弹幕和直播事故淹没了！保护豆沙，升级时和同事合体，撑到 5:30 击退咕咕鸽王。</p>' +
+      '<p>竹林直播间被弹幕和直播事故淹没了！保护豆沙，升级时和同事合体，撑到 15:00 击退咕咕鸽王。</p>' +
       '<div class="sv-title-line">升级三选一 = 豆沙 × 同事合体；5 级解锁「半血技能」终极形态</div>' +
       '<div class="sv-title-fusions">' + FUSION_ORDER.map((k) => {
         const f = FUSIONS[k];
@@ -1436,7 +1488,7 @@
       { label: '最终得分', value: R.score },
       { label: '难度', value: R.diffName || '标准' },
       { label: '存活时间', value: fmtTime(R.time) },
-      { label: '击败首领', value: (R.bossKills || 0) + ' / 4' },
+      { label: '击败首领', value: (R.bossKills || 0) + ' / ' + BOSS_SCHEDULE.length },
       { label: '等级 / 击杀', value: 'Lv.' + R.level + ' · ' + R.kills },
     ];
     try {
