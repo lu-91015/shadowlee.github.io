@@ -19,7 +19,7 @@
   const DIFF_DEFS = {
     easy: { id: 'easy', name: '休闲', hp: 0.8, dmg: 0.8, spawn: 0.85, boss: 0.78, score: 0.85, note: '敌人更少更脆，适合第一次开播' },
     normal: { id: 'normal', name: '标准', hp: 1, dmg: 1, spawn: 1, boss: 1, score: 1, note: '标准直播间，10:00 内闯过 5 个随机节点' },
-    hard: { id: 'hard', name: '噩梦', hp: 1.3, dmg: 1.25, spawn: 1.2, boss: 1.3, score: 1.3, note: '敌人如潮、首领更硬，结算分数 ×1.3' },
+    hard: { id: 'hard', name: '噩梦', hp: 1.2, dmg: 1.12, spawn: 1.12, boss: 1.15, score: 1.3, note: '敌人如潮、首领更硬，结算分数 ×1.3' },
   };
 
   // ---------------------------------------------------------------------------
@@ -348,9 +348,9 @@
       color: '#ffd6a3', hp: 3000, speed: 48, dmg: 14, r: 38, xp: 120, minions: ['wisp', 'danmu'],
       tagline: '回声闪现 · 灵体点射', desc: '远程型首领：会闪现拉开距离并放扇形回声，小怪远远点射。小怪：啸叫灵、弹幕。' },
     // 主题 1 提词回廊
-    { id: 'script_tyrant', name: '剧本暴君', label: '剧本', theme: 1, archetype: 'ranged', pattern: 'fan', mechanic: 'chaos',
+    { id: 'script_tyrant', name: '剧本暴君', label: '剧本', theme: 1, archetype: 'ranged', pattern: 'fan', mechanic: 'grid',
       color: '#ff9f43', hp: 3300, speed: 40, dmg: 16, r: 44, xp: 130, minions: ['zi', 'fenhao'],
-      tagline: '字幕扇形 · 乱码齐射', desc: '扇形字幕与失控乱码交替扫射，二阶段还会在脚下落墨。小怪：乱码字、标点。' },
+      tagline: '字幕方格 · 乱码齐射', desc: '扇形字幕之外会在地面排开 3×3 字幕方格轮流落墨，踩在格里就吃伤害。小怪：乱码字、标点。' },
     { id: 'redpen_knight', name: '红笔骑士', label: '红笔', theme: 1, archetype: 'melee', pattern: 'none', mechanic: 'cleave',
       color: '#ff6b6b', hp: 3500, speed: 66, dmg: 19, r: 42, xp: 130, minions: ['redpen', 'fenhao'],
       tagline: '批改斩击 · 朱红冲撞', desc: '近身型首领：高速冲撞与大幅横扫，别在它面前站桩。小怪：红笔、标点。' },
@@ -358,18 +358,18 @@
       color: '#caa8f5', hp: 3900, speed: 34, dmg: 19, r: 48, xp: 140, minions: ['glyph', 'zi'],
       tagline: '召唤书墙 · 落墨重压', desc: '会在场地上召唤临时书墙阻碍走位，并用落墨圈逼你离开掩体。小怪：符咒、乱码字。' },
     // 主题 2 断线机房
-    { id: 'offline_weaver', name: '断线蛛后', label: '断线', theme: 2, archetype: 'hybrid', pattern: 'spiral', mechanic: 'teleport',
+    { id: 'offline_weaver', name: '断线蛛后', label: '断线', theme: 2, archetype: 'hybrid', pattern: 'spiral', mechanic: 'tether',
       color: '#7ee0ff', hp: 3400, speed: 40, dmg: 16, r: 44, xp: 130, minions: ['packet', 'wenhao'],
-      tagline: '旋转信号 · 断线重连', desc: '旋转信号臂封走位，还会断线重连闪现到身边。小怪：数据包、丢包问号。' },
+      tagline: '蛛丝牵引 · 旋转信号', desc: '会吐出可追踪的断线蛛丝，被缠住的豆沙会被往蛛后身边拖拽；旋转信号臂封锁走位。小怪：数据包、丢包问号。' },
     { id: 'firewall_hound', name: '防火墙猎犬', label: '火墙', theme: 2, archetype: 'melee', pattern: 'none', mechanic: 'cleave',
       color: '#ffb347', hp: 3200, speed: 70, dmg: 18, r: 40, xp: 120, minions: ['spark', 'packet'],
       tagline: '高速扑咬 · 火墙斩', desc: '近身型首领：速度极快，反复扑咬并挥出火墙。小怪：火花、数据包。' },
-    { id: 'packet_glutton', name: '丢包饕餮', label: '丢包', theme: 2, archetype: 'ranged', pattern: 'fan', mechanic: 'teleport',
+    { id: 'packet_glutton', name: '丢包饕餮', label: '丢包', theme: 2, archetype: 'ranged', pattern: 'fan', mechanic: 'orbs',
       color: '#9fe8f5', hp: 3600, speed: 42, dmg: 17, r: 46, xp: 135, minions: ['drop', 'wenhao'],
-      tagline: '丢包闪现 · 扇面封锁', desc: '远程型首领：不断闪现换位，用扇面弹幕和丢包小怪消耗你。小怪：丢包、问号。' },
-    { id: 'static_colossus', name: '静电巨像', label: '静电', theme: 2, archetype: 'melee', pattern: 'ring', mechanic: 'walls',
+      tagline: '丢包光球 · 扇面封锁', desc: '远程型首领：围绕本体放出多颗环绕的丢包光球，靠近会被灼伤，同时用扇面弹幕封锁。小怪：丢包、问号。' },
+    { id: 'static_colossus', name: '静电巨像', label: '静电', theme: 2, archetype: 'melee', pattern: 'ring', mechanic: 'crystals',
       color: '#6ee7ff', hp: 4200, speed: 32, dmg: 21, r: 52, xp: 150, minions: ['coil', 'spark'],
-      tagline: '电场巨墙 · 环电冲撞', desc: '笨重但坚硬：会召唤电场障碍把场地切成小块，再蓄力碾压过来。小怪：线圈、火花。' },
+      tagline: '电场水晶 · 环电冲撞', desc: '开场召出两枚电场水晶，水晶存活时巨像减伤 60%；先拆水晶再集火本体。小怪：线圈、火花。' },
     // 主题 3 混音熔炉
     { id: 'overmix_demon', name: '过载混音魔', label: '混音', theme: 3, archetype: 'ranged', pattern: 'spiral', mechanic: 'shock',
       color: '#f78fb3', hp: 3400, speed: 40, dmg: 17, r: 46, xp: 130, minions: ['yin', 'xuan'],
@@ -380,9 +380,9 @@
     { id: 'vinyl_phoenix', name: '黑胶凤凰', label: '黑胶', theme: 3, archetype: 'ranged', pattern: 'spiral', mechanic: 'meteor',
       color: '#e6a8ff', hp: 3500, speed: 44, dmg: 17, r: 44, xp: 130, minions: ['disc', 'yin'],
       tagline: '黑胶唱片 · 落点焰爆', desc: '远程型首领：螺旋音轨弹幕配合脚下落点火圈，需要边跑边输出。小怪：唱片、音符。' },
-    { id: 'subwoofer_titan', name: '重低音泰坦', label: '低音', theme: 3, archetype: 'hybrid', pattern: 'ring', mechanic: 'shock',
+    { id: 'subwoofer_titan', name: '重低音泰坦', label: '低音', theme: 3, archetype: 'hybrid', pattern: 'ring', mechanic: 'donut',
       color: '#ff5f9e', hp: 4100, speed: 36, dmg: 20, r: 50, xp: 140, minions: ['sub', 'yin'],
-      tagline: '全场声浪 · 震荡圈', desc: '缓慢逼近的重装首领：一圈圈声浪与扩散脉冲叠加，别被困在角落。小怪：震荡体、音符。' },
+      tagline: '安全内圈 · 震荡环爆', desc: '以豆沙当前位置为圆心降下环形音爆：圈外环带重伤，留在内圈或逃出外圈才安全。小怪：震荡体、音符。' },
     // 主题 4 午夜舞台
     { id: 'midnight_seeker', name: '午夜追光者', label: '追光', theme: 4, archetype: 'ranged', pattern: 'ring', mechanic: 'beam_track',
       color: '#ffd166', hp: 3500, speed: 42, dmg: 18, r: 48, xp: 135, minions: ['e', 'ying'],
@@ -407,10 +407,10 @@
     BOSS_DEFS[b.id] = b;
     BOSS_BY_THEME[b.theme].push(b.id);
   });
-  const BOSS_SLOT_MULT = [0.52, 1.3, 2.3, 3.65, 5.6];
+  const BOSS_SLOT_MULT = [0.48, 1.2, 2.1, 3.35, 5.1];
 
-  // 我方新武器卡（不是弹幕/投射物单一模式）：前方斩击、环绕旋剑、回旋飞剑
-  const WEAPON_ORDER = ['slash', 'orbit_sword', 'boomerang'];
+  // 我方武器/技能卡（参考 Azeroth Survivors 技能库：近战斩击、环绕、回旋、链电、旋风、火池、冰环）
+  const WEAPON_ORDER = ['slash', 'orbit_sword', 'boomerang', 'chain_lightning', 'whirlwind', 'flamestrike', 'frost_nova'];
   const WEAPONS = {
     slash: {
       name: '竹光剑', short: '斩', color: '#9ef0c7', max: 5,
@@ -448,6 +448,54 @@
         ][level] || '';
       },
     },
+    chain_lightning: {
+      name: '连锁闪电', short: '链', color: '#7ee8ff', max: 5,
+      desc(level) {
+        return [
+          '', '召来闪电在 2 个敌人之间弹跳，每次命中 22 伤害。',
+          '弹跳 3 个目标，伤害 30。',
+          '弹跳 4 个目标，伤害 40。',
+          '弹跳 5 个目标，伤害 52。',
+          '终极「风暴链」：弹跳 6 个目标，伤害 68，冷却更短。',
+        ][level] || '';
+      },
+    },
+    whirlwind: {
+      name: '旋风斩', short: '风', color: '#b7f0a8', max: 5,
+      desc(level) {
+        return [
+          '', '原地旋转挥砍，对周围 78 范围所有敌人造成 24 伤害。',
+          '范围 90，伤害 32。',
+          '范围 102，伤害 42。',
+          '范围 116，伤害 54。',
+          '终极「剑刃风暴」：范围 132，伤害 70 并击退敌人。',
+        ][level] || '';
+      },
+    },
+    flamestrike: {
+      name: '烈焰风暴', short: '焰', color: '#ff8a5c', max: 5,
+      desc(level) {
+        return [
+          '', '在最近敌人脚下点燃持续 2.4 秒的火池，每 0.45 秒造成 12 伤害。',
+          '火池每跳伤害 16。',
+          '同时点燃 2 个火池，每跳 21 伤害。',
+          '火池每跳 27 伤害，持续更久。',
+          '终极「炎爆」：一次点燃 3 个火池，每跳 35 伤害，持续 3.4 秒。',
+        ][level] || '';
+      },
+    },
+    frost_nova: {
+      name: '寒冰新星', short: '霜', color: '#9fe8ff', max: 5,
+      desc(level) {
+        return [
+          '', '释放扩散冰环，对 130 范围内敌人造成 18 伤害并减速 35%，持续 1.8 秒。',
+          '伤害 24，范围 148。',
+          '伤害 31，范围 166。',
+          '伤害 40，范围 186，冷却更短。',
+          '终极「绝对零度」：伤害 52，范围 210，减速持续更久并短暂定身。',
+        ][level] || '';
+      },
+    },
   };
 
   const GAME_VERSION = 3;
@@ -470,6 +518,7 @@
       upgrades: {}, passives: {}, weapons: {}, timers: {}, casts: {},
       node: 0, nodeChangedAt: 0, nodeTheme: 0, // 当前节点与最近换场时间（背景、小怪池随节点切换）
       plan: [], schedule: [], // 每局随机 5 个不同主题的首领
+      zoneEventAt: 32, zoneEventText: '', zoneEventUntil: 0, zoneEvents: 0, // 区域环境事件
       obstacles: [], // 场地障碍物 + 首领召唤的临时障碍
       enemies: [], projectiles: [], bullets: [], pickups: [], effects: [], zones: [], rings: [],
       hazards: [], // 地面预警：延迟爆炸圈 / 光束 / 扩散声浪 / 全屏光带
@@ -859,6 +908,8 @@
     }
     // 破防易伤：首领被打进硬直后的短暂窗口
     if (e.weakT > 0) dmg *= 1.6;
+    // 电场水晶护盾：水晶存活期间巨像减伤 60%（参考 Ossirian / Ras 水晶塔）
+    if (e.boss && e.crystals && e.crystals.length && bossCrystalCount(run, e) > 0) dmg *= 0.4;
     // 终幕·安可的「幕障」：开场吸收伤害，时间到后一次性返还（Ender 式护盾）
     if (e.absorbT > 0) {
       e.absorbed = (e.absorbed || 0) + dmg;
@@ -946,6 +997,16 @@
             }
           }
         } else {
+          if (e.crystal) {
+            // 水晶被拆：播放碎晶脉冲；全部拆完时让首领破盾硬直
+            addPulse(run, e.x, e.y, 70, '#8fe8ff', 0.35);
+            const owner = e.crystalOwner ? run.enemies.find((en) => en.id === e.crystalOwner && en.hp > 0 && !en.dead) : null;
+            if (owner && bossCrystalCount(run, owner) === 0) {
+              owner.stun = Math.max(owner.stun, 1.2);
+              owner.weakT = Math.max(owner.weakT, 2.6);
+              addPulse(run, owner.x, owner.y, owner.r * 2.2, '#8fe8ff', 0.45);
+            }
+          }
           dropXp(run, e.x, e.y, e.xp || 1);
           if (e.elite) addPickup(run, e.x + 10, e.y, 'heal', 16);
           if (!e.summoned) {
@@ -1237,7 +1298,44 @@
     };
     run.enemies.push(e);
     addPulse(run, x, y, 100, def.color, 0.6);
+    if (def.mechanic === 'crystals') spawnBossCrystals(run, e, 2);
     return e;
+  }
+  // 电场水晶（静电巨像）：水晶存活时本体减伤 75%，全部拆掉后破盾硬直
+  function spawnBossCrystals(run, e, count) {
+    if (!e.crystals) e.crystals = [];
+    const baseA = rand(run) * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      const a = baseA + (Math.PI * 2 * i) / count + (e.crystals.length * 1.3);
+      const cx = clamp(e.x + Math.cos(a) * 150, 40, ARENA_W - 40);
+      const cy = clamp(e.y + Math.sin(a) * 150, 40, ARENA_H - 40);
+      const c = spawnEnemy(run, 'spark', cx, cy, { summoned: true });
+      c.crystal = true;
+      c.crystalOwner = e.id;
+      c.label = '晶';
+      c.color = '#8fe8ff';
+      c.r = 15;
+      c.speed = 0;
+      c.dmg = Math.max(6, Math.round(e.dmg * 0.45));
+      c.xp = 2;
+      c.hp = c.maxHp = Math.max(50, Math.round(e.maxHp * 0.11));
+      c.affix = null;
+      c.elite = false;
+      e.crystals.push(c.id);
+    }
+    addPulse(run, e.x, e.y, 110, '#8fe8ff', 0.4);
+  }
+  function bossCrystalCount(run, e) {
+    if (!e || !e.crystals || !e.crystals.length) return 0;
+    let n = 0;
+    for (let i = 0; i < e.crystals.length; i++) {
+      const id = e.crystals[i];
+      for (let k = 0; k < run.enemies.length; k++) {
+        const en = run.enemies[k];
+        if (en.id === id && !en.dead && en.hp > 0) { n++; break; }
+      }
+    }
+    return n;
   }
   // 待登场首领：登场前 20 秒开始给场上小怪挂「铺垫」词缀（弱化版机制）
   function pendingOmen(run) {
@@ -1496,6 +1594,76 @@
     }
   }
 
+  function triggerChainLightning(run, lv) {
+    const p = run.player;
+    const jumps = [0, 2, 3, 4, 5, 6][lv];
+    const dmg = [0, 22, 30, 40, 52, 68][lv];
+    const visited = new Set();
+    let srcX = p.x, srcY = p.y;
+    for (let j = 0; j < jumps; j++) {
+      const range = j === 0 ? 460 : 240;
+      const tgt = nearestEnemy(run, srcX, srcY, (e) => !visited.has(e.id) && hypot(e.x - srcX, e.y - srcY) <= range + e.r);
+      if (!tgt) break;
+      visited.add(tgt.id);
+      addEffect(run, { type: 'dash', x1: srcX, y1: srcY, x2: tgt.x, y2: tgt.y, w: 4, color: '#7ee8ff', t: 0, dur: 0.2 });
+      addPulse(run, tgt.x, tgt.y, tgt.r + 12, '#7ee8ff', 0.16);
+      damageEnemy(run, tgt, dmg);
+      if (run.stage !== 'playing') return;
+      srcX = tgt.x; srcY = tgt.y;
+    }
+  }
+  function triggerWhirlwind(run, lv) {
+    const p = run.player;
+    const radius = [0, 78, 90, 102, 116, 132][lv];
+    const dmg = [0, 24, 32, 42, 54, 70][lv];
+    const arr = run.enemies.slice();
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.hp <= 0 || e.dead) continue;
+      if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) {
+        damageEnemy(run, e, dmg);
+        if (!e.dead && lv >= 5 && !e.boss) {
+          const dx = e.x - p.x, dy = e.y - p.y, dd = hypot(dx, dy) || 1;
+          e.x = clamp(e.x + (dx / dd) * 22, 16, ARENA_W - 16);
+          e.y = clamp(e.y + (dy / dd) * 22, 16, ARENA_H - 16);
+        }
+        if (run.stage !== 'playing') return;
+      }
+    }
+    addEffect(run, { type: 'slash', x: p.x, y: p.y, angle: run.time * 5, range: radius, arc: Math.PI, color: '#b7f0a8', t: 0, dur: 0.22 });
+    addPulse(run, p.x, p.y, radius, '#b7f0a8', 0.22);
+  }
+  function triggerFlamestrike(run, lv) {
+    const p = run.player;
+    const count = [0, 1, 1, 2, 2, 3][lv];
+    const dmg = [0, 12, 16, 21, 27, 35][lv];
+    const dur = [0, 2.4, 2.5, 2.6, 3.0, 3.4][lv];
+    const radius = [0, 60, 66, 72, 78, 88][lv];
+    const targets = nearestEnemies(run, p.x, p.y, count);
+    for (let i = 0; i < count; i++) {
+      let x, y;
+      if (targets[i]) { x = targets[i].x; y = targets[i].y; }
+      else {
+        const a = rand(run) * Math.PI * 2, rr = 90 + rand(run) * 80;
+        x = p.x + Math.cos(a) * rr; y = p.y + Math.sin(a) * rr;
+      }
+      x = clamp(x, 40, ARENA_W - 40); y = clamp(y, 40, ARENA_H - 40);
+      if (circleHitsObstacle(run, x, y, 20)) { x = p.x; y = p.y; }
+      run.zones.push({ x, y, r: radius, dmg, timer: 0.22, tick: 0.45, dur, maxDur: dur, life: dur, color: '#ff8a5c', burn: true });
+    }
+  }
+  function triggerFrostNova(run, lv) {
+    const p = run.player;
+    const radius = [0, 130, 148, 166, 186, 210][lv];
+    const dmg = [0, 18, 24, 31, 40, 52][lv];
+    const slow = [0, 0.35, 0.36, 0.37, 0.38, 0.4][lv];
+    run.rings.push({
+      x: p.x, y: p.y, r: 20, maxR: radius, speed: 560, dmg,
+      stun: lv >= 5 ? 0.35 : 0, chillDur: lv >= 5 ? 2.6 : 1.8, chillF: slow,
+      color: '#9fe8ff', hit: new Set(),
+    });
+  }
+
   const WEAPON_CD = {
     dongaili: [0, 1.55, 1.45, 1.35, 1.25, 1.15],
     xingxi: [0, 3.2, 3.0, 2.8, 2.6, 2.3],
@@ -1514,6 +1682,18 @@
   const CARD_WEAPON_CD = {
     slash: [0, 1.15, 0.95, 0.95, 0.8, 0.72],
     boomerang: [0, 1.8, 1.65, 1.5, 1.35, 1.15],
+    chain_lightning: [0, 2.2, 2.0, 1.8, 1.6, 1.4],
+    whirlwind: [0, 1.6, 1.45, 1.3, 1.15, 1.0],
+    flamestrike: [0, 5.2, 4.8, 4.4, 4.0, 3.4],
+    frost_nova: [0, 5.2, 4.8, 4.4, 3.8, 3.2],
+  };
+  const CARD_WEAPON_TRIGGER = {
+    slash: triggerSlashWeapon,
+    boomerang: triggerBoomerangWeapon,
+    chain_lightning: triggerChainLightning,
+    whirlwind: triggerWhirlwind,
+    flamestrike: triggerFlamestrike,
+    frost_nova: triggerFrostNova,
   };
 
   function updateWeapons(run, dt) {
@@ -1637,10 +1817,10 @@
         }
       }
     }
-    // 新武器卡 · 竹光剑（前方斩击） / 回旋飞剑
-    const cardKeys = ['slash', 'boomerang'];
-    for (let ci = 0; ci < cardKeys.length; ci++) {
-      const key = cardKeys[ci];
+    // 新武器卡 · 竹光剑 / 回旋飞剑 / 连锁闪电 / 旋风斩 / 烈焰风暴 / 寒冰新星
+    for (let ci = 0; ci < WEAPON_ORDER.length; ci++) {
+      const key = WEAPON_ORDER[ci];
+      if (key === 'orbit_sword') continue;
       const lv = getWeapon(run, key);
       if (lv <= 0) continue;
       const cdTable = CARD_WEAPON_CD[key];
@@ -1649,8 +1829,8 @@
       t -= dt;
       let guard = 0;
       while (t <= 0 && guard++ < 4) {
-        if (key === 'slash') triggerSlashWeapon(run, lv);
-        else triggerBoomerangWeapon(run, lv);
+        const trig = CARD_WEAPON_TRIGGER[key];
+        if (trig) trig(run, lv);
         t += (cdTable[lv] || cdTable[cdTable.length - 1] || 1) * cdMult(run);
         if (run.stage !== 'playing') return;
       }
@@ -1673,7 +1853,14 @@
         if (d <= ring.r + e.r && d >= ring.r - 44) {
           ring.hit.add(e.id);
           damageEnemy(run, e, ring.dmg);
-          if (!e.dead && ring.stun > 0) e.stun = Math.max(e.stun, e.boss ? ring.stun * 0.35 : ring.stun);
+          if (!e.dead) {
+            if (ring.stun > 0) e.stun = Math.max(e.stun, e.boss ? ring.stun * 0.35 : ring.stun);
+            // 寒冰新星：冰环附带减速（首领效果减半）
+            if (ring.chillF > 0) {
+              e.chill = Math.max(e.chill || 0, ring.chillDur || 1.8);
+              e.chillF = Math.max(e.chillF || 0, e.boss ? ring.chillF * 0.5 : ring.chillF);
+            }
+          }
           if (run.stage !== 'playing') return;
         }
       }
@@ -1684,6 +1871,18 @@
     for (let i = run.zones.length - 1; i >= 0; i--) {
       const z = run.zones[i];
       z.timer -= dt;
+      if (z.burn) {
+        // 持续伤害火池（烈焰风暴）：按 tick 反复灼烧范围内敌人
+        z.dur -= dt;
+        if (z.timer <= 0) {
+          damageEnemiesInRadius(run, z.x, z.y, z.r, z.dmg);
+          addPulse(run, z.x, z.y, z.r, z.color, 0.18);
+          z.timer += (z.tick || 0.45);
+          if (run.stage !== 'playing') return;
+        }
+        if (z.dur <= 0) run.zones.splice(i, 1);
+        continue;
+      }
       if (z.timer <= 0) {
         damageEnemiesInRadius(run, z.x, z.y, z.r, z.dmg);
         addPulse(run, z.x, z.y, z.r, z.color, 0.25);
@@ -1737,11 +1936,103 @@
     while (run.hazards.length > 64) run.hazards.shift();
     run.shake = Math.max(run.shake || 0, 4);
   }
+  // 正面扇形锥击（近战首领的挥砍/喷吐，参考 Frontal cone）
+  function addCone(run, h) {
+    h.kind = 'cone';
+    h.warm = h.warm || 0;
+    h.dur = h.dur || 0.25;
+    h.total = h.warm + h.dur;
+    h.age = 0;
+    run.hazards.push(h);
+    if (run.hazards.length > 64) run.hazards.shift();
+    return h;
+  }
+  // 环绕光球（丢包饕餮等，参考 Moving orbs / Spawned objects）
+  function addOrb(run, h) {
+    h.kind = 'orb';
+    h.ttl = h.ttl || 6;
+    h.total = h.ttl;
+    h.age = 0;
+    run.hazards.push(h);
+    if (run.hazards.length > 64) run.hazards.shift();
+    return h;
+  }
+  // 安全内圈环形爆炸（参考 Safe inner circle）
+  function addDonut(run, h) {
+    h.kind = 'donut';
+    h.warm = h.warm || 0;
+    h.dur = h.dur || 0.35;
+    h.total = h.warm + h.dur;
+    h.age = 0;
+    run.hazards.push(h);
+    if (run.hazards.length > 64) run.hazards.shift();
+    return h;
+  }
+  // 点阵地格（参考 Circle grid）：错峰引爆的方格圈
+  function addCircleGrid(run, cx, cy, cells, spacing, r, timer, dmg, color, stagger) {
+    const half = (cells - 1) / 2;
+    for (let ix = 0; ix < cells; ix++) {
+      for (let iy = 0; iy < cells; iy++) {
+        const x = clamp(cx + (ix - half) * spacing, 34, ARENA_W - 34);
+        const y = clamp(cy + (iy - half) * spacing, 34, ARENA_H - 34);
+        addHazard(run, { kind: 'zone', x, y, r, timer: timer + (ix + iy) * (stagger || 0.12), dmg, color: color || '#ff9f43' });
+      }
+    }
+  }
   function updateHazards(run, dt) {
     const p = run.player;
     for (let i = run.hazards.length - 1; i >= 0; i--) {
       const h = run.hazards[i];
       h.age += dt;
+      if (h.kind === 'cone') {
+        let ox = h.x, oy = h.y;
+        if (h.ownerId) {
+          let owner = null;
+          for (let k = 0; k < run.enemies.length; k++) if (run.enemies[k].id === h.ownerId && !run.enemies[k].dead && run.enemies[k].hp > 0) { owner = run.enemies[k]; break; }
+          if (!owner) { run.hazards.splice(i, 1); continue; }
+          ox = owner.x; oy = owner.y;
+        }
+        h.x = ox; h.y = oy;
+        if (h.warm > 0) { h.warm -= dt; continue; }
+        h.dur -= dt;
+        const dx = p.x - ox, dy = p.y - oy;
+        const dist = hypot(dx, dy) || 1;
+        let da = Math.atan2(dy, dx) - h.angle;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        if (dist <= h.range + p.r && Math.abs(da) <= h.arc) {
+          hurtPlayer(run, h.dmg);
+          if (run.stage !== 'playing') return;
+        }
+        if (h.dur <= 0) run.hazards.splice(i, 1);
+        continue;
+      }
+      if (h.kind === 'orb') {
+        let owner = null;
+        for (let k = 0; k < run.enemies.length; k++) if (run.enemies[k].id === h.ownerId && !run.enemies[k].dead && run.enemies[k].hp > 0) { owner = run.enemies[k]; break; }
+        if (!owner) { run.hazards.splice(i, 1); continue; }
+        h.angle += (h.spin || 1.6) * dt;
+        h.x = owner.x + Math.cos(h.angle) * (h.radius || 140);
+        h.y = owner.y + Math.sin(h.angle) * (h.radius || 140);
+        h.ttl -= dt;
+        if (dist2(p.x, p.y, h.x, h.y) <= (h.r + p.r) * (h.r + p.r)) {
+          hurtPlayer(run, h.dmg);
+          if (run.stage !== 'playing') return;
+        }
+        if (h.ttl <= 0) run.hazards.splice(i, 1);
+        continue;
+      }
+      if (h.kind === 'donut') {
+        if (h.warm > 0) { h.warm -= dt; continue; }
+        h.dur -= dt;
+        const d = hypot(p.x - h.x, p.y - h.y);
+        if (d >= h.inner && d <= h.outer + p.r * 0.4) {
+          hurtPlayer(run, h.dmg);
+          if (run.stage !== 'playing') return;
+        }
+        if (h.dur <= 0) run.hazards.splice(i, 1);
+        continue;
+      }
       if (h.kind === 'lanes') {
         if (h.warm > 0) { h.warm -= dt; continue; }
         h.dur -= dt;
@@ -1782,8 +2073,15 @@
         h.dur -= dt;
         const ex = ox + Math.cos(h.angle) * h.len, ey = oy + Math.sin(h.angle) * h.len;
         if (segmentDist(p.x, p.y, ox, oy, ex, ey) <= (h.width || 16) + p.r) {
-          hurtPlayer(run, h.dmg);
+          const hooked = hurtPlayer(run, h.dmg);
           if (run.stage !== 'playing') return;
+          // 蛛丝牵引：命中后往首领方向拖拽一段
+          if (hooked && h.pull && owner) {
+            const dx = ox - p.x, dy = oy - p.y;
+            const dd = hypot(dx, dy) || 1;
+            const pull = Math.min(h.pull, Math.max(0, dd - owner.r - p.r - 8));
+            if (pull > 0) moveEntity(run, p, (dx / dd) * pull, (dy / dd) * pull, p.r);
+          }
         }
         if (h.dur <= 0) run.hazards.splice(i, 1);
         continue;
@@ -2009,7 +2307,9 @@
         const def = ENEMY_TYPES[e.type];
         const beh = def && def.behavior;
         let skipContact = false;
-        if (e.boss) {
+        if (e.crystal) {
+          // 电场水晶静止不动，只作为可拆目标
+        } else if (e.boss) {
           const bdef = BOSS_DEFS[e.bossKey];
           if (bdef && bdef.archetype === 'ranged') {
             // 远程首领：过近就后撤，中距离绕圈，太远才靠近
@@ -2128,6 +2428,8 @@
       e.heat = 0;
       e.chargeCd = Math.min(e.chargeCd, 2.5);
       e.nameCd = Math.min(e.nameCd, 2.5);
+      // 水晶首领终阶再召 1 枚水晶
+      if (def.mechanic === 'crystals' && bossCrystalCount(run, e) === 0) spawnBossCrystals(run, e, 1);
     }
     const fast = e.phase >= 3 ? 0.58 : (e.phase === 2 ? 0.72 : 1);
     // 回声巨喉的延迟回声：主声浪之后晚一拍再响
@@ -2171,7 +2473,7 @@
     }
     // 首领招牌技
     const sigTable = {
-      chaos: 8.2, teleport: 9.8, shock: 7.4, beam_track: 10.0, beam_spin: 9.2,
+      chaos: 8.2, grid: 8.0, tether: 8.8, orbs: 9.4, donut: 8.4, teleport: 9.8, shock: 7.4, beam_track: 10.0, beam_spin: 9.2,
       cleave: 5.8, walls: 11.0, meteor: 8.0, lanes: 8.8, ender: 6.8,
     };
     if (sigTable[def.mechanic]) {
@@ -2182,10 +2484,41 @@
         e.sigTimer = sigTable[def.mechanic] * pm;
         const angP = Math.atan2(p.y - e.y, p.x - e.x);
         const m = def.mechanic;
-        if (m === 'chaos') {
-          // 剧本暴君：失控乱码齐射
+        if (m === 'grid') {
+          // 剧本暴君：3×3 字幕方格错峰落墨 + 随机乱码齐射（参考 Circle grid）
+          addCircleGrid(run, p.x, p.y, 3, 112, e.phase >= 3 ? 44 : 38, 0.72, Math.max(7, Math.round(e.dmg * 0.6)), '#ff9f43', 0.1);
+          const cnt = e.phase >= 3 ? 12 : (e.phase === 2 ? 9 : 6);
+          for (let i = 0; i < cnt; i++) addBullet(run, e.x, e.y, angP + (rand(run) - 0.5) * Math.PI * 1.5, 150 + rand(run) * 50, 9, 6, def.color, 5);
+        } else if (m === 'chaos') {
+          // 失控乱码齐射
           const cnt = e.phase >= 3 ? 16 : (e.phase === 2 ? 12 : 9);
           for (let i = 0; i < cnt; i++) addBullet(run, e.x, e.y, angP + (rand(run) - 0.5) * Math.PI * 1.5, 145 + rand(run) * 55, 10, 6, def.color, 5);
+        } else if (m === 'tether') {
+          // 断线蛛后：蛛丝牵引，命中把豆沙往首领方向拖拽（参考 Tether）
+          addBeam(run, {
+            ownerId: e.id, angle: angP, len: 620, width: 10, warm: 0.85, dur: 1.5,
+            track: true, trackRate: 1.9, pull: 70, dmg: Math.max(7, Math.round(e.dmg * 0.45)), color: '#c792ea',
+          });
+          if (e.phase >= 3) addBeam(run, {
+            ownerId: e.id, angle: angP + Math.PI / 2, len: 520, width: 8, warm: 0.7, dur: 1.2,
+            track: true, trackRate: 1.3, pull: 45, dmg: Math.max(6, Math.round(e.dmg * 0.38)), color: '#d7b8ff',
+          });
+          addPulse(run, e.x, e.y, 60, '#c792ea', 0.3);
+        } else if (m === 'orbs') {
+          // 丢包饕餮：放出环绕自身的丢包光球（参考 Moving orbs / Spawned objects）
+          const cnt = e.phase >= 3 ? 5 : (e.phase === 2 ? 4 : 3);
+          const baseA = rand(run) * Math.PI * 2;
+          for (let i = 0; i < cnt; i++) {
+            addOrb(run, {
+              ownerId: e.id, angle: baseA + (Math.PI * 2 * i) / cnt, radius: 150, spin: 1.7,
+              r: 13, dmg: Math.max(7, Math.round(e.dmg * 0.5)), ttl: 5.5, color: '#9fe8f5',
+            });
+          }
+          addPulse(run, e.x, e.y, 120, '#9fe8f5', 0.35);
+        } else if (m === 'donut') {
+          // 重低音泰坦：安全内圈环形音爆（参考 Safe inner circle）
+          addDonut(run, { x: p.x, y: p.y, inner: 92, outer: 255, warm: 0.95, dur: 0.35, dmg: Math.max(8, Math.round(e.dmg * 0.62)), color: def.color });
+          addPulse(run, p.x, p.y, 92, '#8ef0a5', 0.4);
         } else if (m === 'teleport') {
           // 断线重连：闪现到豆沙 260 距离外 + 一圈信号
           addPulse(run, e.x, e.y, 72, def.color, 0.35);
@@ -2213,11 +2546,18 @@
           addBeam(run, { ownerId: e.id, angle: baseA, len: 760, width: 15, warm: 0.85, dur: 2.9, spin, dmg: Math.max(8, Math.round(e.dmg * 0.68)), color: def.color });
           addBeam(run, { ownerId: e.id, angle: baseA + Math.PI, len: 760, width: 15, warm: 0.85, dur: 2.9, spin, dmg: Math.max(8, Math.round(e.dmg * 0.68)), color: '#7ee8f2' });
         } else if (m === 'cleave') {
-          // 近战首领：前方落点重击 + 扇形提示圈，配合冲撞逼走位
-          const reach = Math.min(140, 70 + e.phase * 20);
-          addHazard(run, { kind: 'zone', x: clamp(e.x + Math.cos(angP) * reach, 40, ARENA_W - 40), y: clamp(e.y + Math.sin(angP) * reach, 40, ARENA_H - 40), r: e.phase >= 3 ? 88 : 74, timer: 0.55, dmg: Math.max(8, Math.round(e.dmg * 1.05)), color: def.color });
-          addPulse(run, e.x + Math.cos(angP) * reach, e.y + Math.sin(angP) * reach, 74, def.color, 0.3);
-          if (e.phase >= 3) addHazard(run, { kind: 'zone', x: e.x + Math.cos(angP - 0.8) * reach, y: e.y + Math.sin(angP - 0.8) * reach, r: 60, timer: 0.55, dmg: Math.max(7, Math.round(e.dmg * 0.8)), color: def.color });
+          // 近战首领：正面扇形锥击（参考 Frontal cone），配合冲撞逼走位
+          addCone(run, {
+            ownerId: e.id, angle: angP, arc: e.phase >= 3 ? 0.95 : 0.78, range: e.phase >= 3 ? 195 : 165,
+            warm: 0.55, dur: 0.22, dmg: Math.max(8, Math.round(e.dmg * 0.82)), color: def.color,
+          });
+          addPulse(run, e.x + Math.cos(angP) * 60, e.y + Math.sin(angP) * 60, 80, def.color, 0.25);
+          if (e.phase >= 3) {
+            addCone(run, {
+              ownerId: e.id, angle: angP - 0.55, arc: 0.6, range: 165,
+              warm: 0.55, dur: 0.22, dmg: Math.max(7, Math.round(e.dmg * 0.6)), color: def.color,
+            });
+          }
         } else if (m === 'walls') {
           // 召唤临时障碍书墙/电场，限制走位；9 秒后消失
           const ttl = 9;
@@ -2360,6 +2700,56 @@
       // 竹笋不自然消失，避免玩家被追着跑时经验全浪费
     }
   }
+  // 区域环境事件（参考 Azeroth Survivors 的区域专属威胁，每个主题一套节奏）
+  function updateZoneEvents(run, dt) {
+    if (run.time < (run.zoneEventAt || 0) || run.time >= FINAL_BOSS_TIME - 4) return;
+    for (let i = 0; i < run.enemies.length; i++) {
+      const e = run.enemies[i];
+      if (e.boss && e.hp > 0 && !e.dead) { run.zoneEventAt = run.time + 8; return; }
+    }
+    const th = themeIndexNow(run);
+    const p = run.player;
+    const dmg = Math.max(4, Math.round(4 + run.time * 0.009));
+    let label = '';
+    if (th === 0) {
+      label = '回声震荡';
+      for (let i = 0; i < 3; i++) {
+        const a = rand(run) * Math.PI * 2, rr = 55 + rand(run) * 85;
+        addHazard(run, { kind: 'zone', x: clamp(p.x + Math.cos(a) * rr, 36, ARENA_W - 36), y: clamp(p.y + Math.sin(a) * rr, 36, ARENA_H - 36), r: 44, timer: 0.9, dmg, color: '#ffb35c' });
+      }
+    } else if (th === 1) {
+      label = '落字方格';
+      addCircleGrid(run, p.x, p.y, 2, 105, 40, 0.85, dmg, '#ff9f43', 0.12);
+    } else if (th === 2) {
+      label = '断网扫描';
+      const orient = rand(run) < 0.5 ? 'h' : 'v';
+      const maxC = (orient === 'h' ? ARENA_H : ARENA_W) - 50;
+      const pos = clamp(orient === 'h' ? p.y : p.x, 50, maxC);
+      addLanes(run, orient, [pos], 44, 0.95, 0.55, dmg, '#7ee0ff');
+    } else if (th === 3) {
+      label = '节拍震点';
+      for (let i = 0; i < 3; i++) {
+        const a = rand(run) * Math.PI * 2, rr = 60 + rand(run) * 90;
+        addHazard(run, { kind: 'zone', x: clamp(p.x + Math.cos(a) * rr, 36, ARENA_W - 36), y: clamp(p.y + Math.sin(a) * rr, 36, ARENA_H - 36), r: 46, timer: 0.95, dmg, color: '#f78fb3' });
+      }
+    } else if (th === 4) {
+      label = '追光交叉';
+      addLanes(run, 'h', [clamp(p.y, 50, ARENA_H - 50)], 42, 0.9, 0.5, dmg, '#ffd166');
+      addLanes(run, 'v', [clamp(p.x, 50, ARENA_W - 50)], 42, 1.7, 0.5, dmg, '#ffd166');
+    } else {
+      label = '整点钟声';
+      const base = rand(run) * Math.PI * 2;
+      for (let i = 0; i < 4; i++) {
+        const a = base + (Math.PI / 2) * i;
+        addHazard(run, { kind: 'zone', x: clamp(p.x + Math.cos(a) * 105, 36, ARENA_W - 36), y: clamp(p.y + Math.sin(a) * 105, 36, ARENA_H - 36), r: 44, timer: 0.95, dmg, color: '#7ee8f2' });
+      }
+    }
+    run.zoneEventAt = run.time + 30 + rand(run) * 10;
+    run.zoneEventText = label;
+    run.zoneEventUntil = run.time + 2.6;
+    run.zoneEvents = (run.zoneEvents || 0) + 1;
+    run.shake = Math.max(run.shake || 0, 3);
+  }
   function updateSpawning(run, dt) {
     if (run.time >= FINAL_BOSS_TIME) return;
     let bossAlive = false;
@@ -2430,6 +2820,7 @@
       }
     }
     updateSpawning(run, dt);
+    updateZoneEvents(run, dt);
     updateWeapons(run, dt);
     if (run.stage !== 'playing') return run;
     updateRings(run, dt);
@@ -2748,8 +3139,8 @@
     tEl.innerHTML =
       '<div class="sv-panel">' +
       '<h3>豆沙幸存者 · 同事合体</h3>' +
-      '<p>10 分钟 5 个节点：从 6 个主题场景中随机抽 5 个，每个节点随机 1 位首领（共 20 位：近战 / 远程 / 混合）。场地有墙壁和障碍物，红边子弹是敌方弹幕。</p>' +
-      '<div class="sv-title-line">升级三选一 = 合体卡 / 设备支援卡 12 张 / 武器卡（前斩·旋刃·回旋飞剑）3 张；稀有道具点击或按 4~7 使用</div>' +
+      '<p>10 分钟 5 个节点：6 个主题场景随机抽 5 个，每节点随机 1 位首领（20 位：近战 / 远程 / 混合）。场地有墙与障碍，每个主题还有专属区域事件；红边子弹是敌方弹幕。</p>' +
+      '<div class="sv-title-line">升级三选一 = 合体卡 / 设备支援卡 12 张 / 技能武器卡 7 张（竹光剑·旋刃·回旋飞剑·连锁闪电·旋风斩·烈焰风暴·寒冰新星）</div>' +
       '<div class="sv-title-fusions">' + THEMES.map((n, i) => {
         return '<span style="color:' + n.accent + '">' + esc(n.name) + '</span>';
       }).join(' → ') + '（每局随机 5 个）' +
@@ -3568,6 +3959,66 @@
       const h = hazards[i];
       const x = sx(h.x), y = sy(h.y);
       const col = h.color || '#ff6b6b';
+      if (h.kind === 'cone') {
+        // 正面扇形锥击：预警半透明扇形 → 亮起
+        const ox = sx(h.x), oy = sy(h.y);
+        g.save();
+        g.beginPath();
+        g.moveTo(ox, oy);
+        g.arc(ox, oy, h.range || 160, h.angle - (h.arc || 0.8), h.angle + (h.arc || 0.8));
+        g.closePath();
+        if (h.warm > 0) {
+          const blink = 0.35 + 0.55 * Math.abs(Math.sin(t * 18));
+          g.globalAlpha = blink * 0.2; g.fillStyle = col; g.fill();
+          g.globalAlpha = blink; g.strokeStyle = col; g.lineWidth = 2.5; g.setLineDash([10, 7]); g.stroke();
+        } else {
+          g.globalAlpha = 0.45; g.fillStyle = col; g.fill();
+          g.globalAlpha = 0.95; g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.stroke();
+        }
+        g.restore();
+        continue;
+      }
+      if (h.kind === 'orb') {
+        // 环绕光球（红边提示敌方危险物）
+        g.save();
+        g.shadowColor = 'rgba(255,40,80,.75)'; g.shadowBlur = 12;
+        g.fillStyle = col; g.beginPath(); g.arc(x, y, h.r || 13, 0, Math.PI * 2); g.fill();
+        g.shadowBlur = 0;
+        g.lineWidth = 3; g.strokeStyle = '#ff2448'; g.stroke();
+        g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(x - (h.r || 13) * 0.25, y - (h.r || 13) * 0.25, 3, 0, Math.PI * 2); g.fill();
+        g.restore();
+        continue;
+      }
+      if (h.kind === 'donut') {
+        // 安全内圈环形爆炸：外圈伤害带 + 绿色安全内圈
+        g.save();
+        const inner = h.inner || 90, outer = h.outer || 240;
+        const annulus = () => {
+          g.beginPath();
+          g.arc(x, y, outer, 0, Math.PI * 2);
+          g.arc(x, y, inner, 0, Math.PI * 2, true);
+          g.closePath();
+        };
+        if (h.warm > 0) {
+          const blink = 0.35 + 0.55 * Math.abs(Math.sin(t * 16));
+          g.globalAlpha = blink * 0.22; g.fillStyle = col; annulus(); g.fill();
+          g.globalAlpha = blink; g.strokeStyle = col; g.lineWidth = 3; g.setLineDash([12, 8]); g.lineDashOffset = -t * 40;
+          g.beginPath(); g.arc(x, y, outer, 0, Math.PI * 2); g.stroke();
+          g.beginPath(); g.arc(x, y, inner, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+        } else {
+          g.globalAlpha = 0.5; g.fillStyle = col; annulus(); g.fill();
+          g.globalAlpha = 0.95; g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+          g.beginPath(); g.arc(x, y, outer, 0, Math.PI * 2); g.stroke();
+          g.beginPath(); g.arc(x, y, inner, 0, Math.PI * 2); g.stroke();
+        }
+        // 安全内圈绿色提示
+        g.globalAlpha = 0.7 + 0.25 * Math.sin(t * 6);
+        g.strokeStyle = '#8ef0a5'; g.lineWidth = 2.5; g.setLineDash([6, 6]);
+        g.beginPath(); g.arc(x, y, inner, 0, Math.PI * 2); g.stroke();
+        g.setLineDash([]);
+        g.restore();
+        continue;
+      }
       if (h.kind === 'lanes') {
         // 横/竖全场光带：预警闪烁 → 亮起伤害
         const ax0 = sx(0), ax1 = sx(ARENA_W), ay0 = sy(0), ay1 = sy(ARENA_H);
@@ -3748,11 +4199,12 @@
     g.lineWidth = e.boss ? 4 : (e.elite ? 3 : 1.5);
     g.strokeStyle = e.boss ? '#fff2b2' : (e.elite ? '#ffe08a' : 'rgba(255,255,255,.5)');
     g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.stroke();
-    // 终幕·安可的「幕障」护盾环
-    if (e.boss && e.absorbT > 0) {
+    // 终幕·安可的「幕障」护盾环 / 静电巨像的水晶力场环
+    if (e.boss && (e.absorbT > 0 || (e.crystals && e.crystals.length && bossCrystalCount(run, e) > 0))) {
       g.save();
+      const ringCol = e.absorbT > 0 ? '#7ee8f2' : '#8fe8ff';
       g.globalAlpha = 0.35 + 0.25 * Math.abs(Math.sin(run.time * 5));
-      g.strokeStyle = '#7ee8f2'; g.lineWidth = 10;
+      g.strokeStyle = ringCol; g.lineWidth = 10;
       g.beginPath(); g.arc(x, cy, rr + 14, 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 0.9; g.lineWidth = 3; g.strokeStyle = '#ffffff';
       g.setLineDash([10, 7]); g.lineDashOffset = -run.time * 40;
@@ -3935,6 +4387,14 @@
         g.fillStyle = '#7ee8f2'; g.font = 'bold 12px "Microsoft YaHei",sans-serif';
         g.fillText('幕障吸收 ' + Math.round(boss.absorbed || 0) + ' · ' + boss.absorbT.toFixed(1) + 's 后返还', W / 2, by + 43);
       }
+      // 电场水晶护盾（静电巨像）
+      if (boss.crystals && boss.crystals.length) {
+        const cn = bossCrystalCount(run, boss);
+        if (cn > 0) {
+          g.fillStyle = '#8fe8ff'; g.font = 'bold 12px "Microsoft YaHei",sans-serif';
+          g.fillText('电场水晶 ×' + cn + ' · 本体减伤 60%（先拆水晶）', W / 2, by + 43);
+        }
+      }
       // 首领在屏幕外时画边缘指示箭头
       const camX = ARENA_W <= W ? (ARENA_W - W) / 2 : clamp(p.x - W / 2, 0, ARENA_W - W);
       const camY = ARENA_H <= H ? (ARENA_H - H) / 2 : clamp(p.y - H / 2, 0, ARENA_H - H);
@@ -3992,6 +4452,15 @@
     if ((run.bulletFreeze || 0) > 0) {
       g.fillStyle = '#9feaff'; g.font = 'bold 12px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
       g.fillText('🔇 静音中 ' + run.bulletFreeze.toFixed(1) + 's', 18, 46);
+    }
+    // 区域环境事件提示
+    if (run.zoneEventText && run.zoneEventUntil > run.time) {
+      g.save();
+      g.globalAlpha = 0.6 + 0.35 * Math.sin(run.time * 8);
+      g.fillStyle = node.accent || '#ffb35c'; g.font = 'bold 14px "Microsoft YaHei",sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'top';
+      g.fillText('⚠ 区域事件 · ' + run.zoneEventText, W / 2, 44);
+      g.restore();
     }
     // 换场横幅：进入新节点时显示节点名与下一位首领提示
     const sinceNode = run.time - (run.nodeChangedAt || 0);

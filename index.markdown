@@ -191,7 +191,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
             <span class="game-card-name">豆沙幸存者 · 同事合体</span>
             <span class="game-card-tag">幸存者</span>
           </span>
-          <span class="game-card-desc">10 分钟 5 节点快节奏：6 主题随机 5 个、20 位近战/远程/混合首领随机 5 位，封闭场地带墙壁与可召唤障碍；20 张卡含合体、支援与斩击/旋剑/回旋飞剑武器卡，己方攻击与红边敌方弹幕一眼区分，幸存者独立榜单</span>
+          <span class="game-card-desc">10 分钟 5 节点：6 主题随机 5 个（各带区域事件）、20 位近战/远程/混合首领随机 5 位，封闭场地与可召唤障碍；29 张升级卡（合体 10 + 支援 12 + 7 张技能武器卡：斩击/旋刃/回旋/连锁闪电/旋风斩/烈焰/寒冰），红边敌方弹幕，幸存者独立榜单</span>
         </span>
         <span class="game-card-best" data-best-for="survivor"></span>
       </button>
@@ -702,4 +702,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
 <script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=20" defer></script>
-<script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=8" defer></script>
+<script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=9" defer></script>
