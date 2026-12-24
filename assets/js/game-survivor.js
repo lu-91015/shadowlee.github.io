@@ -292,10 +292,12 @@
       },
       upgrades: {}, passives: {}, timers: {}, casts: {},
       enemies: [], projectiles: [], bullets: [], pickups: [], effects: [], zones: [], rings: [],
+      hazards: [], // 地面预警：延迟爆炸圈 / 旋转光束（首领与词缀机制）
+      spawnedBosses: {}, pendingOmenKey: null, // 已登场首领 / 铺垫中的下一位首领
       items: [], itemDrops: [], bulletFreeze: 0,
       damageTexts: [], shake: 0, viewW: 0, viewH: 0,
       stats: { kills: 0, eliteKills: 0, bossKills: 0, damage: 0, xp: 0, levelUps: 0, revives: 0, itemsDropped: 0, itemsUsed: 0 },
-      spawnedBosses: {}, nextSpawn: 0.5, nextEliteTime: 45, revivesUsed: 0,
+      nextSpawn: 0.5, nextEliteTime: 45, revivesUsed: 0,
       aura: { r: 0, slow: 0 }, result: null,
     };
     FUSION_ORDER.forEach((k) => { run.upgrades[k] = 0; });
@@ -617,8 +619,26 @@
       const an = getLevel(run, 'anwan');
       if (an > 0 && e.marked > 0) dmg *= 1 + 0.10 + 0.02 * an;
     }
+    // 破防易伤：首领被打进硬直后的短暂窗口
+    if (e.weakT > 0) dmg *= 1.6;
+    // 精英护盾：先吸收，破盾瞬间硬直 1 秒
+    let absorbed = 0;
+    if (e.shieldHp > 0) {
+      absorbed = Math.min(e.shieldHp, dmg);
+      e.shieldHp -= absorbed;
+      dmg -= absorbed;
+      e.flash = Math.max(e.flash || 0, 0.1);
+      e.pop = 1;
+      addDamageText(run, e.x, e.y - e.r - 6, Math.max(1, Math.round(absorbed)), false);
+      if (e.shieldHp <= 0) {
+        e.shieldHp = 0;
+        e.stun = Math.max(e.stun, 1);
+        e.shieldCd = 9;
+        addPulse(run, e.x, e.y, e.r + 22, '#8fd8ff', 0.35);
+      }
+    }
     e.hp -= dmg;
-    run.stats.damage += dmg;
+    run.stats.damage += dmg + absorbed;
     // 攻击反馈：受击白闪 + 受击膨胀 + 漂浮伤害数字（暴击更大更金）
     if (dmg > 0) {
       e.flash = e.boss ? 0.08 : 0.12;
@@ -626,11 +646,35 @@
       addDamageText(run, e.x, e.y - e.r - 6, dmg, crit);
       if (crit) addPulse(run, e.x, e.y, e.r + 14, '#ffd166', 0.18);
     }
+    // 首领破防：受击积累过热，满 1 进入硬直 + 易伤
+    if (e.boss && e.weakT <= 0 && dmg > 0) {
+      e.heat = (e.heat || 0) + dmg / e.maxHp * 2.4;
+      if (e.heat >= 1) {
+        e.heat = 0;
+        e.stun = Math.max(e.stun, 2.5);
+        e.weakT = 4.5;
+        addPulse(run, e.x, e.y, e.r * 2.4, '#7ee8f2', 0.5);
+        run.shake = Math.max(run.shake || 0, 8);
+      }
+    }
     if (e.hp <= 0) {
       e.hp = 0;
       if (!e.dead) {
         e.dead = true;
         run.stats.kills++;
+        // 精英词缀·爆裂：死亡先留 0.65s 红圈预警，再炸到豆沙
+        if (e.affix === 'burst') {
+          addHazard(run, { kind: 'zone', x: e.x, y: e.y, r: Math.max(40, e.r * 2.2), timer: 0.7, dmg: Math.round(e.dmg * 0.9) + 6, color: '#ff8a5c' });
+        }
+        // 精英词缀·分裂：死亡时炸出 2 只同类型小怪，场面压力不减
+        if (e.affix === 'split') {
+          for (let s = 0; s < 2; s++) {
+            const a = rand(run) * Math.PI * 2;
+            spawnEnemy(run, e.type, e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r,
+              { hpMult: 0.32, speedMult: 1.2, summoned: true });
+          }
+          addPulse(run, e.x, e.y, e.r + 20, '#b7f0a8', 0.3);
+        }
         if (e.elite) run.stats.eliteKills++;
         if (e.boss) {
           run.stats.bossKills++;
@@ -762,7 +806,17 @@
       dmg: Math.max(1, Math.round(def.dmg * sc.dmg * (opts.elite ? 1.45 : 1))),
       xp: def.xp * (opts.elite ? 10 : 1), color: def.color, label: def.label,
       elite: !!opts.elite, boss: false, marked: 0, stun: 0, hitCd: 0, orbitCd: 0, dead: false, summoned: !!opts.summoned,
+      affix: null, omen: null, heat: 0, heatT: 0, weakT: 0,
+      chargeState: 0, chargeT: 0, chargeCd: 0, chargeTx: 0, chargeTy: 0, chargeVx: 0, chargeVy: 0,
+      shieldHp: 0, shieldMax: 0, shieldCd: 0,
     };
+    // 精英随机词缀：冲锋 / 爆裂 / 护盾 / 分裂（可由 opts 强制指定，便于测试）
+    if (e.elite) {
+      const pool = ['charge', 'burst', 'shield', 'split'];
+      e.affix = opts.affix || pool[randInt(run, pool.length)];
+      if (e.affix === 'shield') { e.shieldMax = Math.round(e.maxHp * 0.3); e.shieldHp = e.shieldMax; }
+      if (e.affix === 'charge') { e.chargeCd = 2.2; e.chargeCdMax = 3.4; }
+    }
     run.enemies.push(e);
     return e;
   }
@@ -780,16 +834,35 @@
       hp: bossHp, maxHp: bossHp, speed: def.speed, dmg: Math.round(def.dmg * df.dmg), xp: def.xp, color: def.color, label: def.label,
       elite: false, marked: 0, stun: 0, hitCd: 0, orbitCd: 0, dead: false, phase: 1,
       shootTimer: 1.5, summonTimer: 3.5, castCount: 0,
+      affix: null, omen: null, heat: 0, heatT: 0, weakT: 0,
+      // 通用新机制：冲锋撞 / 点名落点 / 破防硬直
+      chargeState: 0, chargeT: 0, chargeCd: 6.5, chargeTx: 0, chargeTy: 0, chargeVx: 0, chargeVy: 0,
+      chargeSpd: 0, chargeDur: 0, chargeCdMax: 6.5,
+      nameCd: 5.5, sigT: 6, echoT: 0,
+      shieldHp: 0, shieldMax: 0, shieldCd: 0,
     };
     run.enemies.push(e);
     addPulse(run, x, y, 100, def.color, 0.6);
     return e;
+  }
+  // 待登场首领：登场前 25 秒开始给场上小怪挂「铺垫」词缀（弱化版机制）
+  function pendingOmen(run) {
+    for (let i = 0; i < BOSS_SCHEDULE.length; i++) {
+      const b = BOSS_SCHEDULE[i];
+      if (run.spawnedBosses[b.key]) continue;
+      return run.time >= b.t - 25 ? b.key : null;
+    }
+    return null;
   }
   function spawnNormalAtEdge(run, elite) {
     const type = pickEnemyType(run);
     const pt = spawnPoint(run);
     const e = spawnEnemy(run, type, pt.x, pt.y, { elite: !!elite });
     if (elite) e.label = '精英·' + e.label;
+    if (!e.summoned) {
+      const omen = pendingOmen(run);
+      if (omen) e.omen = omen;
+    }
     return e;
   }
 
@@ -1093,6 +1166,30 @@
       }
     }
   }
+  // 地面危险区（延迟爆炸）：首领点名落点 / 精英爆裂，倒计时后只对豆沙发作
+  function addHazard(run, h) {
+    h.total = h.timer;
+    h.age = 0;
+    run.hazards.push(h);
+    if (run.hazards.length > 48) run.hazards.shift();
+    return h;
+  }
+  function updateHazards(run, dt) {
+    const p = run.player;
+    for (let i = run.hazards.length - 1; i >= 0; i--) {
+      const h = run.hazards[i];
+      h.age += dt;
+      h.timer -= dt;
+      if (h.timer > 0) continue;
+      run.hazards.splice(i, 1);
+      addPulse(run, h.x, h.y, h.r, h.color || '#ff6b6b', 0.3);
+      run.shake = Math.max(run.shake || 0, 5);
+      if (dist2(h.x, h.y, p.x, p.y) <= (h.r + p.r) * (h.r + p.r)) {
+        hurtPlayer(run, h.dmg);
+        if (run.stage !== 'playing') return;
+      }
+    }
+  }
   function updateProjectiles(run, dt) {
     const p = run.player;
     for (let i = run.projectiles.length - 1; i >= 0; i--) {
@@ -1169,6 +1266,68 @@
       }
     }
   }
+  // 精英词缀：冲锋（蓄力→直线冲刺）/ 护盾（周期回盾）
+  function updateEliteAffix(run, e, dt) {
+    if (e.affix === 'charge') {
+      e.chargeCd -= dt;
+      if (e.chargeState === 0 && e.chargeCd <= 0 && e.stun <= 0) {
+        const p = run.player;
+        const d = hypot(p.x - e.x, p.y - e.y) || 1;
+        if (d < 120) { e.chargeCd = 0.6; } // 贴脸不冲锋，先拉开再冲
+        else {
+          e.chargeState = 1;
+          e.chargeT = 0.7;                 // 蓄力时间：红线预警
+          e.chargeVx = (p.x - e.x) / d;     // 方向在蓄力开始时锁定，可以走位躲
+          e.chargeVy = (p.y - e.y) / d;
+          e.chargeSpd = e.speed * 3.6;
+          e.chargeDur = 0.55;
+          e.chargeCdMax = 3.4;
+        }
+      }
+    } else if (e.affix === 'shield') {
+      if (e.shieldHp <= 0) {
+        e.shieldCd -= dt;
+        if (e.shieldCd <= 0) {
+          e.shieldMax = Math.round(e.maxHp * 0.3);
+          e.shieldHp = e.shieldMax;
+          addPulse(run, e.x, e.y, e.r + 18, '#8fd8ff', 0.35);
+        }
+      }
+    }
+  }
+  // 铺垫词缀：下一位首领登场前 25 秒，场上的小怪先展示其弱化版机制
+  function updateOmen(run, e, dt) {
+    if (e.omenT === undefined || e.omenT === null) e.omenT = 1.6 + rand(run) * 2.4;
+    e.omenT -= dt;
+    if (e.omenT > 0) return;
+    const p = run.player;
+    const d = hypot(p.x - e.x, p.y - e.y) || 1;
+    // 离豆沙太远或子弹已经很多时先缓一拍，避免无意义的弹幕浪费
+    if (d > 500 || run.bullets.length > 240) { e.omenT = 1.4; return; }
+    e.omenT = 5.2;
+    const ang = Math.atan2(p.y - e.y, p.x - e.x);
+    const dmg = Math.max(4, Math.round(e.dmg * 0.7));
+    const k = e.omen;
+    if (k === 'mic') {
+      // 回声麦克风：慢速声波环
+      for (let i = 0; i < 4; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / 4 + e.id * 0.37, 108, dmg, 6, '#ffb35c', 4.5);
+    } else if (k === 'prompter') {
+      // 失控提词器：朝豆沙的三连字幕
+      for (let i = 0; i < 3; i++) addBullet(run, e.x, e.y, ang + (i - 1) * 0.2, 158, dmg, 6, '#ffc078', 4.5);
+    } else if (k === 'router') {
+      // 断线路由器：两路旋转信号
+      for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, e.id * 0.5 + i * Math.PI, 132, dmg, 6, '#7ee0ff', 4.5);
+    } else if (k === 'mixer') {
+      // 过载调音台：四向旋钮
+      for (let i = 0; i < 4; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / 4 + e.id * 0.21, 124, dmg, 6, '#f78fb3', 4.5);
+    } else if (k === 'spotlight') {
+      // 午夜聚光灯：一发略带追踪的光点
+      addBullet(run, e.x, e.y, ang, 168, dmg, 6, '#ffd166', 4.5);
+    } else if (k === 'alarm') {
+      // 下播闹钟：报时铃声扇形
+      for (let i = 0; i < 3; i++) addBullet(run, e.x, e.y, ang + (i - 1) * 0.26, 146, dmg, 6, '#7ee8f2', 4.5);
+    }
+  }
   function updateEnemies(run, dt) {
     const p = run.player;
     const aura = run.aura;
@@ -1181,12 +1340,27 @@
       if (e.marked > 0) e.marked = Math.max(0, e.marked - dt);
       if (e.hitCd > 0) e.hitCd = Math.max(0, e.hitCd - dt);
       if (e.orbitCd > 0) e.orbitCd = Math.max(0, e.orbitCd - dt);
+      if (e.weakT > 0) e.weakT = Math.max(0, e.weakT - dt);
+      if (e.affix && !e.boss) updateEliteAffix(run, e, dt);
+      if (e.omen && !e.boss) updateOmen(run, e, dt);
       if (e.boss && e.stun <= 0) {
         updateBoss(run, e, dt);
         if (run.stage !== 'playing') return;
       }
       if (e.stun > 0) {
         e.stun = Math.max(0, e.stun - dt);
+        // 硬直打断蓄力冲锋
+        if (e.stun > 0 && e.chargeState) { e.chargeState = 0; e.chargeT = 0; }
+      } else if (e.chargeState === 1) {
+        // 蓄力：原地锁定方向，绘制层画预警红线
+        e.chargeT -= dt;
+        if (e.chargeT <= 0) { e.chargeState = 2; e.chargeT = e.chargeDur; }
+      } else if (e.chargeState === 2) {
+        // 冲刺：高速直线位移，撞到人靠接触伤害结算
+        e.x += e.chargeVx * e.chargeSpd * dt;
+        e.y += e.chargeVy * e.chargeSpd * dt;
+        e.chargeT -= dt;
+        if (e.chargeT <= 0) { e.chargeState = 0; e.chargeCd = e.chargeCdMax; }
       } else {
         const dx = p.x - e.x, dy = p.y - e.y;
         const d = hypot(dx, dy) || 1;
@@ -1200,8 +1374,11 @@
       }
       // 接触伤害
       if (e.stun <= 0 && e.hitCd <= 0 && dist2(e.x, e.y, p.x, p.y) <= (e.r + p.r) * (e.r + p.r)) {
+        const wasDash = e.chargeState === 2;
         hurtPlayer(run, e.dmg);
-        e.hitCd = e.boss ? 0.8 : 0.85;
+        // 冲锋撞到人就停，并给更长的接触冷却，避免一次冲刺连吃多段
+        e.hitCd = wasDash ? 1.5 : (e.boss ? 0.8 : 0.85);
+        if (wasDash) { e.chargeState = 0; e.chargeCd = e.chargeCdMax; }
         if (run.stage !== 'playing') return;
       }
     }
@@ -1220,7 +1397,43 @@
       e.phase = 2;
       addPulse(run, e.x, e.y, e.r * 2.2, e.color, 0.5);
     }
-    const fast = e.phase === 2 ? 0.72 : 1;
+    // 三阶段：25% 血进入「终阶」，弹幕更密 + 新招式齐开
+    if (e.phase === 2 && e.hp <= e.maxHp * 0.25) {
+      e.phase = 3;
+      addPulse(run, e.x, e.y, e.r * 3, e.color, 0.6);
+      run.shake = Math.max(run.shake || 0, 9);
+      e.heat = 0;
+      e.chargeCd = Math.min(e.chargeCd, 2.5);
+      e.nameCd = Math.min(e.nameCd, 2.5);
+    }
+    const fast = e.phase >= 3 ? 0.58 : (e.phase === 2 ? 0.72 : 1);
+    // 冲锋撞：!! 预警蓄力 → 朝豆沙当前位置高速突进（终阶更勤）
+    if (e.chargeState === 0) {
+      e.chargeCd -= dt;
+      if (e.chargeCd <= 0 && e.stun <= 0) {
+        const dc = hypot(p.x - e.x, p.y - e.y) || 1;
+        // 贴脸时不冲锋（否则必中），先缓一拍拉开距离
+        if (dc < 110) { e.chargeCd = 0.6; }
+        else {
+          e.chargeState = 1;
+          e.chargeT = 0.85;
+          e.chargeVx = (p.x - e.x) / dc;
+          e.chargeVy = (p.y - e.y) / dc;
+          e.chargeSpd = 560;
+          e.chargeDur = 0.8;
+          e.chargeCdMax = e.phase >= 3 ? 5 : (e.phase === 2 ? 6.5 : 8);
+        }
+      }
+    }
+    // 点名落点：在豆沙脚下生成 0.95s 延迟红圈，逼走位（二阶段起）
+    if (e.phase >= 2) {
+      e.nameCd -= dt;
+      if (e.nameCd <= 0) {
+        e.nameCd = e.phase >= 3 ? 5.5 : 7.5;
+        addHazard(run, { kind: 'zone', x: p.x, y: p.y, r: 54, timer: 0.95, dmg: Math.max(7, Math.round(e.dmg * 0.75)), color: e.color || '#ff6b6b' });
+        addPulse(run, p.x, p.y, 54, e.color || '#ff6b6b', 0.35);
+      }
+    }
     e.shootTimer -= dt;
     e.summonTimer -= dt;
     if (e.shootTimer <= 0) {
@@ -1230,40 +1443,40 @@
       const ang = Math.atan2(p.y - e.y, p.x - e.x);
       if (e.bossKey === 'mic') {
         // 回声麦克风：一圈一圈的声波
-        const n = e.phase === 2 ? 14 : 10;
+        const n = e.phase >= 2 ? 14 : 10;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.12, 150, 10, 7, '#ffb35c', 5);
       } else if (e.bossKey === 'prompter') {
         // 失控提词器：扇形滚动的字幕条
-        const n = e.phase === 2 ? 5 : 3;
+        const n = e.phase >= 2 ? 5 : 3;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, ang + (i - (n - 1) / 2) * 0.16, 225, 12, 7, '#ffc078', 5);
-        if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.65 : -0.65), 190, 11, 7, '#ffc078', 5);
+        if (e.phase >= 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.65 : -0.65), 190, 11, 7, '#ffc078', 5);
       } else if (e.bossKey === 'router') {
         // 断线路由器：旋转的四路信号波纹
-        const arms = e.phase === 2 ? 4 : 3;
-        const per = e.phase === 2 ? 4 : 3;
+        const arms = e.phase >= 2 ? 4 : 3;
+        const per = e.phase >= 2 ? 4 : 3;
         const base = e.castCount * 0.5;
         for (let a = 0; a < arms; a++) {
           const armBase = base + (Math.PI * 2 * a) / arms;
           for (let j = 0; j < per; j++) addBullet(run, e.x, e.y, armBase + j * 0.14, 170, 11, 7, '#7ee0ff', 5.5);
         }
-        if (e.phase === 2) for (let i = 0; i < 3; i++) addBullet(run, e.x, e.y, ang + (i - 1) * 0.16, 210, 12, 7, '#b8f1ff', 5);
+        if (e.phase >= 2) for (let i = 0; i < 3; i++) addBullet(run, e.x, e.y, ang + (i - 1) * 0.16, 210, 12, 7, '#b8f1ff', 5);
       } else if (e.bossKey === 'mixer') {
         // 过载调音台：旋转的音律旋钮与粉色推子
-        const n = e.phase === 2 ? 18 : 14;
+        const n = e.phase >= 2 ? 18 : 14;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + e.castCount * 0.2, 145, 11, 7, '#f78fb3', 5.5);
         if (e.castCount % 2 === 0) for (let i = 0; i < 6; i++) addBullet(run, e.x, e.y, -e.castCount * 0.35 + (Math.PI * 2 * i) / 6, 195, 10, 6, '#ffd6e7', 5);
-        if (e.phase === 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.4 : -0.4), 220, 13, 8, '#ffe0ef', 5);
+        if (e.phase >= 2) for (let i = 0; i < 2; i++) addBullet(run, e.x, e.y, ang + (i ? 0.4 : -0.4), 220, 13, 8, '#ffe0ef', 5);
       } else if (e.bossKey === 'spotlight') {
         // 午夜聚光灯：光圈 + 追踪光束
-        const n = e.phase === 2 ? 16 : 12;
+        const n = e.phase >= 2 ? 16 : 12;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + (e.castCount % 2) * 0.2, 160, 11, 7, '#ffd166', 5.5);
-        const k = e.phase === 2 ? 5 : 3;
+        const k = e.phase >= 2 ? 5 : 3;
         for (let i = 0; i < k; i++) addBullet(run, e.x, e.y, ang + (i - (k - 1) / 2) * 0.17, 215, 12, 7, '#fff0b0', 5);
       } else if (e.bossKey === 'alarm') {
         // 下播闹钟：报时铃声圈 + 指针追踪
-        const n = e.phase === 2 ? 16 : 12;
+        const n = e.phase >= 2 ? 16 : 12;
         for (let i = 0; i < n; i++) addBullet(run, e.x, e.y, (Math.PI * 2 * i) / n + rand(run) * 0.15, 165, 13, 8, '#7ee8f2', 5);
-        const k = e.phase === 2 ? 5 : 3;
+        const k = e.phase >= 2 ? 5 : 3;
         for (let i = 0; i < k; i++) addBullet(run, e.x, e.y, ang + (i - (k - 1) / 2) * 0.14, 235, 13, 7, '#4dd0e1', 5);
       }
     }
@@ -1281,17 +1494,17 @@
         if (e.bossKey === 'mic') {
           around('wenhao', 3, 70);
         } else if (e.bossKey === 'prompter') {
-          around('fenhao', e.phase === 2 ? 4 : 3, 70);
-          if (e.phase === 2) around('naicha', 1, 80);
+          around('fenhao', e.phase >= 2 ? 4 : 3, 70);
+          if (e.phase >= 2) around('naicha', 1, 80);
         } else if (e.bossKey === 'router') {
-          around('danmu', e.phase === 2 ? 4 : 3, 70);
+          around('danmu', e.phase >= 2 ? 4 : 3, 70);
         } else if (e.bossKey === 'mixer') {
-          around('fenhao', e.phase === 2 ? 6 : 4, 70);
+          around('fenhao', e.phase >= 2 ? 6 : 4, 70);
         } else if (e.bossKey === 'spotlight') {
-          around('wenhao', e.phase === 2 ? 3 : 2, 70);
-          around('fenhao', e.phase === 2 ? 3 : 2, 80);
+          around('wenhao', e.phase >= 2 ? 3 : 2, 70);
+          around('fenhao', e.phase >= 2 ? 3 : 2, 80);
         } else if (e.bossKey === 'alarm') {
-          around('manghe', e.phase === 2 ? 3 : 2, 70);
+          around('manghe', e.phase >= 2 ? 3 : 2, 70);
         }
       }
     }
@@ -1382,6 +1595,10 @@
       if (run.time >= b.t && !run.spawnedBosses[b.key]) {
         run.spawnedBosses[b.key] = true;
         spawnBoss(run, b.key);
+        // 铺垫结束：场上的「前兆」小怪卸掉词缀，机制正式由首领接管
+        for (let j = 0; j < run.enemies.length; j++) {
+          if (run.enemies[j].omen === b.key) run.enemies[j].omen = null;
+        }
       }
     }
     updateSpawning(run, dt);
@@ -1390,6 +1607,8 @@
     updateRings(run, dt);
     if (run.stage !== 'playing') return run;
     updateZones(run, dt);
+    if (run.stage !== 'playing') return run;
+    updateHazards(run, dt);
     if (run.stage !== 'playing') return run;
     updateProjectiles(run, dt);
     if (run.stage !== 'playing') return run;
@@ -1437,6 +1656,8 @@
     VIEW_W, VIEW_H, FINAL_BOSS_TIME, BOSS_SCHEDULE, FUSION_ORDER, FUSIONS, ENEMY_TYPES, BOSS_DEFS, DIFF_ORDER, DIFF_DEFS,
     ITEM_ORDER, ITEM_DEFS, PASSIVE_ORDER, PASSIVES, MAX_ITEM_SLOTS,
     createRun, step, chooseUpgrade, useItem, spawnItemDrop, snapshot, xpNeed, gainXp, finishRun,
+    // 供测试/调试：直接驱动刷怪与伤害，不影响正常游戏路径
+    spawnEnemy, spawnBoss, spawnNormalAtEdge, damageEnemy,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.SurvivorRogue = api;
@@ -1954,6 +2175,7 @@
       g.restore();
     }
     // 角色层：豆沙、合体同事、敌人按地面 y 排序绘制，形成 2.5D 遮挡关系
+    drawMechanics(g, run, sx, sy);
     const chars = [];
     for (let i = 0; i < run.enemies.length; i++) {
       const e = run.enemies[i];
@@ -2179,19 +2401,101 @@
     }
     g.restore();
   }
-  // 敌人：受击白闪 + 受击膨胀 + 地面阴影 + 上下浮动
+  // 机制地面层：延迟爆炸预警 / 冲锋蓄力红线（首领与精英词缀）
+  function drawMechanics(g, run, sx, sy) {
+    const t = run.time;
+    const hazards = run.hazards || [];
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      const x = sx(h.x), y = sy(h.y);
+      const k = clamp(h.timer / (h.total || 1), 0, 1);
+      const col = h.color || '#ff6b6b';
+      g.save();
+      // 固定危险区底色 + 呼吸闪烁
+      g.fillStyle = col;
+      g.globalAlpha = 0.13 + 0.07 * Math.sin(t * 14);
+      g.beginPath(); g.arc(x, y, h.r, 0, Math.PI * 2); g.fill();
+      // 倒计时收缩块：时间越少圈越小，归零即爆炸
+      g.globalAlpha = 0.3;
+      g.beginPath(); g.arc(x, y, h.r * k, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 0.95;
+      g.strokeStyle = col; g.lineWidth = 2.5;
+      g.setLineDash([7, 5]); g.lineDashOffset = -t * 30;
+      g.beginPath(); g.arc(x, y, h.r, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+      g.restore();
+    }
+    // 冲锋蓄力：方向红线 + 落点圈 + !! 警示
+    const arr = run.enemies;
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (e.chargeState !== 1 || e.hp <= 0 || e.dead) continue;
+      const x = sx(e.x), y = sy(e.y);
+      const len = (e.chargeSpd || 0) * (e.chargeDur || 0);
+      const ex = x + e.chargeVx * len, ey = y + e.chargeVy * len;
+      const blink = 0.4 + 0.6 * Math.abs(Math.sin(t * 18));
+      g.save();
+      g.globalAlpha = blink;
+      g.strokeStyle = e.boss ? '#ff5f7e' : '#ff9c5c';
+      g.lineWidth = e.boss ? 7 : 4.5;
+      g.setLineDash([13, 9]); g.lineDashOffset = -t * 46;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke();
+      g.setLineDash([]);
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(ex, ey, e.boss ? 24 : 15, 0, Math.PI * 2); g.stroke();
+      g.restore();
+      if (e.boss) {
+        g.save();
+        g.globalAlpha = blink;
+        g.fillStyle = '#ff5f7e';
+        g.font = '900 24px "Microsoft YaHei",sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = 5; g.strokeStyle = 'rgba(10,14,32,.85)';
+        g.strokeText('!!', x, y - e.r - 34);
+        g.fillText('!!', x, y - e.r - 34);
+        g.restore();
+      }
+    }
+  }
+  // 敌人：2.5D 贴地 token —— 脚底阴影 + 体积渐变 + 接触暗面 + 上下浮动
   function drawEnemy(g, e, x, y) {
     const rr = e.r * (e.pop > 0 ? 1 + 0.16 * e.pop : 1);
-    const cy = y + Math.sin(run.time * 6 + (e.id % 97) * 0.65) * 1.6;
-    drawShadow(g, x, y + e.r * 0.78, e.r * 0.92);
+    const bob = Math.sin(run.time * 6 + (e.id % 97) * 0.65) * 1.6;
+    const cy = y + bob;              // 身体中心（带浮动）
+    const feet = y + e.r * 0.92;     // 固定贴地脚底，浮动不带偏移
+    const col = e.color || '#ff6b6b';
+    drawShadow(g, x, feet, e.r * 0.95);
     g.save();
-    g.fillStyle = e.color; g.globalAlpha = 0.92;
+    // 1) 体积：左上受光、右下压暗的球体渐变
+    const grd = g.createRadialGradient(x - rr * 0.36, cy - rr * 0.44, rr * 0.12, x, cy + rr * 0.1, rr * 1.28);
+    grd.addColorStop(0, shadeHex(col, 1.55));
+    grd.addColorStop(0.45, shadeHex(col, 1.0));
+    grd.addColorStop(1, shadeHex(col, 0.48));
+    g.fillStyle = grd;
     g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.fill();
-    // 顶部高光，做出体积感
-    g.globalAlpha = 0.24; g.fillStyle = '#ffffff';
-    g.beginPath(); g.ellipse(x, cy - rr * 0.4, rr * 0.6, rr * 0.3, 0, 0, Math.PI * 2); g.fill();
-    g.globalAlpha = 1; g.lineWidth = e.boss ? 4 : (e.elite ? 3 : 1.5); g.strokeStyle = e.boss ? '#fff2b2' : (e.elite ? '#ffe08a' : 'rgba(255,255,255,.5)');
+    // 2) 底部接触暗面：贴地的重量感
+    g.globalAlpha = 0.26; g.fillStyle = '#060a18';
+    g.beginPath(); g.ellipse(x, cy + rr * 0.66, rr * 0.76, rr * 0.28, 0, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    // 3) 顶部高光 + 左上边缘光
+    g.globalAlpha = 0.3; g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(x - rr * 0.26, cy - rr * 0.48, rr * 0.44, rr * 0.24, -0.35, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 0.35; g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.5, rr * 0.09);
+    g.beginPath(); g.arc(x, cy, rr - g.lineWidth * 0.5, Math.PI * 1.02, Math.PI * 1.72); g.stroke();
+    g.globalAlpha = 1;
+    // 4) 描边：普通 / 精英 / 首领
+    g.lineWidth = e.boss ? 4 : (e.elite ? 3 : 1.5);
+    g.strokeStyle = e.boss ? '#fff2b2' : (e.elite ? '#ffe08a' : 'rgba(255,255,255,.5)');
     g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.stroke();
+    // 5) 精英护盾：环绕的蓝色盾条
+    if (e.shieldHp > 0 && e.shieldMax > 0) {
+      g.strokeStyle = '#8fd8ff'; g.lineWidth = 4;
+      g.beginPath();
+      g.arc(x, cy, rr + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(e.shieldHp / e.shieldMax, 0, 1));
+      g.stroke();
+      g.lineWidth = 1.5; g.strokeStyle = 'rgba(143,216,255,.4)';
+      g.beginPath(); g.arc(x, cy, rr + 6, 0, Math.PI * 2); g.stroke();
+    }
     if (e.flash > 0) {
       g.fillStyle = 'rgba(255,255,255,' + (0.75 * Math.min(1, e.flash / 0.12)).toFixed(3) + ')';
       g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.fill();
@@ -2200,12 +2504,55 @@
       g.strokeStyle = '#d7b8ff'; g.lineWidth = 2; g.setLineDash([4, 4]);
       g.beginPath(); g.arc(x, cy, rr + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
     }
-    g.fillStyle = '#10162e'; g.font = 'bold ' + Math.max(10, Math.min(20, rr * 0.78)) + 'px "Microsoft YaHei",sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e.label, x, cy + 0.5);
+    // 6) 铺垫词缀：登场前小怪带首领同色虚线圈 + ⚠
+    if (e.omen && BOSS_DEFS[e.omen]) {
+      g.save();
+      g.globalAlpha = 0.75 + 0.25 * Math.sin(run.time * 7);
+      g.strokeStyle = BOSS_DEFS[e.omen].color || '#ffb35c';
+      g.lineWidth = 2; g.setLineDash([5, 5]); g.lineDashOffset = -run.time * 22;
+      g.beginPath(); g.ellipse(x, feet, e.r * 1.05, e.r * 0.4, 0, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+      g.font = '11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('⚠', x + rr * 0.7, cy - rr * 0.95);
+      g.restore();
+    }
+    // 7) 名牌：浅底深字，压在身体下缘
+    const label = e.label;
+    g.font = 'bold ' + Math.max(10, Math.min(20, rr * 0.72)) + 'px "Microsoft YaHei",sans-serif';
+    const lw = g.measureText(label).width + 10;
+    const ly = cy + rr * 0.34;
+    g.fillStyle = 'rgba(250,252,255,.78)';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x - lw / 2, ly - rr * 0.3, lw, rr * 0.6, rr * 0.3);
+    else g.rect(x - lw / 2, ly - rr * 0.3, lw, rr * 0.6);
+    g.fill();
+    g.fillStyle = '#10162e';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label, x, ly + 0.5);
+    // 8) 精英词缀徽章
+    if (e.elite && e.affix) {
+      const badge = { charge: '⚡', burst: '💥', shield: '🛡', split: '⧉' }[e.affix];
+      if (badge) {
+        const bx = x + rr * 0.78, by = cy - rr * 0.78;
+        g.fillStyle = 'rgba(16,22,46,.92)';
+        g.beginPath(); g.arc(bx, by, 9, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#ffe08a'; g.lineWidth = 1.5; g.stroke();
+        g.font = '11px sans-serif'; g.fillStyle = '#ffe08a';
+        g.fillText(badge, bx, by + 0.5);
+      }
+    }
+    // 9) 血条：精英 / 首领
     if (e.elite || e.boss) {
       const w = Math.max(42, rr * 2.2), h = 5;
-      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - w / 2, cy - rr - 12, w, h);
-      g.fillStyle = e.boss ? '#ffe08a' : '#ff9cc2'; g.fillRect(x - w / 2, cy - rr - 12, w * clamp(e.hp / e.maxHp, 0, 1), h);
+      const hy = cy - rr - 12;
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - w / 2, hy, w, h);
+      g.fillStyle = e.boss ? '#ffe08a' : '#ff9cc2';
+      g.fillRect(x - w / 2, hy, w * clamp(e.hp / e.maxHp, 0, 1), h);
+      // 首领破防易伤：青色易伤刻度
+      if (e.boss && e.weakT > 0) {
+        g.strokeStyle = '#7ee8f2'; g.lineWidth = 1.5;
+        g.strokeRect(x - w / 2 - 1.5, hy - 1.5, w + 3, h + 3);
+      }
     }
     if (e.stun > 0) {
       g.font = '12px sans-serif'; g.fillText('💫', x + rr * 0.8, cy - rr * 0.8);
@@ -2304,8 +2651,13 @@
       const bx = W / 2 - 190, by = 16;
       const def = BOSS_DEFS[boss.bossKey];
       g.fillStyle = '#fff'; g.font = 'bold 14px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText((def.name || '首领') + (boss.phase === 2 ? ' · 狂暴' : '') + '  ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W / 2, by + 7);
+      g.fillText((def.name || '首领') + (boss.phase >= 3 ? ' · 终阶' : boss.phase === 2 ? ' · 狂暴' : '') + '  ' + Math.ceil(boss.hp) + ' / ' + boss.maxHp, W / 2, by + 7);
       drawBar(g, bx, by + 18, 380, 13, boss.hp / boss.maxHp, 'rgba(7,12,28,.8)', def.color || '#ff6b6b', 'rgba(255,255,255,.7)');
+      // 破防易伤窗口提示
+      if (boss.weakT > 0) {
+        g.fillStyle = '#7ee8f2'; g.font = 'bold 12px "Microsoft YaHei",sans-serif';
+        g.fillText('破防易伤 ' + boss.weakT.toFixed(1) + 's', W / 2 + 208, by + 24);
+      }
       // 首领在屏幕外时画边缘指示箭头
       const camX = p.x - W / 2, camY = p.y - H / 2;
       const bsx = boss.x - camX, bsy = boss.y - camY;
@@ -2522,6 +2874,11 @@
     window.__gameHooks.survivor = function (action) {
       if (action === 'open') openUI();
       else if (action === 'close') closeUI();
+      // 仅本地或 ?dev=1 时暴露当前局，便于肉眼验证机制（线上返回 undefined）
+      else if (action === 'run') {
+        const dev = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.search.indexOf('dev=1') >= 0;
+        return dev ? run : undefined;
+      }
     };
     if (typeof window.__gameHookReady === 'function') {
       try { window.__gameHookReady('survivor'); } catch (e) {}
