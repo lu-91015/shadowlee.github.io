@@ -191,7 +191,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
             <span class="game-card-name">豆沙幸存者 · 同事合体</span>
             <span class="game-card-tag">幸存者</span>
           </span>
-          <span class="game-card-desc">10 分钟 5 节点：Shift 冲刺（带无敌帧与 3 张冲刺联动卡）、20 位随机首领、6 主题随机 5 个（各带区域事件）、封闭场地与障碍；32 张升级卡与更高道具掉落，红边敌方弹幕，幸存者独立榜单</span>
+          <span class="game-card-desc">10 分钟 5 节点：Shift 冲刺（带无敌帧与 3 张冲刺联动卡）、20 位随机首领（专属 2.5D 形象，推子蛮兽落石封场、终场时计冰霜地板减速）、6 主题随机 5 个（各带区域事件）、封闭场地与障碍；32 张升级卡（卡面 2.5D 图标）、技能与道具 2.5D 形象、更高道具掉落，红边敌方弹幕，幸存者独立榜单</span>
         </span>
         <span class="game-card-best" data-best-for="survivor"></span>
       </button>
@@ -702,4 +702,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-bamboo.js' | relative_url }}?v=2" defer></script>
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
 <script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=20" defer></script>
-<script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=10" defer></script>
+<script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=11" defer></script>
