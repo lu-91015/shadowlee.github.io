@@ -27,7 +27,7 @@
   // 参考 VS 的地面道具（鸡腿/时停/清屏/磁铁）与 Survivor.io 的补给/进化思路
   // ---------------------------------------------------------------------------
   const MAX_ITEM_SLOTS = 4;
-  const MAX_ITEM_DROPS = 12;
+  const MAX_ITEM_DROPS = 20;
   const ITEM_ORDER = ['magnet', 'milktea', 'mute', 'firework', 'shield', 'overdrive'];
   const ITEM_DEFS = {
     magnet: { name: '竹笋磁铁', short: '磁', icon: '🧲', color: '#8ef0a5', desc: '吸取场上全部竹笋和掉落物' },
@@ -40,7 +40,7 @@
 
   // 参考 HoloCure 道具/印章、VS 奥秘卡与 Brotato 道具池：在原有 6 张数值支援卡之外，
   // 补 6 张带机制差异的支援卡（额外竹笋、周期脉冲、减速、自动护盾、精英特攻、击杀回复）
-  const PASSIVE_ORDER = ['lamp', 'director', 'metronome', 'crit', 'thermos', 'earpiece', 'glowstick', 'amp', 'cooler', 'fuse', 'editor', 'coffee'];
+  const PASSIVE_ORDER = ['lamp', 'director', 'metronome', 'crit', 'thermos', 'earpiece', 'glowstick', 'amp', 'cooler', 'fuse', 'editor', 'coffee', 'dash_boots', 'dash_nova', 'dash_phase'];
   const PASSIVES = {
     lamp: {
       name: '补光灯', short: '灯', color: '#ffd166', max: 5,
@@ -95,6 +95,24 @@
     coffee: {
       name: '咖啡机', short: '咖', color: '#f7b267', max: 5,
       desc(level) { return '最大生命 +' + (level * 10) + '，每击杀 50 个敌人回复 1 点生命'; },
+    },
+    dash_boots: {
+      name: '追风滑板鞋', short: '滑', color: '#7ee8c8', max: 5,
+      desc(level) { return '冲刺冷却缩短 ' + (level * 10) + '%，冲刺距离 +' + (level * 6) + '%'; },
+    },
+    dash_nova: {
+      name: '破风残影', short: '影', color: '#ffd166', max: 5,
+      desc(level) {
+        const dmg = [0, 24, 34, 46, 60, 78][level] || 0, rad = [0, 96, 108, 120, 136, 152][level] || 0;
+        return '冲刺结束时释放残影冲击：对范围 ' + rad + ' 内敌人造成 ' + dmg + ' 伤害。';
+      },
+    },
+    dash_phase: {
+      name: '相位披风', short: '相', color: '#b39ddb', max: 5,
+      desc(level) {
+        const dmg = [0, 16, 22, 29, 37, 48][level] || 0;
+        return '冲刺可穿过障碍物与敌人；穿过敌人造成 ' + dmg + ' 伤害并减速 1.1 秒。';
+      },
     },
   };
 
@@ -514,6 +532,7 @@
         x: ARENA_W / 2, y: ARENA_H / 2, r: 16, hp: 120, maxHp: 120, speed: 218,
         level: 1, xp: 0, xpNext: xpNeed(1), pickup: 72, xpMult: 1,
         invuln: 0, hurtFlash: 0, facingX: 1, facingY: 0, overdrive: 0,
+        dashCd: 0, dashT: 0, dashVx: 0, dashVy: 0, dashHit: null,
       },
       upgrades: {}, passives: {}, weapons: {}, timers: {}, casts: {},
       node: 0, nodeChangedAt: 0, nodeTheme: 0, // 当前节点与最近换场时间（背景、小怪池随节点切换）
@@ -983,7 +1002,11 @@
           dropXp(run, e.x, e.y, e.xp || 60);
           const finalBoss = !!e.final || (!!BOSS_DEFS[e.bossKey] && !!BOSS_DEFS[e.bossKey].final);
           addPickup(run, e.x + 14, e.y, 'heal', finalBoss ? 40 : 24);
-          if (!finalBoss) spawnItemDrop(run, e.x + 26, e.y, pick(run, ITEM_ORDER));
+          if (!finalBoss) {
+            // 首领掉落 2 件一次性道具
+            spawnItemDrop(run, e.x + 26, e.y, pick(run, ITEM_ORDER));
+            spawnItemDrop(run, e.x - 22, e.y + 18, pick(run, ITEM_ORDER));
+          }
           addPulse(run, e.x, e.y, e.r * 3.2, e.color || '#fff', 0.5);
           if (finalBoss) finishRun(run, true);
           else {
@@ -1010,7 +1033,7 @@
           dropXp(run, e.x, e.y, e.xp || 1);
           if (e.elite) addPickup(run, e.x + 10, e.y, 'heal', 16);
           if (!e.summoned) {
-            const dropChance = e.elite ? 0.07 : 0.0008;
+            const dropChance = e.elite ? 0.24 : 0.003;
             if (rand(run) < dropChance) spawnItemDrop(run, e.x, e.y, pick(run, ITEM_ORDER));
           }
         }
@@ -2780,6 +2803,35 @@
     }
   }
 
+  // 冲刺（Shift）：短距离位移 + 无敌帧，冷却受滑板鞋影响
+  function dashStats(run) {
+    const lv = getPassive(run, 'dash_boots');
+    return { cd: 4.0 * (1 - Math.min(0.5, 0.1 * lv)), dist: 180 * (1 + 0.06 * lv), dur: 0.17 };
+  }
+  function tryDash(run, dx, dy) {
+    if (!run || run.stage !== 'playing') return false;
+    const p = run.player;
+    if (!p || p.dashCd > 0 || p.dashT > 0) return false;
+    let l = hypot(dx || 0, dy || 0);
+    if (l < 0.05) { dx = p.facingX || 1; dy = p.facingY || 0; l = hypot(dx, dy) || 1; }
+    dx /= l; dy /= l;
+    const st = dashStats(run);
+    p.dashT = st.dur;
+    p.dashVx = dx * st.dist / st.dur;
+    p.dashVy = dy * st.dist / st.dur;
+    p.dashCd = st.cd;
+    p.invuln = Math.max(p.invuln || 0, 0.34);
+    p.dashHit = new Set();
+    p.facingX = dx; p.facingY = dy;
+    addEffect(run, {
+      type: 'dash', x1: p.x, y1: p.y,
+      x2: clamp(p.x + dx * st.dist, p.r, ARENA_W - p.r),
+      y2: clamp(p.y + dy * st.dist, p.r, ARENA_H - p.r),
+      w: 18, color: '#8fd8ff', t: 0, dur: 0.22,
+    });
+    addPulse(run, p.x, p.y, 42, '#8fd8ff', 0.22);
+    return true;
+  }
   function step(run, dt, input) {
     if (!run || run.stage !== 'playing') return run;
     dt = Math.max(0, Math.min(0.05, Number(dt) || 0));
@@ -2789,17 +2841,53 @@
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
     if (p.hurtFlash > 0) p.hurtFlash = Math.max(0, p.hurtFlash - dt);
     if (p.overdrive > 0) p.overdrive = Math.max(0, p.overdrive - dt);
+    if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
     if (run.bulletFreeze > 0) run.bulletFreeze = Math.max(0, run.bulletFreeze - dt);
     const th = getPassive(run, 'thermos');
     if (th > 0 && p.hp > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 0.25 * th * dt);
-    // 移动（节拍器支援卡提高移速）
-    let ix = Number(input && input.x) || 0, iy = Number(input && input.y) || 0;
-    const il = hypot(ix, iy);
-    if (il > 1) { ix /= il; iy /= il; }
-    if (il > 0.01) {
-      const moveMult = 1 + 0.08 * getPassive(run, 'metronome');
-      moveEntity(run, p, ix * p.speed * moveMult * dt, iy * p.speed * moveMult * dt, p.r);
-      p.facingX = ix / Math.min(1, il); p.facingY = iy / Math.min(1, il);
+    // 冲刺位移（覆盖普通移动）或普通移动（节拍器支援卡提高移速）
+    if (p.dashT > 0) {
+      const phaseLv = getPassive(run, 'dash_phase');
+      moveEntity(run, p, p.dashVx * dt, p.dashVy * dt, p.r, { ignoreObs: phaseLv > 0 });
+      if (phaseLv > 0) {
+        const dmg = [0, 16, 22, 29, 37, 48][phaseLv];
+        const arr = run.enemies.slice();
+        for (let i = 0; i < arr.length; i++) {
+          const e = arr[i];
+          if (e.hp <= 0 || e.dead) continue;
+          if (!p.dashHit) p.dashHit = new Set();
+          if (p.dashHit.has(e.id)) continue;
+          if (dist2(e.x, e.y, p.x, p.y) <= (e.r + p.r + 22) * (e.r + p.r + 22)) {
+            p.dashHit.add(e.id);
+            damageEnemy(run, e, dmg);
+            if (!e.dead) {
+              e.chill = Math.max(e.chill || 0, 1.1);
+              e.chillF = Math.max(e.chillF || 0, 0.3);
+            }
+            if (run.stage !== 'playing') return run;
+          }
+        }
+      }
+      p.dashT -= dt;
+      if (p.dashT <= 0) {
+        p.dashT = 0; p.dashVx = 0; p.dashVy = 0;
+        const novaLv = getPassive(run, 'dash_nova');
+        if (novaLv > 0) {
+          const dmg = [0, 24, 34, 46, 60, 78][novaLv], rad = [0, 96, 108, 120, 136, 152][novaLv];
+          damageEnemiesInRadius(run, p.x, p.y, rad, dmg);
+          addPulse(run, p.x, p.y, rad, '#ffd166', 0.32);
+          if (run.stage !== 'playing') return run;
+        }
+      }
+    } else {
+      let ix = Number(input && input.x) || 0, iy = Number(input && input.y) || 0;
+      const il = hypot(ix, iy);
+      if (il > 1) { ix /= il; iy /= il; }
+      if (il > 0.01) {
+        const moveMult = 1 + 0.08 * getPassive(run, 'metronome');
+        moveEntity(run, p, ix * p.speed * moveMult * dt, iy * p.speed * moveMult * dt, p.r);
+        p.facingX = ix / Math.min(1, il); p.facingY = iy / Math.min(1, il);
+      }
     }
     // 首领排程（每局 5 个节点）
     for (let i = 0; i < run.schedule.length; i++) {
@@ -2881,7 +2969,7 @@
     ITEM_ORDER, ITEM_DEFS, PASSIVE_ORDER, PASSIVES, MAX_ITEM_SLOTS,
     createRun, step, chooseUpgrade, useItem, spawnItemDrop, snapshot, xpNeed, gainXp, finishRun,
     // 供测试/调试：直接驱动刷怪与伤害，不影响正常游戏路径
-    spawnEnemy, spawnBoss, spawnNormalAtEdge, damageEnemy, generateObstacles,
+    spawnEnemy, spawnBoss, spawnNormalAtEdge, damageEnemy, generateObstacles, tryDash, dashStats,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.SurvivorRogue = api;
@@ -2964,13 +3052,14 @@
       '  <div class="sv-stage">',
       '    <canvas id="sv-canvas" width="960" height="600"></canvas>',
       '    <div id="sv-stick" class="sv-stick" hidden><i></i></div>',
+      '    <button type="button" id="sv-dash-btn" class="sv-dash-btn" hidden>冲刺</button>',
       '    <div id="sv-choices" class="sv-overlay" hidden></div>',
       '    <div id="sv-result" class="sv-overlay" hidden></div>',
       '    <div id="sv-title" class="sv-overlay"></div>',
       '  </div>',
       '  <div id="sv-fusions" class="sv-fusions"></div>',
       '  <div id="sv-items" class="sv-items" hidden></div>',
-      '  <p class="game-tip">WASD / 方向键移动，手机触屏拖出摇杆；红边子弹是敌方弹幕，带障碍与墙壁的场地可按 4~7 使用道具</p>',
+      '  <p class="game-tip">WASD / 方向键移动，Shift 冲刺（手机点右下冲刺钮）；红边子弹是敌方弹幕，带障碍与墙壁的场地可按 4~7 使用道具</p>',
       '</div>',
     ].join('');
     return true;
@@ -2995,6 +3084,10 @@
       .sv-stick { position: absolute; z-index: 6; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); background: rgba(13,20,46,.38); pointer-events: none; }
       .sv-stick[hidden] { display: none !important; }
       .sv-stick i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255,255,255,.55); border: 2px solid rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.35); will-change: transform; }
+      .sv-dash-btn { position: absolute; right: 14px; bottom: 14px; z-index: 5; border: 2px solid #7ee8ff; border-radius: 999px; background: rgba(15, 26, 54, .88); color: #dff6ff; font: inherit; font-weight: 700; font-size: .86em; padding: 8px 16px; cursor: pointer; touch-action: manipulation; box-shadow: 0 4px 14px rgba(4,12,30,.5); }
+      .sv-dash-btn:hover:not(:disabled) { background: rgba(30, 52, 92, .95); }
+      .sv-dash-btn:disabled { opacity: .55; cursor: default; }
+      .sv-dash-btn[hidden] { display: none !important; }
       .sv-overlay { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(6, 10, 26, .72); color: #f4f7ff; overflow: auto; }
       .sv-overlay[hidden] { display: none !important; }
       .sv-panel { width: min(620px, 100%); text-align: center; }
@@ -3050,6 +3143,18 @@
   function updateHud(force) {
     if (!run) return;
     const p = run.player;
+    // 冲刺按钮（手机端可点；电脑按 Shift）
+    const dashBtn = $('sv-dash-btn');
+    if (dashBtn) {
+      if (run.stage !== 'playing') dashBtn.hidden = true;
+      else {
+        dashBtn.hidden = false;
+        const ready = p.dashCd <= 0 && p.dashT <= 0;
+        const label = ready ? '冲刺' : (p.dashCd > 0 ? '冲刺 ' + p.dashCd.toFixed(1) + 's' : '冲刺中');
+        if (dashBtn.textContent !== label) dashBtn.textContent = label;
+        dashBtn.disabled = !ready;
+      }
+    }
     const sig = [Math.floor(run.time), p.level, run.stats.kills, bestScore].join('|');
     if (force || sig !== lastHud) {
       lastHud = sig;
@@ -3120,6 +3225,17 @@
       });
     });
   }
+  function doDash() {
+    if (!run || run.stage !== 'playing') return;
+    const inp = readInput();
+    let dx = inp.x, dy = inp.y;
+    if (hypot(dx, dy) < 0.05) { dx = run.player.facingX || 1; dy = run.player.facingY || 0; }
+    if (tryDash(run, dx, dy)) {
+      lastHud = '';
+      updateHud(true);
+      draw();
+    }
+  }
   function useItemUI(index) {
     if (!run) return;
     const res = useItem(run, index);
@@ -3135,12 +3251,13 @@
   function showTitle() {
     const tEl = $('sv-title'); if (!tEl) return;
     tEl.hidden = false;
+    const dbTitle = $('sv-dash-btn'); if (dbTitle) dbTitle.hidden = true;
     $('sv-choices').hidden = true; $('sv-result').hidden = true;
     tEl.innerHTML =
       '<div class="sv-panel">' +
       '<h3>豆沙幸存者 · 同事合体</h3>' +
-      '<p>10 分钟 5 个节点：6 个主题场景随机抽 5 个，每节点随机 1 位首领（20 位：近战 / 远程 / 混合）。场地有墙与障碍，每个主题还有专属区域事件；红边子弹是敌方弹幕。</p>' +
-      '<div class="sv-title-line">升级三选一 = 合体卡 / 设备支援卡 12 张 / 技能武器卡 7 张（竹光剑·旋刃·回旋飞剑·连锁闪电·旋风斩·烈焰风暴·寒冰新星）</div>' +
+      '<p>10 分钟 5 个节点：6 个主题场景随机抽 5 个，每节点随机 1 位首领（20 位：近战 / 远程 / 混合）。Shift 冲刺带无敌帧，场地有墙、障碍与区域事件；红边子弹是敌方弹幕。</p>' +
+      '<div class="sv-title-line">升级三选一 = 合体卡 / 设备支援卡 15 张（含 3 张冲刺联动卡） / 技能武器卡 7 张（竹光剑·旋刃·回旋飞剑·连锁闪电·旋风斩·烈焰风暴·寒冰新星）</div>' +
       '<div class="sv-title-fusions">' + THEMES.map((n, i) => {
         return '<span style="color:' + n.accent + '">' + esc(n.name) + '</span>';
       }).join(' → ') + '（每局随机 5 个）' +
@@ -3187,6 +3304,7 @@
 
   function showChoices() {
     if (!run || run.stage !== 'levelup') return;
+    const dashBtn0 = $('sv-dash-btn'); if (dashBtn0) dashBtn0.hidden = true;
     const box = $('sv-choices'); if (!box) return;
     box.hidden = false;
     const choices = run.upgradeChoices || [];
@@ -3239,6 +3357,7 @@
     }
     updateHud(true);
     const box = $('sv-result'); if (!box) return;
+    const dbEl = $('sv-dash-btn'); if (dbEl) dbEl.hidden = true;
     const cEl = $('sv-choices'); if (cEl) cEl.hidden = true;
     const itemsEl = $('sv-items'); if (itemsEl) { itemsEl.hidden = true; itemsEl.innerHTML = ''; }
     lastItems = '';
@@ -4368,6 +4487,11 @@
       g.fillStyle = '#d7c4f7'; g.font = 'bold 12px "Microsoft YaHei",sans-serif';
       g.fillText('🛡 护盾 ×' + p.shield, 24, hpY - 10);
     }
+    // 冲刺状态（Shift / 手机按钮）
+    const dashReady = p.dashCd <= 0 && p.dashT <= 0;
+    g.fillStyle = dashReady ? '#7ee8ff' : '#8b9cc4';
+    g.font = 'bold 12px "Microsoft YaHei",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(dashReady ? '⚡ 冲刺就绪 (Shift)' : '⚡ 冲刺 ' + p.dashCd.toFixed(1) + 's', 18 + bw + 10, hpY + 8);
     // boss 血条
     let boss = null;
     for (let i = 0; i < run.enemies.length; i++) { const e = run.enemies[i]; if (e.boss && e.hp > 0 && !e.dead) { boss = e; break; } }
@@ -4533,6 +4657,10 @@
     if (window.LidoushaLeaderboard && typeof window.LidoushaLeaderboard.hasOverlay === 'function' && window.LidoushaLeaderboard.hasOverlay()) return;
     const code = e.code;
     if (e.key === 'Escape') return;
+    if (code === 'ShiftLeft' || code === 'ShiftRight') {
+      if (run && run.stage === 'playing') { e.preventDefault(); if (!e.repeat) doDash(); }
+      return;
+    }
     if (code === 'Enter' || code === 'Space') {
       if (!run && $('sv-title') && !$('sv-title').hidden) { e.preventDefault(); startRun(); return; }
       if (run && run.stage === 'result') { e.preventDefault(); startRun(); return; }
@@ -4592,6 +4720,14 @@
     uiBound = true;
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    const dashBtn = $('sv-dash-btn');
+    if (dashBtn) {
+      dashBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        try { dashBtn.blur(); } catch (err) {}
+        doDash();
+      });
+    }
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
