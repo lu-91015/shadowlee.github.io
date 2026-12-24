@@ -110,7 +110,7 @@
   const FUSIONS = {
     dousha: {
       name: '豆沙本尊', partner: '豆沙', skill: '竹笋连发', ultimate: '竹笋连发', short: '豆', color: '#7ee081',
-      max: 5, face: 'face-dousha.webp',
+      max: 5, face: 'sticker/dousha.webp',
       cd: [0, 0.78, 0.70, 0.64, 0.58, 0.50], dmg: [0, 12, 16, 20, 25, 31], count: [0, 1, 1, 2, 2, 3], pierce: [0, 0, 1, 1, 2, 3],
       desc(level) {
         return [
@@ -125,7 +125,7 @@
     },
     dongaili: {
       name: '豆沙 × 东爱璃', partner: '东爱璃', skill: '人形唢呐', ultimate: '全员合唱', short: '璃', color: '#ffd166',
-      max: 5, face: 'face-dongaili.webp',
+      max: 5, face: 'sticker/dongaili.webp',
       desc(level) {
         return [
           '',
@@ -139,7 +139,7 @@
     },
     xingxi: {
       name: '豆沙 × 星汐', partner: '星汐', skill: '山猪王冲撞', ultimate: '山猪王暴走', short: '汐', color: '#ff8a65',
-      max: 5, face: 'face-xingxi.webp',
+      max: 5, face: 'sticker/xingxi.webp',
       desc(level) {
         return [
           '',
@@ -153,7 +153,7 @@
     },
     limo: {
       name: '豆沙 × 礼墨', partner: '礼墨', skill: '社恐低气压', ultimate: '阳光女大形态', short: '墨', color: '#6ec6ff',
-      max: 5, face: 'face-limo.webp',
+      max: 5, face: 'sticker/limo.webp',
       desc(level) {
         return [
           '',
@@ -167,7 +167,7 @@
     },
     haruka: {
       name: '豆沙 × 白神遥', partner: '白神遥', skill: '海豹拍肚皮', ultimate: '黑魔遥觉醒', short: '遥', color: '#c792ea',
-      max: 5, face: 'face-haruka.webp',
+      max: 5, face: 'sticker/haruka.webp',
       desc(level) {
         return [
           '',
@@ -195,7 +195,7 @@
     },
     anwan: {
       name: '豆沙 × 安晚', partner: '安晚', skill: '心理侧写', ultimate: '读心暴击', short: '晚', color: '#b39ddb',
-      max: 5, face: 'face-anwan.webp',
+      max: 5, face: 'sticker/anwan.webp',
       desc(level) {
         return [
           '',
@@ -209,7 +209,7 @@
     },
     shengge: {
       name: '豆沙 × 笙歌', partner: '笙歌', skill: '高音连击', ultimate: '想你了牢塔', short: '歌', color: '#ffb74d',
-      max: 5, face: 'face-shengge.webp',
+      max: 5, face: 'sticker/shengge.webp',
       desc(level) {
         return [
           '',
@@ -237,7 +237,7 @@
     },
     qibao: {
       name: '豆沙 × 七宝', partner: '七宝', skill: '合影闪光', ultimate: '幸运合影', short: '七', color: '#ff9cc2',
-      max: 5, face: '',
+      max: 5, face: 'sticker/bao.webp',
       desc(level) {
         return [
           '',
@@ -1455,6 +1455,12 @@
     img.src = IMG_BASE + 'face-dousha.webp';
     return img;
   })();
+  // 豆沙全身立牌（2.5D 贴地小人）
+  const playerStandee = (function () {
+    const img = new Image();
+    img.src = IMG_BASE + 'standee/dousha-0.webp';
+    return img;
+  })();
   const companionImgs = {};
   function companionImg(file) {
     if (!file) return null;
@@ -1878,25 +1884,10 @@
     // 受击屏幕震动（只震世界层，HUD 保持稳定）
     if (run.shake > 0) g.translate((Math.random() - 0.5) * run.shake, (Math.random() - 0.5) * run.shake);
     // 记录豆沙轨迹，供合体同事排队跟随
-    followTrail.unshift({ x: p.x, y: p.y });
+    followTrail.unshift({ x: p.x, y: p.y, t: run.time });
     if (followTrail.length > 240) followTrail.length = 240;
-    // 网格
-    const grid = 80;
-    const ox = -((camX % grid) + grid) % grid;
-    const oy = -((camY % grid) + grid) % grid;
-    g.strokeStyle = COLORS.grid; g.lineWidth = 1;
-    g.beginPath();
-    for (let x = ox; x < W; x += grid) { g.moveTo(x, 0); g.lineTo(x, H); }
-    for (let y = oy; y < H; y += grid) { g.moveTo(0, y); g.lineTo(W, y); }
-    g.stroke();
-    // 竹林氛围小点
-    g.fillStyle = 'rgba(126,224,129,.07)';
-    for (let x = ox; x < W; x += grid * 2) {
-      for (let y = oy; y < H; y += grid * 2) {
-        const k = Math.floor((x + camX) / (grid * 2)) * 13 + Math.floor((y + camY) / (grid * 2)) * 7;
-        if ((k % 5) === 0) { g.beginPath(); g.arc(x + 34, y + 40, 4, 0, Math.PI * 2); g.fill(); }
-      }
-    }
+    // 石砖地面（离屏预渲染图案，随镜头平移）+ 暗角
+    drawFloor(g, W, H, camX, camY);
     // 考场区域
     for (let i = 0; i < run.zones.length; i++) {
       const z = run.zones[i];
@@ -1969,24 +1960,37 @@
       if (e.hp <= 0 || e.dead) continue;
       const ex = sx(e.x), ey = sy(e.y);
       if (ex < -120 || ex > W + 120 || ey < -120 || ey > H + 120) continue;
-      chars.push({ y: e.y, kind: 'e', e, x: ex, ey });
+      chars.push({ y: e.y + e.r * 0.8, kind: 'e', e, x: ex, ey });
     }
-    // 合体同事：排在豆沙身后跟随轨迹走（2.5D 跟班队列）
+    // 合体同事：紧贴豆沙身后排队跟随（按时间取轨迹点，帧率无关）
     const activeCols = FUSION_ORDER.filter((k) => k !== 'dousha' && (run.upgrades[k] || 0) > 0);
     if (activeCols.length !== compPts.length) compPts = [];
+    let trailIdx = 0;
     activeCols.forEach((k, i) => {
       const f = FUSIONS[k];
-      const idx = (i + 1) * 14;
+      // 身后 0.08s 起、每位再错开 0.065s
+      const want = run.time - (0.08 + i * 0.065);
       let tx, ty;
-      if (followTrail.length > idx) { tx = followTrail[idx].x; ty = followTrail[idx].y; }
-      else { tx = p.x - (p.facingX || 1) * (44 + i * 20); ty = p.y - (p.facingY || 0) * (44 + i * 20); }
+      while (trailIdx < followTrail.length - 1 && followTrail[trailIdx].t > want) trailIdx++;
+      if (followTrail.length > trailIdx + 1 && followTrail[0].t - followTrail[followTrail.length - 1].t > 0.05) {
+        tx = followTrail[trailIdx].x; ty = followTrail[trailIdx].y;
+      } else {
+        tx = p.x - (p.facingX || 1) * (34 + i * 12); ty = p.y - (p.facingY || 0) * (34 + i * 12);
+      }
+      // 沿移动方向垂直错开，排成豆沙身后的小队
+      let dx = p.x - tx, dy = p.y - ty;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.001) { dx /= len; dy /= len; }
+      else { dx = p.facingX || 1; dy = p.facingY || 0; }
+      const side = (i % 2 ? 1 : -1) * (16 + Math.floor(i / 2) * 12);
+      tx += -dy * side; ty += dx * side;
       let cp = compPts[i];
       if (!cp) { cp = compPts[i] = { x: tx, y: ty }; }
-      cp.x += (tx - cp.x) * 0.16;
-      cp.y += (ty - cp.y) * 0.16;
-      chars.push({ y: cp.y, kind: 'c', cp, f, i });
+      cp.x += (tx - cp.x) * 0.3;
+      cp.y += (ty - cp.y) * 0.3;
+      chars.push({ y: cp.y + COMP_H / 2, kind: 'c', cp, f, i });
     });
-    chars.push({ y: p.y, kind: 'p' });
+    chars.push({ y: p.y + PLAYER_H / 2, kind: 'p' });
     chars.sort((a, b) => a.y - b.y);
     for (let i = 0; i < chars.length; i++) {
       const c = chars[i];
@@ -2038,13 +2042,110 @@
     // 屏幕 UI：血条 / 经验条 / Boss 血条 / 提示
     drawCanvasHud(g, W, H);
   }
-  // 2.5D 阴影
-  function drawShadow(g, x, y, r) {
+  // ---- 2.5D 角色尺寸与贴地立牌 ----
+  const PLAYER_H = 76;   // 豆沙立牌高度
+  const COMP_H = 60;     // 跟班同事立牌高度
+  const standeeBoxes = new WeakMap();
+  // 立牌素材的有效内容包围盒（去掉四周透明留白），只算一次
+  function standeeBox(img) {
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    if (standeeBoxes.has(img)) return standeeBoxes.get(img);
+    let box = null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      let minX = c.width, minY = c.height, maxX = -1, maxY = -1;
+      for (let y = 0; y < c.height; y++) {
+        const row = y * c.width;
+        for (let xx = 0; xx < c.width; xx++) {
+          if (d[(row + xx) * 4 + 3] > 16) {
+            if (xx < minX) minX = xx;
+            if (xx > maxX) maxX = xx;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX >= 0) box = { sx: minX, sy: minY, sw: maxX - minX + 1, sh: maxY - minY + 1 };
+    } catch (err) { box = null; }
+    standeeBoxes.set(img, box);
+    return box;
+  }
+  // 以中心 (x, cy) 绘制立牌，返回是否成功
+  function drawStandee(g, img, x, cy, h) {
+    const box = standeeBox(img);
+    if (!box) return false;
+    const w = h * (box.sw / box.sh);
+    g.drawImage(img, box.sx, box.sy, box.sw, box.sh, x - w / 2, cy - h / 2, w, h);
+    return true;
+  }
+  // ---- 石砖地面（离屏预渲染一次） ----
+  const FLOOR_TILE = 64, FLOOR_N = 4;
+  let floorCanvas = null, floorPattern = null;
+  function shadeHex(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.min(255, Math.round(((n >> 16) & 255) * f));
+    const gg = Math.min(255, Math.round(((n >> 8) & 255) * f));
+    const b = Math.min(255, Math.round((n & 255) * f));
+    return 'rgb(' + r + ',' + gg + ',' + b + ')';
+  }
+  function buildFloor() {
+    const T = FLOOR_TILE, N = FLOOR_N;
+    const c = document.createElement('canvas');
+    c.width = T * N; c.height = T * N;
+    const x = c.getContext('2d');
+    x.fillStyle = '#333a4d'; x.fillRect(0, 0, T * N, T * N); // 砖缝
+    const base = ['#5b6379', '#545c72', '#616a80', '#575f75', '#5e667c', '#525a70'];
+    let seed = 20261224;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let ty = 0; ty < N; ty++) {
+      for (let tx = 0; tx < N; tx++) {
+        const px = tx * T + 2, py = ty * T + 2, w = T - 4, h = T - 4;
+        const col = base[(tx * 3 + ty * 5) % base.length];
+        const grd = x.createLinearGradient(px, py, px, py + h);
+        grd.addColorStop(0, shadeHex(col, 1.1));
+        grd.addColorStop(1, shadeHex(col, 0.88));
+        x.fillStyle = grd; x.fillRect(px, py, w, h);
+        for (let i = 0; i < 8; i++) { // 砖面斑点
+          x.fillStyle = rnd() > 0.5
+            ? 'rgba(255,255,255,' + (0.02 + rnd() * 0.05).toFixed(3) + ')'
+            : 'rgba(0,0,0,' + (0.03 + rnd() * 0.07).toFixed(3) + ')';
+          x.fillRect(px + rnd() * w, py + rnd() * h, 2 + rnd() * 6, 2 + rnd() * 4);
+        }
+        x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(px, py, w, 2);       // 顶亮边
+        x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(px, py + h - 3, w, 3);     // 底暗边
+      }
+    }
+    floorCanvas = c;
+    floorPattern = null;
+  }
+  function drawFloor(g, W, H, camX, camY) {
+    if (!floorCanvas) buildFloor();
+    if (!floorPattern) floorPattern = g.createPattern(floorCanvas, 'repeat');
+    const S = FLOOR_TILE * FLOOR_N;
+    const ox = -(((camX % S) + S) % S), oy = -(((camY % S) + S) % S);
     g.save();
-    g.fillStyle = 'rgba(4,8,22,.34)';
-    g.beginPath();
-    g.ellipse(x, y + r * 0.82, r * 0.95, Math.max(3, r * 0.36), 0, 0, Math.PI * 2);
-    g.fill();
+    g.translate(ox, oy);
+    g.fillStyle = floorPattern;
+    g.fillRect(-S, -S, W + S * 2, H + S * 2);
+    g.restore();
+    // 四周压暗，聚焦中心
+    const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.72);
+    vg.addColorStop(0, 'rgba(8,10,24,0)');
+    vg.addColorStop(1, 'rgba(8,10,24,.52)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  }
+  // 2.5D 贴地阴影（y 为脚底位置）
+  function drawShadow(g, x, y, rx) {
+    const ry = Math.max(3, rx * 0.34);
+    g.save();
+    g.fillStyle = 'rgba(4,8,22,.16)';
+    g.beginPath(); g.ellipse(x, y, rx * 1.22, ry * 1.3, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(4,8,22,.42)';
+    g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill();
     g.restore();
   }
   function dmgFontSize(v, crit) {
@@ -2062,14 +2163,19 @@
       const prog = clamp(d.t / d.dur, 0, 1);
       const alpha = prog < 0.65 ? 1 : 1 - (prog - 0.65) / 0.35;
       const size = dmgFontSize(d.v, d.crit);
+      // 出现瞬间放大再回落，打击感更强
+      const pop = 1 + 0.6 * Math.max(0, 1 - prog * 5);
       g.globalAlpha = alpha;
-      g.font = '900 ' + size + 'px "Microsoft YaHei", sans-serif';
-      const x = sx(d.x), y = sy(d.y) - prog * 18;
+      g.font = '900 ' + Math.round(size * pop) + 'px "Microsoft YaHei", sans-serif';
+      const x = sx(d.x), y = sy(d.y) - prog * 20;
       const label = (d.player ? '-' : '') + d.v + (d.crit ? '!' : '');
-      g.lineWidth = 4; g.strokeStyle = 'rgba(10,14,32,.85)';
+      g.lineWidth = Math.max(3, Math.round(size * 0.24));
+      g.strokeStyle = 'rgba(10,14,32,.9)';
+      if (d.crit) { g.shadowColor = 'rgba(255,180,60,.85)'; g.shadowBlur = 10; }
       g.strokeText(label, x, y);
-      g.fillStyle = d.player ? '#ff6b81' : (d.crit ? '#ffd166' : '#ffffff');
+      g.fillStyle = d.player ? '#ff5f7e' : (d.crit ? '#ffd166' : '#ffffff');
       g.fillText(label, x, y);
+      g.shadowBlur = 0;
     }
     g.restore();
   }
@@ -2077,10 +2183,13 @@
   function drawEnemy(g, e, x, y) {
     const rr = e.r * (e.pop > 0 ? 1 + 0.16 * e.pop : 1);
     const cy = y + Math.sin(run.time * 6 + (e.id % 97) * 0.65) * 1.6;
-    drawShadow(g, x, y, e.r);
+    drawShadow(g, x, y + e.r * 0.78, e.r * 0.92);
     g.save();
-    g.fillStyle = e.color; g.globalAlpha = 0.88;
+    g.fillStyle = e.color; g.globalAlpha = 0.92;
     g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.fill();
+    // 顶部高光，做出体积感
+    g.globalAlpha = 0.24; g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(x, cy - rr * 0.4, rr * 0.6, rr * 0.3, 0, 0, Math.PI * 2); g.fill();
     g.globalAlpha = 1; g.lineWidth = e.boss ? 4 : (e.elite ? 3 : 1.5); g.strokeStyle = e.boss ? '#fff2b2' : (e.elite ? '#ffe08a' : 'rgba(255,255,255,.5)');
     g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.stroke();
     if (e.flash > 0) {
@@ -2103,26 +2212,23 @@
     }
     g.restore();
   }
-  // 合体同事：跟在豆沙身后的 2.5D 跟班
+  // 合体同事：紧贴豆沙身后的 2.5D 跟班立牌
   function drawCompanion(g, x, y, f, i) {
-    const r = 13;
-    drawShadow(g, x, y, r);
-    const cy = y - 4 + Math.sin(run.time * 5 + i * 1.7) * 2;
     const img = companionImg(f.face);
+    const feetY = y + COMP_H / 2;
+    drawShadow(g, x, feetY, COMP_H * 0.26);
+    const bob = Math.sin(run.time * 5 + i * 1.7) * 1.6;
     g.save();
-    g.beginPath(); g.arc(x, cy, r, 0, Math.PI * 2);
-    if (img && img.complete && img.naturalWidth > 0) {
-      g.save(); g.clip();
-      const s = Math.min(img.naturalWidth, img.naturalHeight);
-      g.drawImage(img, (img.naturalWidth - s) / 2, 0, s, s, x - r, cy - r, r * 2, r * 2);
-      g.restore();
-    } else {
+    if (!drawStandee(g, img, x, y + bob, COMP_H)) {
+      // 素材未就绪：圆形头像兜底
+      const r = 15;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
       g.fillStyle = f.color; g.fill();
-      g.fillStyle = '#111a33'; g.font = 'bold 12px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(f.short, x, cy + 0.5);
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.8; g.stroke();
+      g.fillStyle = '#111a33'; g.font = 'bold 13px "Microsoft YaHei",sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(f.short, x, y + 0.5);
     }
-    g.beginPath(); g.arc(x, cy, r, 0, Math.PI * 2);
-    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.8; g.stroke();
     g.restore();
   }
   function drawTitleScene(g, W, H) {
@@ -2140,28 +2246,34 @@
   }
   function drawPlayer(g, p, x, y) {
     g.save();
-    drawShadow(g, x, y, 21);
+    const feetY = y + PLAYER_H / 2;
+    drawShadow(g, x, feetY, PLAYER_H * 0.26);
     g.translate(0, Math.sin(run.time * 6) * 1.6); // 走路浮动
+    // 豆沙全身立牌贴地站立
+    const ok = drawStandee(g, playerStandee, x, y, PLAYER_H);
+    if (!ok) {
+      g.beginPath(); g.arc(x, y, 21, 0, Math.PI * 2); g.fillStyle = '#ffe8b0'; g.fill();
+      g.lineWidth = 3; g.strokeStyle = p.invuln > 0 ? '#ffffff' : '#ffb8d2'; g.stroke();
+      g.save();
+      g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.clip();
+      if (faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
+        g.drawImage(faceImg, x - 17, y - 17, 34, 34);
+      } else {
+        g.fillStyle = '#7ee081'; g.fillRect(x - 17, y - 17, 34, 34);
+        g.fillStyle = '#152340'; g.font = 'bold 18px "Microsoft YaHei",sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('豆', x, y + 1);
+      }
+      g.restore();
+    }
     if ((p.shield || 0) > 0) {
-      g.strokeStyle = '#b39ddb'; g.lineWidth = 3; g.globalAlpha = 0.8;
-      g.beginPath(); g.arc(x, y, 27, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#b39ddb'; g.lineWidth = 3; g.globalAlpha = 0.85;
+      g.beginPath(); g.ellipse(x, y, PLAYER_H * 0.4, PLAYER_H * 0.46, 0, 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 1;
     }
-    if (p.hurtFlash > 0) { g.fillStyle = 'rgba(255,80,110,' + (0.35 * p.hurtFlash / 0.25) + ')'; g.beginPath(); g.arc(x, y, 34, 0, Math.PI * 2); g.fill(); }
-    g.beginPath(); g.arc(x, y, 21, 0, Math.PI * 2); g.fillStyle = '#ffe8b0'; g.fill();
-    g.lineWidth = 3; g.strokeStyle = p.invuln > 0 ? '#ffffff' : '#ffb8d2'; g.stroke();
-    g.save(); g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.clip();
-    if (faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
-      g.drawImage(faceImg, x - 17, y - 17, 34, 34);
-    } else {
-      g.fillStyle = '#7ee081'; g.fillRect(x - 17, y - 17, 34, 34);
-      g.fillStyle = '#152340'; g.font = 'bold 18px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('豆', x, y + 1);
+    if (p.hurtFlash > 0) {
+      g.fillStyle = 'rgba(255,80,110,' + (0.4 * p.hurtFlash / 0.25).toFixed(3) + ')';
+      g.beginPath(); g.ellipse(x, y, PLAYER_H * 0.44, PLAYER_H * 0.5, 0, 0, Math.PI * 2); g.fill();
     }
-    g.restore();
-    // 方向小箭头
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.arc(x + (p.facingX || 0) * 25, y + (p.facingY || 0) * 25, 4, 0, Math.PI * 2); g.fill();
     g.restore();
   }
   function drawBar(g, x, y, w, h, ratio, bg, fill, border) {
