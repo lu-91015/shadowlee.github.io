@@ -794,6 +794,11 @@
       angle: ang, hit: new Set(), dead: false, source: o.source || '',
     };
     run.projectiles.push(p);
+    // 发射动作：豆沙发射弹幕时立牌后坐 + 出膛闪光（视觉反馈，不影响判定）
+    if (run.player) {
+      run.player.castT = 0.18;
+      run.player.castAng = ang;
+    }
     return p;
   }
   function addBullet(run, x, y, angle, speed, dmg, r, color, life) {
@@ -1588,7 +1593,7 @@
       else { const a = rand(run) * Math.PI * 2; const rr = 80 + rand(run) * 160; x = p.x + Math.cos(a) * rr; y = p.y + Math.sin(a) * rr; }
       // 预判一点移动
       if (targets[i]) { x += (rand(run) - 0.5) * 24; y += (rand(run) - 0.5) * 24; }
-      run.zones.push({ x, y, r: radius, dmg, timer: 0.55, life: 0.55, color: FUSIONS.yuka.color, boss: lv >= 5 });
+      run.zones.push({ x, y, r: radius, dmg, timer: 0.55, life: 0.55, color: FUSIONS.yuka.color, boss: lv >= 5, kind: 'exam' });
     }
   }
   function triggerAnwan(run, lv) {
@@ -1725,7 +1730,7 @@
       const tgt = nearestEnemy(run, srcX, srcY, (e) => !visited.has(e.id) && hypot(e.x - srcX, e.y - srcY) <= range + e.r);
       if (!tgt) break;
       visited.add(tgt.id);
-      addEffect(run, { type: 'dash', x1: srcX, y1: srcY, x2: tgt.x, y2: tgt.y, w: 4, color: '#7ee8ff', t: 0, dur: 0.2 });
+      addEffect(run, { type: 'zap', x: srcX, y: srcY, x2: tgt.x, y2: tgt.y, w: 4, color: '#7ee8ff', t: 0, dur: 0.2, seed: tgt.id });
       addPulse(run, tgt.x, tgt.y, tgt.r + 12, '#7ee8ff', 0.16);
       damageEnemy(run, tgt, dmg);
       if (run.stage !== 'playing') return;
@@ -1819,6 +1824,12 @@
 
   function updateWeapons(run, dt) {
     const p = run.player;
+    // 发射动作 / 跟班施法动作的计时衰减
+    if (p.castT > 0) p.castT = Math.max(0, p.castT - dt);
+    if (run.compCast && run.compCast.t > 0) {
+      run.compCast.t = Math.max(0, run.compCast.t - dt);
+      if (run.compCast.t <= 0) run.compCast = null;
+    }
     // 功放音箱：固定周期的声波脉冲
     const ampLv = getPassive(run, 'amp');
     if (ampLv > 0) {
@@ -1907,7 +1918,11 @@
       let guard = 0;
       while (t <= 0 && guard++ < 5) {
         const trig = WEAPON_TRIGGER[key];
-        if (trig) trig(run, lv);
+        if (trig) {
+          // 跟班施法动作：触发时对应同事闪光 + 起跳
+          if (key !== 'dousha') run.compCast = { key, t: 0.3 };
+          trig(run, lv);
+        }
         t += (cdTable[lv] || cdTable[cdTable.length - 1] || 1) * cdMult(run);
         if (run.stage !== 'playing') return;
       }
@@ -3131,6 +3146,278 @@
     };
   }
 
+  const FUSION_ICON_KEYS = ['dousha', 'dongaili', 'xingxi', 'limo', 'haruka', 'yuka', 'anwan', 'shengge', 'rutice', 'qibao'];
+
+  // 小怪专属配件：按名牌身份补 2.5D 道具（弹幕条 / 回声弧 / 獠牙 / 翅膀 / 齿轮 …）
+  const MINION_PROP = {
+    // 回声前厅
+    danmu(g, x, cy, rr) {
+      // 弹幕：头顶飘过的两行弹幕条
+      g.fillStyle = 'rgba(255,255,255,.72)';
+      g.fillRect(x - rr * 0.7, cy - rr * 2.0, rr * 1.4, rr * 0.24);
+      g.fillRect(x - rr * 0.35, cy - rr * 1.62, rr * 1.05, rr * 0.22);
+    },
+    echo(g, x, cy, rr) {
+      // 回声：身侧两道回声弧
+      g.strokeStyle = 'rgba(255,255,255,.7)';
+      for (let k = 0; k < 2; k++) {
+        g.beginPath(); g.arc(x - rr * 0.9, cy, rr * (0.55 + k * 0.38), -0.95, 0.95); g.stroke();
+      }
+    },
+    howler(g, x, cy, rr) {
+      // 啸叫：面前的三道声浪
+      g.strokeStyle = 'rgba(255,255,255,.75)';
+      for (let k = 0; k < 3; k++) {
+        g.lineWidth = Math.max(1.5, rr * (0.14 - k * 0.03));
+        g.beginPath(); g.arc(x + rr * 1.0, cy - rr * 0.3, rr * (0.4 + k * 0.3), -1.0, 1.0); g.stroke();
+      }
+      g.lineWidth = Math.max(1.5, rr * 0.12);
+    },
+    mawlet(g, x, cy, rr) {
+      // 低音口：下缘两颗獠牙
+      g.fillStyle = '#fff6e8';
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(x + s * rr * 0.62, cy + rr * 0.5);
+        g.lineTo(x + s * rr * 0.86, cy + rr * 0.5);
+        g.lineTo(x + s * rr * 0.74, cy + rr * 0.92);
+        g.closePath(); g.fill();
+      }
+    },
+    wisp(g, x, cy, rr) {
+      // 啸叫灵：头顶一簇灵火
+      const fg = g.createLinearGradient(0, cy - rr * 2.1, 0, cy - rr * 1.35);
+      fg.addColorStop(0, 'rgba(255,255,255,.95)'); fg.addColorStop(1, 'rgba(255,214,163,.25)');
+      g.fillStyle = fg;
+      g.beginPath();
+      g.moveTo(x, cy - rr * 2.15);
+      g.quadraticCurveTo(x + rr * 0.4, cy - rr * 1.7, x + rr * 0.16, cy - rr * 1.35);
+      g.quadraticCurveTo(x, cy - rr * 1.5, x - rr * 0.16, cy - rr * 1.35);
+      g.quadraticCurveTo(x - rr * 0.4, cy - rr * 1.7, x, cy - rr * 2.15);
+      g.fill();
+    },
+    // 提词回廊
+    zi(g, x, cy, rr, feet) {
+      // 乱码字：脚下的下划线
+      g.strokeStyle = 'rgba(255,255,255,.65)';
+      g.lineWidth = Math.max(2, rr * 0.16);
+      g.beginPath(); g.moveTo(x - rr * 0.9, feet + rr * 0.2); g.lineTo(x + rr * 0.9, feet + rr * 0.2); g.stroke();
+      g.lineWidth = Math.max(1.5, rr * 0.12);
+    },
+    fenhao(g, x, cy, rr) {
+      // 标点：头顶的分号点尾
+      g.fillStyle = 'rgba(255,255,255,.8)';
+      g.beginPath(); g.arc(x + rr * 0.75, cy - rr * 1.45, rr * 0.16, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.8)';
+      g.beginPath(); g.moveTo(x + rr * 0.75, cy - rr * 1.15); g.quadraticCurveTo(x + rr * 1.05, cy - rr * 0.9, x + rr * 0.8, cy - rr * 0.68); g.stroke();
+    },
+    redpen(g, x, cy, rr) {
+      // 红笔：笔尖朝上的蘸墨笔头
+      g.fillStyle = '#ff5f6d';
+      g.beginPath();
+      g.moveTo(x, cy - rr * 1.95);
+      g.lineTo(x + rr * 0.3, cy - rr * 1.35);
+      g.lineTo(x - rr * 0.3, cy - rr * 1.35);
+      g.closePath(); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(x, cy - rr * 1.6, rr * 0.07, 0, Math.PI * 2); g.fill();
+    },
+    glyph(g, x, cy, rr) {
+      // 符咒：头顶的方符
+      g.fillStyle = '#ffe08a';
+      g.fillRect(x - rr * 0.36, cy - rr * 1.95, rr * 0.72, rr * 0.95);
+      g.strokeStyle = '#c25b3a'; g.lineWidth = Math.max(1.2, rr * 0.09);
+      g.strokeRect(x - rr * 0.36, cy - rr * 1.95, rr * 0.72, rr * 0.95);
+      g.beginPath();
+      g.moveTo(x - rr * 0.18, cy - rr * 1.75); g.lineTo(x + rr * 0.18, cy - rr * 1.75);
+      g.moveTo(x, cy - rr * 1.75); g.lineTo(x, cy - rr * 1.5);
+      g.moveTo(x - rr * 0.18, cy - rr * 1.3); g.lineTo(x + rr * 0.18, cy - rr * 1.3);
+      g.stroke();
+    },
+    // 断线机房
+    packet(g, x, cy, rr) {
+      // 数据包：身侧拖尾的两个比特方块
+      g.fillStyle = 'rgba(120,240,255,.8)';
+      g.fillRect(x - rr * 1.7, cy - rr * 0.7, rr * 0.34, rr * 0.34);
+      g.fillRect(x - rr * 2.1, cy - rr * 0.2, rr * 0.26, rr * 0.26);
+    },
+    wenhao(g, x, cy, rr) {
+      // 问号：环绕身体的不确定虚线圈
+      g.strokeStyle = 'rgba(255,255,255,.55)';
+      g.setLineDash([5, 6]); g.lineDashOffset = -run.time * 14;
+      g.beginPath(); g.ellipse(x, cy, rr * 1.28, rr * 1.18, 0, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+    },
+    spark(g, x, cy, rr) {
+      // 火花：头顶的闪电
+      g.fillStyle = '#fff2a8';
+      g.beginPath();
+      g.moveTo(x + rr * 0.1, cy - rr * 2.1);
+      g.lineTo(x - rr * 0.35, cy - rr * 1.5);
+      g.lineTo(x - rr * 0.02, cy - rr * 1.5);
+      g.lineTo(x - rr * 0.2, cy - rr * 0.95);
+      g.lineTo(x + rr * 0.38, cy - rr * 1.62);
+      g.lineTo(x + rr * 0.05, cy - rr * 1.62);
+      g.closePath(); g.fill();
+    },
+    drop(g, x, cy, rr) {
+      // 丢包：头顶悬着的水滴
+      g.fillStyle = 'rgba(159,232,245,.9)';
+      g.beginPath();
+      g.moveTo(x, cy - rr * 2.1);
+      g.quadraticCurveTo(x + rr * 0.34, cy - rr * 1.6, x + rr * 0.34, cy - rr * 1.4);
+      g.arc(x, cy - rr * 1.4, rr * 0.34, 0, Math.PI);
+      g.quadraticCurveTo(x - rr * 0.34, cy - rr * 1.6, x, cy - rr * 2.1);
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.2; g.stroke();
+    },
+    coil(g, x, cy, rr) {
+      // 线圈：身侧的两道螺旋
+      g.strokeStyle = 'rgba(110,231,255,.85)';
+      for (let k = 0; k < 2; k++) {
+        g.beginPath();
+        g.arc(x + rr * 0.9, cy - rr * 0.5, rr * (0.45 + k * 0.3), -2.2, 1.1);
+        g.stroke();
+      }
+    },
+    // 混音熔炉
+    yin(g, x, cy, rr) {
+      // 音符：头顶右侧的八分音符
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = Math.max(1.6, rr * 0.13);
+      g.beginPath(); g.moveTo(x + rr * 0.7, cy - rr * 1.25); g.lineTo(x + rr * 0.7, cy - rr * 1.95); g.stroke();
+      g.beginPath(); g.moveTo(x + rr * 0.7, cy - rr * 1.95); g.quadraticCurveTo(x + rr * 1.15, cy - rr * 1.8, x + rr * 1.05, cy - rr * 1.4); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      g.beginPath(); g.ellipse(x + rr * 0.45, cy - rr * 1.2, rr * 0.24, rr * 0.18, -0.3, 0, Math.PI * 2); g.fill();
+    },
+    xuan(g, x, cy, rr) {
+      // 旋钮：头顶右侧的刻度盘 + 指针
+      g.strokeStyle = 'rgba(255,255,255,.75)';
+      g.beginPath(); g.arc(x + rr * 0.85, cy - rr * 1.5, rr * 0.42, Math.PI * 0.9, Math.PI * 2.15); g.stroke();
+      g.lineWidth = Math.max(1.8, rr * 0.14);
+      g.beginPath();
+      g.moveTo(x + rr * 0.85, cy - rr * 1.5);
+      g.lineTo(x + rr * 0.85 + Math.cos(run.time * 2 + rr) * rr * 0.36, cy - rr * 1.5 + Math.sin(run.time * 2 + rr) * rr * 0.36);
+      g.stroke();
+      g.lineWidth = Math.max(1.5, rr * 0.12);
+    },
+    fader(g, x, cy, rr) {
+      // 推子：身侧的竖直滑轨 + 推钮
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = Math.max(2, rr * 0.14);
+      g.beginPath(); g.moveTo(x - rr * 1.45, cy - rr * 1.0); g.lineTo(x - rr * 1.45, cy + rr * 0.6); g.stroke();
+      g.fillStyle = '#ff7aa8';
+      const ky = cy - rr * 0.2 + Math.sin(run.time * 1.6 + rr) * rr * 0.5;
+      g.fillRect(x - rr * 1.68, ky - rr * 0.16, rr * 0.46, rr * 0.32);
+    },
+    disc(g, x, cy, rr) {
+      // 唱片：身体外圈的纹路环 + 中心标
+      g.strokeStyle = 'rgba(255,255,255,.55)';
+      g.lineWidth = Math.max(1.2, rr * 0.08);
+      g.beginPath(); g.ellipse(x, cy, rr * 1.22, rr * 1.1, 0, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([4, 7]); g.lineDashOffset = run.time * 12;
+      g.beginPath(); g.ellipse(x, cy, rr * 1.1, rr * 1.0, 0, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+    },
+    sub(g, x, cy, rr) {
+      // 震动：身侧的扬声器声浪
+      g.strokeStyle = 'rgba(255,95,158,.9)';
+      for (let k = 0; k < 3; k++) {
+        g.lineWidth = Math.max(1.5, rr * (0.13 - k * 0.03));
+        g.beginPath(); g.arc(x - rr * 1.0, cy + rr * 0.2, rr * (0.35 + k * 0.3), -1.1, 1.1); g.stroke();
+      }
+      g.lineWidth = Math.max(1.5, rr * 0.12);
+    },
+    // 午夜舞台
+    e(g, x, cy, rr) {
+      // 飞蛾：背后的两片翅膀
+      g.fillStyle = 'rgba(255,241,196,.85)';
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        g.ellipse(x + s * rr * 1.05, cy - rr * 0.7, rr * 0.55, rr * 0.42, s * 0.5, 0, Math.PI * 2);
+        g.fill();
+      }
+    },
+    ying(g, x, cy, rr, feet) {
+      // 影子：脚边拖出的暗色尖影
+      g.fillStyle = 'rgba(20,16,52,.6)';
+      for (let k = -1; k <= 1; k++) {
+        g.beginPath();
+        g.moveTo(x + k * rr * 0.55 - rr * 0.3, feet - rr * 0.1);
+        g.lineTo(x + k * rr * 0.55 + rr * 0.3, feet - rr * 0.1);
+        g.lineTo(x + k * rr * 0.7, feet + rr * 0.42);
+        g.closePath(); g.fill();
+      }
+    },
+    curtain(g, x, cy, rr) {
+      // 幕布：头顶的波浪帷幔
+      g.fillStyle = 'rgba(179,136,255,.9)';
+      g.beginPath();
+      g.moveTo(x - rr * 1.1, cy - rr * 1.25);
+      for (let k = 0; k < 4; k++) {
+        const x0 = x - rr * 1.1 + k * rr * 0.55;
+        g.quadraticCurveTo(x0 + rr * 0.275, cy - rr * (k % 2 ? 1.85 : 1.6), x0 + rr * 0.55, cy - rr * 1.25);
+      }
+      g.lineTo(x + rr * 1.1, cy - rr * 1.55);
+      g.lineTo(x - rr * 1.1, cy - rr * 1.55);
+      g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.2; g.stroke();
+    },
+    glare(g, x, cy, rr) {
+      // 眩光：头顶放射的短光线
+      g.strokeStyle = 'rgba(255,229,138,.9)';
+      for (let k = 0; k < 7; k++) {
+        const a = -Math.PI * 0.95 + k * (Math.PI * 0.9 / 6);
+        g.beginPath();
+        g.moveTo(x + Math.cos(a) * rr * 1.2, cy - rr * 0.5 + Math.sin(a) * rr * 1.2);
+        g.lineTo(x + Math.cos(a) * rr * 1.6, cy - rr * 0.5 + Math.sin(a) * rr * 1.6);
+        g.stroke();
+      }
+    },
+    // 下播钟楼
+    zhen(g, x, cy, rr) {
+      // 指针：头顶的时针 + 轴心
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = Math.max(2, rr * 0.15);
+      g.beginPath(); g.moveTo(x, cy - rr * 1.3); g.lineTo(x + rr * 0.5, cy - rr * 1.95); g.stroke();
+      g.fillStyle = '#7ee8f2';
+      g.beginPath(); g.arc(x, cy - rr * 1.3, rr * 0.16, 0, Math.PI * 2); g.fill();
+    },
+    ling(g, x, cy, rr) {
+      // 铃铛：罩住天线的铃身 + 底沿
+      g.fillStyle = 'rgba(77,208,225,.9)';
+      g.beginPath();
+      g.moveTo(x - rr * 0.85, cy - rr * 0.95);
+      g.quadraticCurveTo(x, cy - rr * 2.1, x + rr * 0.85, cy - rr * 0.95);
+      g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.4; g.stroke();
+      g.fillStyle = '#ffe08a';
+      g.beginPath(); g.arc(x, cy - rr * 0.8, rr * 0.16, 0, Math.PI * 2); g.fill();
+    },
+    gear(g, x, cy, rr) {
+      // 齿轮：身体外圈的齿
+      g.fillStyle = shadeHex('#ffd166', 0.9);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + run.time * 0.6;
+        const cxk = x + Math.cos(a) * rr * 1.12, cyk = cy + Math.sin(a) * rr * 1.12;
+        g.save();
+        g.translate(cxk, cyk); g.rotate(a + Math.PI / 2);
+        g.beginPath(); g.rect(-rr * 0.16, -rr * 0.14, rr * 0.32, rr * 0.28); g.fill();
+        g.restore();
+      }
+    },
+    scythe(g, x, cy, rr) {
+      // 镰刀：身侧的弯刃 + 短柄
+      g.strokeStyle = '#8a5a3b'; g.lineWidth = Math.max(2.4, rr * 0.18); g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x - rr * 1.0, cy + rr * 0.55);
+      g.lineTo(x - rr * 1.35, cy - rr * 0.75);
+      g.stroke();
+      g.strokeStyle = '#f2f6ff'; g.lineWidth = Math.max(2.4, rr * 0.17);
+      g.beginPath();
+      g.moveTo(x - rr * 1.35, cy - rr * 0.75);
+      g.quadraticCurveTo(x - rr * 0.55, cy - rr * 1.35, x + rr * 0.35, cy - rr * 1.15);
+      g.stroke();
+      g.lineCap = 'round';
+    },
+  };
   const api = {
     VIEW_W, VIEW_H, FINAL_BOSS_TIME, BOSS_TIMES, ARENA_W, ARENA_H,
     BOSS_DEFS, ALL_BOSSES, THEMES, BOSS_SLOT_MULT, WEAPON_ORDER, WEAPONS,
@@ -3140,6 +3427,8 @@
     // 供测试/调试：直接驱动刷怪与伤害，不影响正常游戏路径
     spawnEnemy, spawnBoss, spawnNormalAtEdge, damageEnemy, generateObstacles, tryDash, dashStats,
     damageObstacle, spawnRockObstacle, hurtRocksInRadius, hurtRocksInCone, rockAt,
+    // 供测试/调试：2.5D 形象覆盖清单（小怪配件 / 合体卡图标）
+    MINION_PROP, FUSION_ICON_KEYS,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.SurvivorRogue = api;
@@ -3475,6 +3764,272 @@
   }
 
   // ---------- 卡牌 2.5D 形象：升级三选一的卡面图标（canvas 立体绘制） ----------
+  // 合体卡专属图标：按技能描述画出对应形象（竹笋 / 唢呐 / 冲撞 / 低气压 / 拍肚皮 / 考场 / 读心 / 高音 / 鸽鸽 / 合影）
+  function drawFusionIcon(g, key, cx, cy, color) {
+    const shadow = (rx, ry, dy) => {
+      g.fillStyle = 'rgba(4,8,22,.42)';
+      g.beginPath(); g.ellipse(cx, cy + (dy == null ? 28 : dy), rx, ry, 0, 0, Math.PI * 2); g.fill();
+    };
+    const bambooAt = (bx, by, sc, rot) => {
+      g.save(); g.translate(bx, by); g.rotate(rot); g.scale(sc, sc);
+      const bg = g.createLinearGradient(-9, 0, 13, 0);
+      bg.addColorStop(0, '#5aa832'); bg.addColorStop(0.55, '#9ee86a'); bg.addColorStop(1, '#e6ffb8');
+      g.fillStyle = bg;
+      g.beginPath(); g.moveTo(13, 0); g.quadraticCurveTo(2, -6.5, -8, -5.5); g.lineTo(-10, 0); g.lineTo(-8, 5.5); g.quadraticCurveTo(2, 6.5, 13, 0); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.2; g.stroke();
+      g.fillStyle = '#6fbf3f';
+      g.beginPath(); g.moveTo(-9, -2); g.lineTo(-15, -6.5); g.lineTo(-9.5, 0.5); g.closePath(); g.fill();
+      g.restore();
+    };
+    switch (key) {
+      case 'dousha': {
+        // 竹笋连发：两枚竹笋 + 速度线
+        shadow(30, 9, 30);
+        g.strokeStyle = 'rgba(126,224,129,.6)'; g.lineWidth = 3; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(cx - 40, cy + 6); g.lineTo(cx - 20, cy + 6); g.moveTo(cx - 44, cy + 16); g.lineTo(cx - 28, cy + 16); g.stroke();
+        bambooAt(cx - 4, cy - 6, 1.7, -0.18);
+        bambooAt(cx + 8, cy + 16, 1.4, 0.12);
+        return true;
+      }
+      case 'dongaili': {
+        // 人形唢呐：喇叭口 + 扩散声波
+        shadow(28, 9, 30);
+        for (let k = 0; k < 3; k++) {
+          g.globalAlpha = 0.95 - k * 0.26;
+          g.strokeStyle = k === 1 ? '#ffffff' : color; g.lineWidth = 4 - k;
+          g.beginPath(); g.arc(cx + 4, cy + 4, 14 + k * 9, -1.0, 1.0); g.stroke();
+        }
+        g.globalAlpha = 1;
+        const hg = g.createLinearGradient(cx - 34, 0, cx - 6, 0);
+        hg.addColorStop(0, '#8a5a3b'); hg.addColorStop(1, '#ffe9b0');
+        g.fillStyle = hg;
+        g.beginPath(); g.moveTo(cx - 6, cy - 6); g.lineTo(cx - 34, cy - 17); g.lineTo(cx - 34, cy + 25); g.lineTo(cx - 6, cy + 14); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.8; g.stroke();
+        g.fillStyle = '#5aa832'; g.fillRect(cx - 10, cy - 4, 5, 16);
+        return true;
+      }
+      case 'xingxi': {
+        // 山猪王冲撞：猪鼻 + 冲撞速度线
+        shadow(30, 9, 30);
+        g.strokeStyle = 'rgba(255,138,101,.7)'; g.lineWidth = 4; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(cx - 42, cy - 8); g.lineTo(cx - 18, cy - 8); g.moveTo(cx - 46, cy + 4); g.lineTo(cx - 24, cy + 4); g.stroke();
+        g.save(); g.translate(cx + 6, cy + 2); g.rotate(0.12);
+        const sg = g.createRadialGradient(-6, -8, 3, 0, 0, 28);
+        sg.addColorStop(0, shadeHex(color, 1.4)); sg.addColorStop(1, shadeHex(color, 0.75));
+        g.fillStyle = sg;
+        g.beginPath(); g.ellipse(0, 0, 26, 22, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.stroke();
+        // 猪鼻
+        g.fillStyle = shadeHex(color, 1.5);
+        g.beginPath(); g.ellipse(6, 6, 12, 9, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(90,30,20,.55)'; g.lineWidth = 1.6; g.stroke();
+        g.fillStyle = '#7a2e33';
+        g.beginPath(); g.ellipse(2, 6, 2.2, 3.2, 0, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.ellipse(10, 6, 2.2, 3.2, 0, 0, Math.PI * 2); g.fill();
+        // 眼睛
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(-8, -6, 5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#141a33';
+        g.beginPath(); g.arc(-6.6, -6, 2.4, 0, Math.PI * 2); g.fill();
+        g.restore();
+        return true;
+      }
+      case 'limo': {
+        // 社恐低气压：乌云 + 下垂雨点
+        shadow(28, 9, 30);
+        const cg = g.createLinearGradient(0, cy - 26, 0, cy + 6);
+        cg.addColorStop(0, '#6f86c9'); cg.addColorStop(1, '#3d4f8f');
+        g.fillStyle = cg;
+        g.beginPath();
+        g.arc(cx - 12, cy - 6, 13, Math.PI * 0.9, Math.PI * 1.9);
+        g.arc(cx + 2, cy - 14, 15, Math.PI * 1.1, Math.PI * 2.05);
+        g.arc(cx + 18, cy - 5, 12, Math.PI * 1.2, Math.PI * 0.5);
+        g.lineTo(cx - 22, cy + 4);
+        g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 1.6; g.stroke();
+        for (let k = 0; k < 4; k++) {
+          g.strokeStyle = '#8fb8ff'; g.lineWidth = 2.4; g.lineCap = 'round';
+          const dx = cx - 18 + k * 12;
+          g.beginPath(); g.moveTo(dx, cy + 10); g.lineTo(dx - 2, cy + 22 + (k % 2) * 5); g.stroke();
+        }
+        return true;
+      }
+      case 'haruka': {
+        // 海豹拍肚皮：圆肚 + 拍击涟漪
+        shadow(28, 9, 30);
+        const bgd = g.createRadialGradient(cx - 8, cy - 12, 4, cx, cy + 4, 30);
+        bgd.addColorStop(0, '#ffffff'); bgd.addColorStop(1, '#b9c6e8');
+        g.fillStyle = bgd;
+        g.beginPath(); g.ellipse(cx, cy + 2, 26, 24, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2; g.stroke();
+        // 肚皮高光
+        g.fillStyle = 'rgba(255,255,255,.75)';
+        g.beginPath(); g.ellipse(cx + 2, cy + 8, 15, 13, 0, 0, Math.PI * 2); g.fill();
+        // 眼睛 + 鳍
+        g.fillStyle = '#141a33';
+        g.beginPath(); g.arc(cx - 9, cy - 8, 3, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(cx + 9, cy - 8, 3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#93a5d6';
+        g.beginPath(); g.ellipse(cx - 24, cy + 2, 8, 5, -0.6, 0, Math.PI * 2); g.fill();
+        // 拍击涟漪
+        g.strokeStyle = 'rgba(199,146,234,.9)'; g.lineWidth = 2.4;
+        for (let k = 0; k < 3; k++) {
+          g.globalAlpha = 0.9 - k * 0.25;
+          g.beginPath(); g.arc(cx + 20, cy + 12, 8 + k * 7, -0.9, 0.9); g.stroke();
+        }
+        g.globalAlpha = 1;
+        return true;
+      }
+      case 'yuka': {
+        // 期末考场：课桌 + 考卷
+        shadow(30, 9, 30);
+        // 桌面
+        const dg = g.createLinearGradient(0, cy - 4, 0, cy + 18);
+        dg.addColorStop(0, '#e8b98a'); dg.addColorStop(1, '#a5713f');
+        g.fillStyle = dg;
+        g.beginPath();
+        g.moveTo(cx - 34, cy + 2); g.lineTo(cx + 30, cy - 8);
+        g.lineTo(cx + 34, cy + 8); g.lineTo(cx - 30, cy + 18);
+        g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 1.6; g.stroke();
+        // 桌腿
+        g.strokeStyle = '#7d5230'; g.lineWidth = 4;
+        g.beginPath(); g.moveTo(cx - 24, cy + 16); g.lineTo(cx - 26, cy + 34); g.moveTo(cx + 24, cy + 8); g.lineTo(cx + 27, cy + 27); g.stroke();
+        // 考卷
+        g.save(); g.translate(cx - 2, cy - 6); g.rotate(-0.16);
+        g.fillStyle = '#fffdf5';
+        g.beginPath(); g.rect(-19, -14, 38, 27); g.fill();
+        g.strokeStyle = 'rgba(240,98,146,.9)'; g.lineWidth = 1.6; g.stroke();
+        g.strokeStyle = 'rgba(90,120,180,.6)'; g.lineWidth = 1.2;
+        for (let k = 0; k < 3; k++) {
+          g.beginPath(); g.moveTo(-13, -7 + k * 7); g.lineTo(k === 2 ? 2 : 13, -7 + k * 7); g.stroke();
+        }
+        g.strokeStyle = '#ff4d6d'; g.lineWidth = 1.8;
+        g.beginPath(); g.moveTo(4, 4); g.lineTo(9, 9); g.lineTo(16, -2); g.stroke();
+        g.restore();
+        return true;
+      }
+      case 'anwan': {
+        // 心理侧写：睁眼 + 侧写虚线
+        shadow(28, 9, 30);
+        g.setLineDash([5, 5]); g.lineDashOffset = -16;
+        g.strokeStyle = 'rgba(179,157,219,.85)'; g.lineWidth = 2.4;
+        g.beginPath(); g.arc(cx, cy, 33, -2.4, 0.9); g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.moveTo(cx - 30, cy); g.quadraticCurveTo(cx, cy - 24, cx + 32, cy); g.quadraticCurveTo(cx, cy + 24, cx - 30, cy); g.closePath(); g.fill();
+        g.strokeStyle = color; g.lineWidth = 2.6; g.stroke();
+        g.fillStyle = color;
+        g.beginPath(); g.arc(cx + 5, cy, 13, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#141a33';
+        g.beginPath(); g.arc(cx + 9, cy, 6.5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(cx + 3, cy - 5, 3.4, 0, Math.PI * 2); g.fill();
+        return true;
+      }
+      case 'shengge': {
+        // 高音连击：麦克风 + 扩散高音环
+        shadow(28, 9, 30);
+        for (let k = 0; k < 3; k++) {
+          g.globalAlpha = 0.9 - k * 0.26;
+          g.strokeStyle = k === 1 ? '#ffffff' : color; g.lineWidth = 3.6 - k;
+          g.beginPath(); g.arc(cx + 8, cy - 4, 15 + k * 9, -1.1, 1.1); g.stroke();
+        }
+        g.globalAlpha = 1;
+        g.save(); g.translate(cx - 12, cy + 2); g.rotate(-0.35);
+        const mg = g.createLinearGradient(-8, -20, 8, 0);
+        mg.addColorStop(0, '#ffffff'); mg.addColorStop(1, '#9aa4c2');
+        g.fillStyle = mg;
+        g.beginPath(); g.ellipse(0, -10, 11, 13, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(20,26,51,.6)'; g.lineWidth = 1.6; g.stroke();
+        g.strokeStyle = '#5b6485'; g.lineWidth = 1;
+        g.beginPath(); g.arc(0, -10, 7, -0.6, 1.9); g.stroke();
+        g.fillStyle = '#3d4463';
+        g.fillRect(-4, 2, 8, 12);
+        g.fillStyle = '#2b3150';
+        g.beginPath(); g.roundRect ? g.roundRect(-8, 12, 16, 7, 3) : g.rect(-8, 12, 16, 7); g.fill();
+        g.restore();
+        return true;
+      }
+      case 'rutice': {
+        // 鸽鸽上线：小白鸽 + 连环吊针
+        shadow(28, 9, 30);
+        // 吊针（斜穿）
+        g.save(); g.translate(cx + 14, cy - 14); g.rotate(0.8);
+        g.fillStyle = '#eafcff'; g.fillRect(-3, -16, 6, 20);
+        g.strokeStyle = color; g.lineWidth = 1.4; g.strokeRect(-3, -16, 6, 20);
+        g.fillStyle = color; g.fillRect(-5, -19, 10, 4);
+        g.strokeStyle = '#ffffff'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(0, 4); g.lineTo(0, 16); g.stroke();
+        g.restore();
+        // 白鸽
+        const pg = g.createRadialGradient(cx - 8, cy - 10, 3, cx, cy + 2, 26);
+        pg.addColorStop(0, '#ffffff'); pg.addColorStop(1, '#cfd8ea');
+        g.fillStyle = pg;
+        g.beginPath(); g.ellipse(cx - 2, cy + 4, 24, 17, -0.15, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 1.8; g.stroke();
+        // 翅膀
+        g.fillStyle = '#e3e9f6';
+        g.beginPath(); g.ellipse(cx - 6, cy + 3, 13, 9, -0.5, 0, Math.PI * 2); g.fill();
+        // 头 + 喙 + 眼
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(cx + 17, cy - 8, 9, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 1.6; g.stroke();
+        g.fillStyle = '#ffb35c';
+        g.beginPath(); g.moveTo(cx + 25, cy - 9); g.lineTo(cx + 33, cy - 6); g.lineTo(cx + 25, cy - 4); g.closePath(); g.fill();
+        g.fillStyle = '#141a33';
+        g.beginPath(); g.arc(cx + 19, cy - 10, 2.2, 0, Math.PI * 2); g.fill();
+        // 尾羽
+        g.fillStyle = '#e3e9f6';
+        g.beginPath(); g.moveTo(cx - 24, cy + 2); g.lineTo(cx - 36, cy - 4); g.lineTo(cx - 24, cy + 9); g.closePath(); g.fill();
+        return true;
+      }
+      case 'qibao': {
+        // 合影闪光：拍立得相机 + 闪光星芒
+        shadow(30, 9, 30);
+        // 闪光星芒
+        const fl = g.createRadialGradient(cx + 4, cy - 22, 2, cx + 4, cy - 22, 30);
+        fl.addColorStop(0, 'rgba(255,255,255,.98)'); fl.addColorStop(0.4, 'rgba(255,214,231,.75)'); fl.addColorStop(1, 'rgba(255,214,231,0)');
+        g.fillStyle = fl;
+        g.beginPath(); g.arc(cx + 4, cy - 22, 30, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2;
+        g.beginPath();
+        for (let s = 0; s < 4; s++) {
+          const a = 0.785 + s * Math.PI / 2;
+          g.moveTo(cx + 4 + Math.cos(a) * 8, cy - 22 + Math.sin(a) * 8);
+          g.lineTo(cx + 4 + Math.cos(a) * 26, cy - 22 + Math.sin(a) * 26);
+        }
+        g.stroke();
+        // 相机机身
+        g.save(); g.translate(cx, cy + 8); g.rotate(-0.08);
+        const camg = g.createLinearGradient(0, -18, 0, 18);
+        camg.addColorStop(0, shadeHex(color, 1.35)); camg.addColorStop(1, shadeHex(color, 0.7));
+        g.fillStyle = camg;
+        if (g.roundRect) { g.beginPath(); g.roundRect(-30, -18, 60, 36, 7); g.fill(); }
+        else g.fillRect(-30, -18, 60, 36);
+        g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2.2;
+        if (g.roundRect) { g.beginPath(); g.roundRect(-30, -18, 60, 36, 7); g.stroke(); }
+        // 镜头
+        g.fillStyle = '#2b3150';
+        g.beginPath(); g.arc(0, 1, 13, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke();
+        g.fillStyle = '#8fd8ff';
+        g.beginPath(); g.arc(-3, -2, 5, 0, Math.PI * 2); g.fill();
+        // 取景器 + 快门
+        g.fillStyle = 'rgba(255,255,255,.9)';
+        g.fillRect(-24, -14, 12, 8);
+        g.fillStyle = '#ffe08a';
+        g.beginPath(); g.arc(21, -11, 5, 0, Math.PI * 2); g.fill();
+        // 吐出的照片
+        g.fillStyle = '#fffdf5';
+        g.fillRect(-16, 18, 34, 16);
+        g.strokeStyle = 'rgba(240,98,146,.8)'; g.lineWidth = 1.4; g.strokeRect(-16, 18, 34, 16);
+        g.restore();
+        return true;
+      }
+    }
+    return false;
+  }
   function drawCardIcon(cv, ch) {
     if (!cv || !cv.getContext) return;
     const g = cv.getContext('2d');
@@ -3837,7 +4392,10 @@
         g.fillRect(cx - 11, cy - 8, 4, 24);
         g.fillStyle = '#8a5a3b';
         g.beginPath(); g.ellipse(cx, cy - 4, 13, 5, 0, 0, Math.PI * 2); g.fill();
-      // ---------------- 合体卡：2.5D 立牌卡 chip ----------------
+      // ---------------- 合体卡：专属技能形象 ----------------
+      } else if (FUSION_ICON_KEYS.indexOf(key) >= 0 && drawFusionIcon(g, key, cx, cy, color)) {
+        // 已绘制专属合体图标
+      // ---------------- 合体卡兜底：2.5D 立牌卡 chip ----------------
       } else {
         shadow(30, 10, 32);
         const w = 56, h = 66;
@@ -4112,6 +4670,63 @@
         g.restore();
         continue;
       }
+      if (z.kind === 'exam') {
+        // 2.5D 期末考场：粉色考场胶带 + 考卷纸 + 收卷倒计时
+        g.save();
+        const prog = clamp((z.life - z.timer) / 0.55, 0, 1);
+        // 考场地面（椭圆透视）
+        g.globalAlpha = 0.55;
+        g.fillStyle = 'rgba(240,98,146,.3)';
+        g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.66, 0, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 0.95;
+        g.strokeStyle = z.color; g.lineWidth = 3;
+        g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.66, 0, 0, Math.PI * 2); g.stroke();
+        // 四角考场标记
+        g.lineWidth = 2.4; g.strokeStyle = '#ffffff';
+        for (let k = 0; k < 4; k++) {
+          const a = 0.785 + k * Math.PI / 2;
+          const cxk = zx + Math.cos(a) * z.r * 0.92, cyk = zy + Math.sin(a) * z.r * 0.6;
+          g.beginPath();
+          g.moveTo(cxk - Math.cos(a) * 7, cyk - Math.sin(a) * 5);
+          g.lineTo(cxk, cyk);
+          g.lineTo(cxk - Math.sin(a) * 7, cyk + Math.cos(a) * 5);
+          g.stroke();
+        }
+        // 中央考卷（微透视纸张）
+        const pw = Math.min(46, z.r * 0.8), ph = pw * 0.72;
+        const lift = 4 + (1 - prog) * 8;
+        g.globalAlpha = 0.96;
+        g.fillStyle = 'rgba(4,8,22,.3)';
+        g.beginPath(); g.ellipse(zx, zy + 5, pw * 0.6, ph * 0.3, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#fffdf5';
+        g.beginPath();
+        g.moveTo(zx - pw / 2, zy - lift - ph / 2);
+        g.lineTo(zx + pw / 2, zy - lift - ph / 2);
+        g.lineTo(zx + pw / 2, zy - lift + ph / 2);
+        g.lineTo(zx - pw / 2, zy - lift + ph / 2);
+        g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(240,98,146,.8)'; g.lineWidth = 1.4; g.stroke();
+        // 卷面横线 + 红笔批改
+        g.strokeStyle = 'rgba(90,120,180,.55)'; g.lineWidth = 1;
+        for (let k = 0; k < 3; k++) {
+          g.beginPath();
+          g.moveTo(zx - pw * 0.34, zy - lift - ph * 0.22 + k * ph * 0.24);
+          g.lineTo(zx + pw * (k === 2 ? 0.1 : 0.34), zy - lift - ph * 0.22 + k * ph * 0.24);
+          g.stroke();
+        }
+        g.strokeStyle = '#ff4d6d'; g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(zx - pw * 0.3, zy - lift + ph * 0.26);
+        g.lineTo(zx - pw * 0.16, zy - lift + ph * 0.38);
+        g.lineTo(zx + pw * 0.06, zy - lift + ph * 0.14);
+        g.stroke();
+        // 收卷倒计时：外圈进度环
+        g.globalAlpha = 0.9;
+        g.strokeStyle = '#ffffff'; g.lineWidth = 2.5;
+        g.beginPath(); g.ellipse(zx, zy, z.r * 0.99, z.r * 0.65, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - prog)); g.stroke();
+        g.restore();
+        continue;
+      }
       g.save();
       g.globalAlpha = 0.18; g.fillStyle = z.color;
       g.beginPath(); g.arc(zx, zy, z.r, 0, Math.PI * 2); g.fill();
@@ -4203,6 +4818,50 @@
         const prog = clamp(fx.t / fx.dur, 0, 1);
         g.save(); g.globalAlpha = 0.75 * (1 - prog); g.strokeStyle = fx.color; g.lineWidth = fx.w * (1 - prog * 0.6); g.lineCap = 'round';
         g.beginPath(); g.moveTo(sx(fx.x1), sy(fx.y1)); g.lineTo(sx(fx.x2), sy(fx.y2)); g.stroke(); g.restore();
+      } else if (fx.type === 'zap') {
+        // 锯齿闪电：分段随机折线 + 三层描边 + 分叉小枝（按 seed 逐帧稳定）
+        const prog = clamp(fx.t / fx.dur, 0, 1);
+        const ax = sx(fx.x), ay = sy(fx.y), bx = sx(fx.x2), by = sy(fx.y2);
+        const ddx = bx - ax, ddy = by - ay;
+        const len = Math.hypot(ddx, ddy) || 1;
+        const nx = -ddy / len, ny = ddx / len;
+        const segs = Math.max(4, Math.min(14, Math.round(len / 26)));
+        let rnd = (((fx.seed || 1) * 9301 + 49297) % 233280 + 233280) % 233280;
+        const rand01 = () => { rnd = (rnd * 9301 + 49297) % 233280; return rnd / 233280; };
+        const pts = [];
+        for (let s = 0; s <= segs; s++) {
+          const tt = s / segs;
+          const off = (s === 0 || s === segs) ? 0 : (rand01() - 0.5) * 30 * Math.sin(Math.PI * tt);
+          pts.push([ax + ddx * tt + nx * off, ay + ddy * tt + ny * off]);
+        }
+        const strokePath = () => {
+          g.beginPath();
+          g.moveTo(pts[0][0], pts[0][1]);
+          for (let s = 1; s < pts.length; s++) g.lineTo(pts[s][0], pts[s][1]);
+          g.stroke();
+        };
+        g.save();
+        g.lineJoin = 'round'; g.lineCap = 'round';
+        g.globalAlpha = (1 - prog) * 0.55;
+        g.strokeStyle = 'rgba(126,232,255,.75)'; g.lineWidth = fx.w * 3.4; strokePath();
+        g.globalAlpha = 1 - prog;
+        g.strokeStyle = fx.color; g.lineWidth = fx.w + 1.4; strokePath();
+        g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.4, fx.w * 0.45); strokePath();
+        // 分叉小枝
+        g.globalAlpha = (1 - prog) * 0.85;
+        g.strokeStyle = fx.color; g.lineWidth = Math.max(1.4, fx.w * 0.5);
+        for (let s = 1; s < pts.length - 1; s++) {
+          if (rand01() > 0.6) {
+            const p0 = pts[s];
+            const ba = Math.atan2(by - p0[1], bx - p0[0]) + (rand01() - 0.5) * 1.7;
+            const bl = 12 + rand01() * 16;
+            g.beginPath();
+            g.moveTo(p0[0], p0[1]);
+            g.lineTo(p0[0] + Math.cos(ba) * bl, p0[1] + Math.sin(ba) * bl);
+            g.stroke();
+          }
+        }
+        g.restore();
       } else if (fx.type === 'slash') {
         // 前方挥砍的扇形剑光 + 2.5D 剑体
         const prog = clamp(fx.t / fx.dur, 0, 1);
@@ -4336,14 +4995,14 @@
       if (!cp) { cp = compPts[i] = { x: tx, y: ty }; }
       cp.x += (tx - cp.x) * 0.3;
       cp.y += (ty - cp.y) * 0.3;
-      chars.push({ y: cp.y + COMP_H / 2, kind: 'c', cp, f, i });
+      chars.push({ y: cp.y + COMP_H / 2, kind: 'c', cp, f, i, key: k });
     });
     chars.push({ y: p.y + PLAYER_H / 2, kind: 'p' });
     chars.sort((a, b) => a.y - b.y);
     for (let i = 0; i < chars.length; i++) {
       const c = chars[i];
       if (c.kind === 'e') drawEnemy(g, c.e, c.x, c.ey);
-      else if (c.kind === 'c') drawCompanion(g, sx(c.cp.x), sy(c.cp.y), c.f, c.i);
+      else if (c.kind === 'c') drawCompanion(g, sx(c.cp.x), sy(c.cp.y), c.f, c.i, c.key);
       else if (c.kind === 'o') drawObstacle(g, c.o, c.ox, c.oy, themeIdx, run.time);
       else drawPlayer(g, p, sx(p.x), sy(p.y));
     }
@@ -4385,19 +5044,98 @@
         g.restore();
       }
     }
-    // 玩家投射物（不带红边；回旋飞剑画成旋转剑形）
+    // 玩家投射物：按种类画专属 2.5D 形象 + 运动拖尾（不带红边）
     for (let i = 0; i < run.projectiles.length; i++) {
       const pr = run.projectiles[i];
       const x = sx(pr.x), y = sy(pr.y);
+      const ang = Math.atan2(pr.vy, pr.vx);
+      const spd = Math.hypot(pr.vx, pr.vy) || 1;
       g.save();
+      // 运动拖尾：沿飞行反方向渐隐
+      const tl = 14 + pr.r;
+      g.globalAlpha = 0.4;
+      const tg = g.createLinearGradient(x, y, x - (pr.vx / spd) * tl, y - (pr.vy / spd) * tl);
+      tg.addColorStop(0, pr.color); tg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.strokeStyle = tg; g.lineWidth = Math.max(2, pr.r * 0.7); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x - (pr.vx / spd) * tl, y - (pr.vy / spd) * tl); g.stroke();
+      g.globalAlpha = 1;
       if (pr.kind === 'boomerang') {
+        // 回旋飞剑：V 形回旋镖高速旋转
         g.translate(x, y); g.rotate(pr.age * 16);
         g.shadowColor = 'rgba(255,209,102,.85)'; g.shadowBlur = 8;
-        g.fillStyle = pr.color;
-        g.beginPath(); g.moveTo(0, -17); g.lineTo(6, -2); g.lineTo(3, 14); g.lineTo(-3, 14); g.lineTo(-6, -2); g.closePath(); g.fill();
-        g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.stroke();
+        g.strokeStyle = pr.color; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(-12, -9); g.lineTo(0, 1); g.lineTo(12, -9); g.stroke();
         g.shadowBlur = 0;
-        g.fillStyle = '#ffffff'; g.fillRect(-7, 10, 14, 2.5);
+        g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(-10, -9); g.lineTo(0, -0.5); g.lineTo(10, -9); g.stroke();
+      } else if (pr.kind === 'bamboo') {
+        // 竹笋连发：锥形笋身 + 笋壳纹 + 根部小叶
+        g.translate(x, y); g.rotate(ang);
+        const bg = g.createLinearGradient(-9, 0, 13, 0);
+        bg.addColorStop(0, '#5aa832'); bg.addColorStop(0.55, '#9ee86a'); bg.addColorStop(1, '#e6ffb8');
+        g.fillStyle = bg;
+        g.beginPath();
+        g.moveTo(13, 0);
+        g.quadraticCurveTo(2, -6.5, -8, -5.5);
+        g.lineTo(-10, 0);
+        g.lineTo(-8, 5.5);
+        g.quadraticCurveTo(2, 6.5, 13, 0);
+        g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.2; g.stroke();
+        g.strokeStyle = 'rgba(56,116,36,.7)'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(-3, -4.6); g.lineTo(-1.6, 4.6); g.moveTo(3, -4); g.lineTo(4.4, 4); g.stroke();
+        g.fillStyle = '#6fbf3f';
+        g.beginPath(); g.moveTo(-9, -2); g.lineTo(-15, -6.5); g.lineTo(-9.5, 0.5); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(-9, 2); g.lineTo(-15, 6.5); g.lineTo(-9.5, -0.5); g.closePath(); g.fill();
+      } else if (pr.kind === 'wave') {
+        // 人形唢呐声波：朝飞行方向扩散的三道弧 + 喇叭口
+        g.translate(x, y); g.rotate(ang);
+        for (let k = 0; k < 3; k++) {
+          g.globalAlpha = 0.9 - k * 0.28;
+          g.strokeStyle = k === 1 ? '#ffffff' : pr.color;
+          g.lineWidth = 3.4 - k * 0.8;
+          g.beginPath(); g.arc(-4 + k * 7, 0, 8 + k * 6, -0.85, 0.85); g.stroke();
+        }
+        g.globalAlpha = 1;
+        g.fillStyle = '#ffe9b0';
+        g.beginPath(); g.moveTo(-6, -5); g.lineTo(-14, -9); g.lineTo(-14, 9); g.lineTo(-6, 5); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1; g.stroke();
+      } else if (pr.kind === 'note') {
+        // 全员合唱音符：八分音符摇摆飞行
+        g.translate(x, y); g.rotate(Math.sin(pr.age * 7) * 0.25);
+        g.fillStyle = pr.color;
+        g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.2;
+        g.beginPath(); g.ellipse(-3.5, 5.5, 5.5, 4.4, -0.3, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.strokeStyle = pr.color; g.lineWidth = 2.4;
+        g.beginPath(); g.moveTo(1.6, 5); g.lineTo(1.6, -9); g.stroke();
+        g.lineWidth = 2.2;
+        g.beginPath(); g.moveTo(1.6, -9); g.quadraticCurveTo(9, -6.5, 8, 0.5); g.stroke();
+        g.fillStyle = '#ffffff'; g.globalAlpha = 0.75;
+        g.beginPath(); g.ellipse(-5, 4.2, 1.8, 1.3, -0.3, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 1;
+      } else if (pr.kind === 'mind') {
+        // 读心弹：睁着的眼睛，瞳孔看向前方
+        g.translate(x, y); g.rotate(ang);
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.moveTo(-10, 0); g.quadraticCurveTo(0, -8.5, 11, 0); g.quadraticCurveTo(0, 8.5, -10, 0); g.closePath(); g.fill();
+        g.strokeStyle = pr.color; g.lineWidth = 1.8; g.stroke();
+        g.fillStyle = pr.color;
+        g.beginPath(); g.arc(2, 0, 4.6, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#141a33';
+        g.beginPath(); g.arc(3.4, 0, 2.3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(1.6, -1.6, 1.2, 0, Math.PI * 2); g.fill();
+      } else if (pr.kind === 'needle') {
+        // 连环吊针：针管 + 针座 + 针头液滴
+        g.translate(x, y); g.rotate(ang);
+        g.fillStyle = '#eafcff';
+        if (g.roundRect) { g.beginPath(); g.roundRect(-9, -2.6, 13, 5.2, 2); g.fill(); g.strokeStyle = pr.color; g.lineWidth = 1.4; g.beginPath(); g.roundRect(-9, -2.6, 13, 5.2, 2); g.stroke(); }
+        else { g.fillRect(-9, -2.6, 13, 5.2); }
+        g.fillStyle = pr.color; g.fillRect(-11.5, -4, 3, 8);
+        g.strokeStyle = '#ffffff'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(4, 0); g.lineTo(13, 0); g.stroke();
+        g.fillStyle = pr.color;
+        g.beginPath(); g.arc(14, 0, 1.8, 0, Math.PI * 2); g.fill();
       } else {
         g.fillStyle = pr.color;
         g.beginPath(); g.arc(x, y, pr.r, 0, Math.PI * 2); g.fill();
@@ -5579,6 +6317,9 @@
       g.fillStyle = 'rgba(10,14,32,.7)';
       g.beginPath(); g.arc(x + fx * rr * 1.08, cy, rr * 0.1, 0, Math.PI * 2); g.fill();
     }
+    // 类型专属配件：与名牌身份相符的 2.5D 道具（弹幕条 / 獠牙 / 翅膀 / 齿轮 …）
+    const prop = MINION_PROP[e.type];
+    if (prop) prop(g, x, cy, rr, feet);
     // 眼白 + 瞳孔（看向豆沙）
     let dx = 1, dy = 0;
     if (run.player) {
@@ -5752,11 +6493,14 @@
     g.restore();
   }
   // 合体同事：紧贴豆沙身后的 2.5D 跟班立牌
-  function drawCompanion(g, x, y, f, i) {
+  function drawCompanion(g, x, y, f, i, key) {
     const img = companionImg(f.face);
     const feetY = y + COMP_H / 2;
     drawShadow(g, x, feetY, COMP_H * 0.26);
-    const bob = Math.sin(run.time * 5 + i * 1.7) * 1.6;
+    // 施法动作：该同事的合体技触发时起跳 + 身前闪光
+    const cast = run.compCast && run.compCast.key === key && run.compCast.t > 0
+      ? run.compCast.t / 0.3 : 0;
+    const bob = Math.sin(run.time * 5 + i * 1.7) * 1.6 - cast * 7;
     g.save();
     if (!drawStandee(g, img, x, y + bob, COMP_H)) {
       // 素材未就绪：圆形头像兜底
@@ -5769,6 +6513,31 @@
       g.fillText(f.short, x, y + 0.5);
     }
     g.restore();
+    // 施法闪光：身前的星芒 + 出膛环
+    if (cast > 0) {
+      const fdx = run.player ? (run.player.facingX || 1) : 1;
+      const fdy = run.player ? (run.player.facingY || 0) : 0;
+      const fx = x + fdx * COMP_H * 0.3;
+      const fy = y + bob - COMP_H * 0.12 + fdy * 10;
+      g.save();
+      g.globalAlpha = cast;
+      const rr2 = (1 - cast) * 12 + 6;
+      const grd = g.createRadialGradient(fx, fy, 1, fx, fy, rr2);
+      grd.addColorStop(0, 'rgba(255,255,255,.95)');
+      grd.addColorStop(0.45, f.color || '#ffd166');
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd;
+      g.beginPath(); g.arc(fx, fy, rr2, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 1.6;
+      g.beginPath();
+      for (let s = 0; s < 4; s++) {
+        const a = s * Math.PI / 2 + 0.4;
+        g.moveTo(fx + Math.cos(a) * rr2 * 0.5, fy + Math.sin(a) * rr2 * 0.5);
+        g.lineTo(fx + Math.cos(a) * rr2 * 1.25, fy + Math.sin(a) * rr2 * 1.25);
+      }
+      g.stroke();
+      g.restore();
+    }
   }
   function drawTitleScene(g, W, H) {
     // 简单竹林剪影（按视野宽度铺开）
@@ -5788,6 +6557,12 @@
     const feetY = y + PLAYER_H / 2;
     drawShadow(g, x, feetY, PLAYER_H * 0.26);
     g.translate(0, Math.sin(run.time * 6) * 1.6); // 走路浮动
+    // 发射动作：豆沙发射弹幕的瞬间，立牌沿出膛反方向后坐（2.5D 下 y 轴压扁）
+    const castK = p.castT > 0 ? p.castT / 0.18 : 0;
+    const castA = p.castAng || 0;
+    if (castK > 0) {
+      g.translate(-Math.cos(castA) * 5 * castK, -Math.sin(castA) * 3 * castK);
+    }
     // 豆沙全身立牌贴地站立
     const ok = drawStandee(g, playerStandee, x, y, PLAYER_H);
     if (!ok) {
@@ -5802,6 +6577,43 @@
         g.fillStyle = '#152340'; g.font = 'bold 18px "Microsoft YaHei",sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('豆', x, y + 1);
       }
+      g.restore();
+    }
+    // 出膛闪光：身前星芒 + 扩散环 + 两条速度线，配合后坐形成「发射」动作
+    if (castK > 0) {
+      const mfx = x + Math.cos(castA) * 34;
+      const mfy = y + Math.sin(castA) * 20 - 4;
+      const mr = 7 + (1 - castK) * 11;
+      g.save();
+      g.globalAlpha = castK;
+      const grd = g.createRadialGradient(mfx, mfy, 1, mfx, mfy, mr);
+      grd.addColorStop(0, 'rgba(255,255,255,.98)');
+      grd.addColorStop(0.4, 'rgba(255,238,160,.9)');
+      grd.addColorStop(1, 'rgba(255,214,92,0)');
+      g.fillStyle = grd;
+      g.beginPath(); g.arc(mfx, mfy, mr, 0, Math.PI * 2); g.fill();
+      // 四芒星芒
+      g.strokeStyle = '#ffffff'; g.lineWidth = 1.8;
+      g.beginPath();
+      for (let s = 0; s < 4; s++) {
+        const a = castA + s * Math.PI / 2;
+        g.moveTo(mfx + Math.cos(a) * mr * 0.35, mfy + Math.sin(a) * mr * 0.35);
+        g.lineTo(mfx + Math.cos(a) * mr * 1.5, mfy + Math.sin(a) * mr * 1.5);
+      }
+      g.stroke();
+      // 出膛扩散环
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2 * castK + 0.5;
+      g.beginPath(); g.arc(mfx, mfy, mr * (1.1 + (1 - castK) * 0.8), 0, Math.PI * 2); g.stroke();
+      // 身后两条后坐速度线
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2;
+      g.beginPath();
+      for (let s = -1; s <= 1; s += 2) {
+        const px = x - Math.cos(castA) * 26 - Math.sin(castA) * 9 * s;
+        const py = y - Math.sin(castA) * 16 + Math.cos(castA) * 6 * s;
+        g.moveTo(px, py);
+        g.lineTo(px - Math.cos(castA) * 13 * castK, py - Math.sin(castA) * 8 * castK);
+      }
+      g.stroke();
       g.restore();
     }
     if ((p.shield || 0) > 0) {
