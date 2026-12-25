@@ -336,6 +336,36 @@
     gear:   { label: '齿', color: '#ffd166', hp: 54, speed: 60, dmg: 16, r: 16, xp: 5, behavior: 'bomber' },
     scythe: { label: '镰', color: '#ffd6e7', hp: 52, speed: 56, dmg: 14, r: 14, xp: 6, behavior: 'shooter' },
   };
+  // One unique 4x3 sprite sheet per minion type (80x80 frames, 12 frames each).
+  const ENEMY_SPRITE = {
+    danmu: { path: 'enemies/monsters-71/abdux.png', fps: 6 },
+    echo: { path: 'enemies/monsters-71/cloudlady.png', fps: 3 },
+    howler: { path: 'enemies/monsters-71/cubhyena.png', fps: 5 },
+    mawlet: { path: 'enemies/monsters-71/shadejaw.png', fps: 4 },
+    wisp: { path: 'enemies/monsters-71/auroradream.png', fps: 3 },
+    zi: { path: 'enemies/monsters-71/wizcap.png', fps: 5 },
+    fenhao: { path: 'enemies/monsters-71/bandanaberry.png', fps: 3 },
+    redpen: { path: 'enemies/monsters-71/scorchbeak.png', fps: 5 },
+    glyph: { path: 'enemies/monsters-71/jewelstinger.png', fps: 4 },
+    packet: { path: 'enemies/monsters-71/ledlarva.png', fps: 8 },
+    wenhao: { path: 'enemies/monsters-71/rosewing.png', fps: 3 },
+    spark: { path: 'enemies/monsters-71/emberiris.png', fps: 7 },
+    drop: { path: 'enemies/monsters-71/gemsclor.png', fps: 3 },
+    coil: { path: 'enemies/monsters-71/sparkcoil.png', fps: 4 },
+    yin: { path: 'enemies/monsters-71/snarlpaw.png', fps: 5 },
+    xuan: { path: 'enemies/monsters-71/turtlwheel.png', fps: 3 },
+    fader: { path: 'enemies/monsters-71/armorgoblin.png', fps: 6 },
+    disc: { path: 'enemies/monsters-71/orbitron.png', fps: 4 },
+    sub: { path: 'enemies/monsters-71/basticlaw.png', fps: 4 },
+    e: { path: 'enemies/monsters-71/lanterngull.png', fps: 6 },
+    ying: { path: 'enemies/monsters-71/sombractus.png', fps: 3 },
+    curtain: { path: 'enemies/monsters-71/wingcocoon.png', fps: 5 },
+    glare: { path: 'enemies/monsters-71/glidepillar.png', fps: 3 },
+    zhen: { path: 'enemies/monsters-71/tropicool.png', fps: 7 },
+    ling: { path: 'enemies/monsters-71/arcticcube.png', fps: 2.5 },
+    gear: { path: 'enemies/monsters-71/mechamane.png', fps: 4 },
+    scythe: { path: 'enemies/monsters-71/tyraskull.png', fps: 4 },
+  };
 
   // 6 个主题场景：每次随机抽 5 个不同主题组成一局 5 节点
   const THEMES = [
@@ -450,6 +480,81 @@
     spotlight_phantom:{ shape: 'robe', accent: '#fff0a8', material: 'glass', emblem: 'crosshair', prop: 'prism' },
     final_chronometer:{ shape: 'machine', accent: '#7ef3f4', material: 'brass', emblem: 'clock', prop: 'clockface' },
     ender_curtain:     { shape: 'robe', accent: '#ffb8d5', material: 'silk', emblem: 'finale', prop: 'splitveil', weapon: 'twinScythe' },
+  };
+  // One independent boss portrait per id; large silhouettes are not recycled between bosses.
+  const BOSS_SPRITE = {
+    echo_maw: { path: 'bosses/cartoon/gili.png' },
+    howl_beast: { path: 'bosses/cartoon/argus.png' },
+    bass_gorge: { path: 'bosses/cartoon/dragon.png' },
+    feedback_wraith: { path: 'bosses/cartoon/ghost.png' },
+    script_tyrant: { path: 'bosses/cartoon/necro.png' },
+    redpen_knight: { path: 'bosses/cartoon/brad_bio.png' },
+    footnote_golem: { path: 'bosses/cartoon/golem.png' },
+    offline_weaver: { path: 'bosses/cartoon/spider_01.png' },
+    firewall_hound: { path: 'bosses/cartoon/orc.png' },
+    packet_glutton: { path: 'bosses/cartoon/slime_a.png' },
+    static_colossus: { path: 'bosses/cartoon/turtle_01.png' },
+    overmix_demon: { path: 'bosses/cartoon/kingshroom.png' },
+    fader_brute: { path: 'bosses/dungeon-crawl-upscale/stone_giant_2x.png', pixel: true },
+    vinyl_phoenix: { path: 'bosses/cartoon/skullwing_ether.png' },
+    subwoofer_titan: { path: 'bosses/cartoon/mecha.png' },
+    midnight_seeker: { path: 'bosses/cartoon/shadow.png' },
+    curtain_reaper: { path: 'bosses/cartoon/skell.png' },
+    spotlight_phantom: { path: 'bosses/cartoon/snake.png' },
+    final_chronometer: { path: 'bosses/dungeon-crawl-upscale/bone_dragon_2x.png', pixel: true },
+    ender_curtain: { path: 'bosses/cartoon/zumbi.png' },
+  };
+  const MAP_ART = [
+    { floor: 'maps/topdown-dungeon/floors/floor-wood-01-64x64.webp', wall: 'maps/topdown-dungeon/walls/wall-concrete-01-64x64.webp', tint: 'rgba(255,179,92,.10)', light: '#ffb35c' },
+    { floor: 'maps/topdown-dungeon/floors/floor-stone-1-64x64.webp', wall: 'maps/topdown-dungeon/walls/wall-brick-01-64x64.webp', tint: 'rgba(255,159,67,.08)', light: '#ff9f43' },
+    { floor: 'maps/topdown-dungeon/floors/floor-metal-01-64x64.webp', wall: 'maps/topdown-dungeon/walls/wall-metal-01-64x64.webp', tint: 'rgba(126,224,255,.09)', light: '#7ee0ff' },
+    { floor: 'maps/topdown-dungeon/floors/floor-metal-02-64x64.webp', wall: 'maps/topdown-dungeon/walls/wall-brick-03-64x64.webp', tint: 'rgba(247,143,179,.09)', light: '#f78fb3' },
+    { floor: 'maps/topdown-dungeon/floors/floor-wood-02-64x64.webp', wall: 'maps/topdown-dungeon/walls/wall-concrete-02-64x64.webp', tint: 'rgba(255,209,102,.08)', light: '#ffd166' },
+    { floor: 'maps/topdown-dungeon/floors/floor-stone-02-64x64.webp', wall: 'maps/topdown-dungeon/walls/wall-brick-02-64x64.webp', tint: 'rgba(77,208,225,.09)', light: '#4dd0e1' },
+  ];
+  // Sparse, fixed world props baked into one transparent canvas for the active theme.
+  const SCENE_DECOR = [
+    [
+      { path: 'props/indoor/speaker.png', x: .12, y: .22, w: 70, h: 70, alpha: .68, pixel: true },
+      { path: 'props/indoor/retro-stereo.png', x: .86, y: .24, w: 76, h: 76, alpha: .7, pixel: true },
+      { path: 'props/indoor/2bit-radio.png', sx: 0, sy: 0, sw: 129, sh: 129, x: .16, y: .78, w: 74, h: 74, alpha: .61, pixel: true },
+    ],
+    [
+      { path: 'props/indoor/office-objects.png', sx: 345, sy: 24, sw: 90, sh: 50, x: .14, y: .23, w: 100, h: 58, alpha: .56, pixel: true },
+      { path: 'props/indoor/home-objects.png', sx: 0, sy: 0, sw: 64, sh: 64, x: .84, y: .23, w: 76, h: 76, alpha: .63, pixel: true },
+      { path: 'props/indoor/office-appliances.png', sx: 0, sy: 0, sw: 32, sh: 32, x: .16, y: .77, w: 68, h: 68, alpha: .66, pixel: true },
+    ],
+    [
+      { path: 'props/indoor/electronics-sheet.png', sx: 0, sy: 0, sw: 32, sh: 32, x: .13, y: .22, w: 66, h: 66, alpha: .69, pixel: true },
+      { path: 'props/indoor/misc-electronics-sheet.png', sx: 32, sy: 0, sw: 32, sh: 32, x: .86, y: .22, w: 64, h: 64, alpha: .66, pixel: true },
+      { path: 'props/sci-fi/sci-fi-object-set.png', sx: 0, sy: 0, sw: 32, sh: 32, x: .14, y: .78, w: 74, h: 74, alpha: .62, pixel: true },
+    ],
+    [
+      { path: 'props/indoor/speaker.png', x: .13, y: .22, w: 78, h: 78, alpha: .7, pixel: true },
+      { path: 'props/indoor/retro-stereo.png', x: .86, y: .24, w: 80, h: 80, alpha: .72, pixel: true },
+      { path: 'props/indoor/2bit-radio.png', sx: 129, sy: 0, sw: 129, sh: 129, x: .84, y: .78, w: 72, h: 72, alpha: .63, pixel: true },
+    ],
+    [
+      { path: 'props/indoor/lamps/Light_Spot_1.png', x: .13, y: .2, w: 78, h: 58, alpha: .76, pixel: true },
+      { path: 'props/indoor/oriental-rug.png', x: .85, y: .28, w: 105, h: 105, alpha: .44, pixel: false, flat: true },
+      { path: 'props/indoor/couches.png', sx: 0, sy: 0, sw: 50, sh: 64, x: .15, y: .77, w: 82, h: 72, alpha: .58, pixel: true },
+    ],
+    [
+      { path: 'props/clocks/clock-animation.png', sx: 0, sy: 0, sw: 290, sh: 290, frames: 12, cols: 6, fps: 1.5, x: .14, y: .22, w: 86, h: 86, alpha: .7, pixel: true },
+      { path: 'props/clocks/sand-clock.png', x: .86, y: .25, w: 60, h: 96, alpha: .68, pixel: false },
+      { path: 'props/clocks/simple-clock-16x16.png', sx: 0, sy: 0, sw: 16, sh: 16, frames: 8, cols: 8, fps: 2, x: .16, y: .78, w: 64, h: 64, alpha: .67, pixel: true },
+    ],
+  ];
+  const CARD_ART = {
+    frost_nova: 'ui/card-art/ice-shards.webp', haruka: 'ui/card-art/ice-sword.webp',
+    flamestrike: 'ui/card-art/fire-sword.webp', chain_lightning: 'ui/card-art/concept-lightning.webp',
+    whirlwind: 'ui/card-art/concept-wind.webp', slash: 'ui/card-art/fire-arrows-1.webp',
+    orbit_sword: 'ui/card-art/lightning-sword.webp', boomerang: 'ui/card-art/fire-arrows-2.webp',
+    dousha: 'ui/card-art/combine-power.webp', dongaili: 'ui/card-art/concept-electricity.webp',
+    xingxi: 'ui/card-art/fire-arrows-3.webp', limo: 'ui/card-art/shadow-spell.webp',
+    yuka: 'ui/card-art/concept-fire.webp', anwan: 'ui/card-art/lightning-sword.webp',
+    shengge: 'ui/card-art/fire-sword.webp', rutice: 'ui/card-art/concept-wind.webp',
+    qibao: 'ui/card-art/revive-2.webp',
   };
   // 场地 debuff：首领周期性改造地形（落石障碍 / 冰地板减速）
   const BOSS_FIELD = { fader_brute: 'rocks', final_chronometer: 'frostfloor' };
@@ -3518,6 +3623,106 @@
     const b = String(window.SITE_BASE || '/').replace(/\/+$/, '');
     return b + '/assets/images/card-rogue/';
   })();
+  const SURV_BASE = String(window.SITE_BASE || '/').replace(/\/+$/, '') + '/assets/images/survivor/';
+  const SURV_VFX = {
+    fireball: 'vfx/spell-fx/fireball.png',
+    fireSigil: 'vfx/spell-fx/sign-of-fire.png',
+    fireSlash: 'vfx/spell-fx/fire-slash.png',
+    blueColumn: 'vfx/spell-fx/blue-column.png',
+    lightningBall: 'vfx/spell-fx/lightning-ball.png',
+    iceParticles: 'vfx/particle-sheets/particlefx_14.webp',
+    frostParticles: 'vfx/particle-sheets/particlefx_08.webp',
+    impactStrip: 'vfx/explosions/explosion-3.png',
+    flameSheet: 'vfx/particle-sheets/particlefx_10.webp',
+    spark: 'vfx/kenney-particles/Rotated/spark_05_rotated.webp',
+    searchCone: 'vfx/kenney-light-masks/cone_composed_a.webp',
+    cosmicTime: 'vfx/cosmic-time/cosmic-time-strip.png',
+  };
+  const SURV_VFX_STRIPS = {
+    fireball: { path: SURV_VFX.fireball, frames: 20, fw: 184, fh: 85 },
+    fireSigil: { path: SURV_VFX.fireSigil, frames: 20, fw: 177, fh: 156 },
+    blueColumn: { path: SURV_VFX.blueColumn, frames: 22, fw: 98, fh: 203 },
+    lightningBall: { path: SURV_VFX.lightningBall, frames: 20, fw: 56, fh: 65 },
+    fireSlash: { path: SURV_VFX.fireSlash, frames: 35, fw: 186, fh: 83 },
+    impactStrip: { path: SURV_VFX.impactStrip, frames: 16, fw: 80, fh: 80 },
+    cosmicTime: { path: SURV_VFX.cosmicTime, frames: 25, fw: 150, fh: 150 },
+  };
+  const SURV_IMAGE_CACHE = Object.create(null);
+  const SCENE_LAYER_CACHE = { theme: -1, canvas: null };
+  const WALL_TILE_CACHE = [], WALL_PATTERN_CACHE = [];
+  function survImage(rel) {
+    if (!rel || typeof window === 'undefined' || typeof document === 'undefined' || typeof Image === 'undefined') return null;
+    let entry = SURV_IMAGE_CACHE[rel];
+    if (entry) return entry.img;
+    try {
+      const img = new Image();
+      entry = SURV_IMAGE_CACHE[rel] = { img, failed: false };
+      img.onload = function () {
+        entry.failed = false;
+        if (typeof floorCache !== 'undefined') {
+          for (let i = 0; i < MAP_ART.length; i++) {
+            if (MAP_ART[i].floor === rel || MAP_ART[i].wall === rel) {
+              floorCache[i] = null; floorPatterns[i] = null;
+              WALL_TILE_CACHE[i] = null; WALL_PATTERN_CACHE[i] = null;
+            }
+          }
+          for (let i = 0; i < SCENE_DECOR.length; i++) {
+            if (SCENE_DECOR[i].some((item) => item.path === rel)) {
+              SCENE_LAYER_CACHE.canvas = null; SCENE_LAYER_CACHE.theme = -1; break;
+            }
+          }
+        }
+        const choices = typeof run !== 'undefined' && run ? run.upgradeChoices : null;
+        const box = document.getElementById('sv-choices');
+        if (choices && box && !box.hidden) {
+          const cvs = box.querySelectorAll('canvas.sv-choice-artback');
+          for (let i = 0; i < cvs.length; i++) {
+            const ch = choices[Number(cvs[i].getAttribute('data-art'))];
+            if (ch && CARD_ART[ch.key] === rel) drawCardArtBackground(cvs[i], rel);
+          }
+        }
+      };
+      img.onerror = function () { entry.failed = true; };
+      img.decoding = 'async';
+      img.src = SURV_BASE + encodeURI(rel);
+      return img;
+    } catch (e) {
+      SURV_IMAGE_CACHE[rel] = { img: null, failed: true };
+      return null;
+    }
+  }
+  function preloadSurvivorAssets() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const paths = [];
+    Object.keys(ENEMY_SPRITE).forEach((key) => paths.push(ENEMY_SPRITE[key].path));
+    Object.keys(BOSS_SPRITE).forEach((key) => paths.push(BOSS_SPRITE[key].path));
+    MAP_ART.forEach((m) => { paths.push(m.floor, m.wall); });
+    SCENE_DECOR.forEach((items) => items.forEach((item) => paths.push(item.path)));
+    Object.keys(SURV_VFX).forEach((key) => paths.push(SURV_VFX[key]));
+    Object.keys(CARD_ART).forEach((key) => paths.push(CARD_ART[key]));
+    const unique = Array.from(new Set(paths));
+    for (let i = 0; i < unique.length; i++) survImage(unique[i]);
+  }
+  function drawSurvStrip(g, strip, t, dur, x, y, w, h, alpha) {
+    if (!strip || !(dur > 0)) return false;
+    const img = survImage(strip.path);
+    if (!img || !img.complete || !img.naturalWidth) return false;
+    const frame = Math.min(strip.frames - 1, Math.max(0, Math.floor(clamp(t / dur, 0, 1) * strip.frames)));
+    g.save();
+    if (alpha != null) g.globalAlpha *= alpha;
+    g.drawImage(img, frame * strip.fw, 0, strip.fw, strip.fh, x, y, w, h);
+    g.restore();
+    return true;
+  }
+  function drawSurvParticle(g, path, frame, x, y, w, h, alpha) {
+    const img = survImage(path);
+    if (!img || !img.complete || !img.naturalWidth) return false;
+    const cell = 128, f = ((frame % 64) + 64) % 64;
+    g.save(); g.globalAlpha *= alpha == null ? 1 : alpha;
+    g.drawImage(img, (f % 8) * cell, Math.floor(f / 8) * cell, cell, cell, x, y, w, h);
+    g.restore();
+    return true;
+  }
   const faceImg = (function () {
     const img = new Image();
     img.src = IMG_BASE + 'face-dousha.webp';
@@ -3640,6 +3845,7 @@
       .sv-choice > * { position: relative; z-index: 1; }
       .sv-choice:hover { transform: translateY(-3px); filter: brightness(1.08); box-shadow: inset 0 1px rgba(255,255,255,.24), 0 14px 28px rgba(0,0,0,.36); }
       .sv-choice:focus-visible { outline: 3px solid #fff4bd; outline-offset: 3px; transform: translateY(-2px); }
+      #game-survivor .sv-choice canvas.sv-choice-artback { position: absolute !important; inset: 0; z-index: 0 !important; width: 100%; height: 100%; display: block; border-radius: inherit; opacity: .18; pointer-events: none; }
       .sv-choice-art { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 5px 4px 8px; border-bottom: 1px solid rgba(255,255,255,.17); }
       .sv-choice-icon { flex: none; width: 66px; height: 66px; border-radius: 14px; display: grid; place-items: center; color: #111a33; font-weight: 800; background: rgba(8,12,28,.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), 0 5px 12px rgba(0,0,0,.18); overflow: hidden; }
       /* 卡面 canvas 图标：特异性需压过 #game-survivor .sv-stage canvas 的全屏规则 */
@@ -3674,6 +3880,8 @@
       .sv-choice[data-theme="fusion-shengge"] { background: linear-gradient(145deg,#773f70,#493358 60%,#272b4c); }
       .sv-choice[data-theme="fusion-rutice"] { background: linear-gradient(145deg,#4a5664,#323e59 58%,#252d48); }
       .sv-choice[data-theme="fusion-qibao"] { background: linear-gradient(145deg,#74475e,#4b344f 57%,#282d4b); }
+      .sv-choice[data-theme="fusion-haruka"] .sv-choice-title,.sv-choice[data-theme="fusion-haruka"] .sv-choice-desc { color:#17324c; }
+      .sv-choice-tag kbd { font: inherit; }
       .sv-fusions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; min-height: 22px; font-size: .78em; color: #c7d4f4; }
       .sv-fusion-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); white-space: nowrap; }
       .sv-passive-chip { border-style: dashed; background: rgba(126,224,255,.07); }
@@ -4532,6 +4740,18 @@
     }
     g.restore();
   }
+  function drawCardArtBackground(cv, path) {
+    if (!cv || !path) return false;
+    const img = survImage(path);
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return false;
+    const g = cv.getContext('2d');
+    if (!g) return false;
+    const scale = Math.max(cv.width / img.naturalWidth, cv.height / img.naturalHeight);
+    const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.drawImage(img, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+    return true;
+  }
 
   function showChoices() {
     if (!run || run.stage !== 'levelup') return;
@@ -4555,16 +4775,22 @@
       if (ch.kind === 'fusion' && FUSIONS[ch.key]) return 'fusion-' + ch.key;
       return 'support';
     };
+    const artOf = (ch) => CARD_ART[ch.key] || null;
     box.innerHTML = '<div class="sv-panel sv-choice-panel"><h3>升级！选择合体 / 武器 / 支援卡</h3><p>当前等级 ' + run.player.level + ' · 按 1 / 2 / 3 或点击选择</p><div class="sv-choice-list">' +
       choices.map((ch, i) => {
         const tag = tagOf(ch);
         return '<button type="button" class="sv-choice" data-ci="' + i + '" data-theme="' + esc(themeOf(ch)) + '" aria-keyshortcuts="' + (i + 1) + '" style="--c:' + ch.color + '">' +
+          (artOf(ch) ? '<canvas class="sv-choice-artback" width="600" height="448" data-art="' + i + '" aria-hidden="true"></canvas>' : '') +
           '<span class="sv-choice-art"><canvas class="sv-choice-icon" width="92" height="92" data-icon="' + i + '" aria-hidden="true"></canvas></span>' +
           '<span class="sv-choice-body"><span class="sv-choice-title">' + (i + 1) + '. ' + esc(ch.title) + (ch.skill ? ' · ' + esc(ch.skill) : '') + '</span>' +
           '<span class="sv-choice-meta">' + esc(tag) + '</span>' +
           '<span class="sv-choice-desc">' + esc(ch.desc) + '</span></span>' +
           '<span class="sv-choice-tag" aria-hidden="true"><kbd>' + (i + 1) + '</kbd></span></button>';
       }).join('') + '</div></div>';
+    box.querySelectorAll('canvas.sv-choice-artback').forEach((cv) => {
+      const idx = Number(cv.getAttribute('data-art'));
+      drawCardArtBackground(cv, artOf(choices[idx]));
+    });
     // 逐张绘制 2.5D 卡面形象
     box.querySelectorAll('canvas.sv-choice-icon').forEach((cv) => {
       const idx = Number(cv.getAttribute('data-icon'));
@@ -4724,6 +4950,8 @@
     drawFloor(g, W, H, camX, camY, themeIdx, run.time);
     // 竞技场边界墙（封闭场地）
     drawArena(g, sx, sy, W, H, themeIdx);
+    // Theme dressing lives on a cached world layer beneath live actors, warnings and projectiles.
+    drawSceneDecor(g, camX, camY, themeIdx);
     // 考场区域 / 烈焰风暴火池（2.5D 火焰）
     for (let i = 0; i < run.zones.length; i++) {
       const z = run.zones[i];
@@ -4737,6 +4965,7 @@
           g.save(); g.globalAlpha = 0.22 + 0.28 * Math.sin(warn * Math.PI);
           g.fillStyle = 'rgba(255,111,72,.25)';
           g.beginPath(); g.ellipse(zx, zy, z.r * (0.72 + warn * 0.28), z.r * (0.72 + warn * 0.28) * 0.42, 0, 0, Math.PI * 2); g.fill();
+          drawSurvStrip(g, SURV_VFX_STRIPS.fireSigil, ignitionAge, .22, zx - z.r * .46, zy - z.r * .29, z.r * .92, z.r * .58, .22);
           g.globalAlpha = 0.8; g.strokeStyle = '#ffc08a'; g.lineWidth = 2;
           g.setLineDash([6, 5]); g.lineDashOffset = -run.time * 24;
           g.beginPath(); g.ellipse(zx, zy, z.r * (0.72 + warn * 0.28), z.r * (0.72 + warn * 0.28) * 0.42, 0, 0, Math.PI * 2); g.stroke();
@@ -4820,6 +5049,13 @@
           g.quadraticCurveTo(zx - 8, zy - fh * 0.5, zx + 1, zy - fh);
           g.quadraticCurveTo(zx + 9, zy - fh * 0.5, zx + 15, zy + 4);
           g.closePath(); g.fill();
+        }
+        const flameDur = z.maxDur || 1, flameAge = clamp(flameDur - z.dur, 0, flameDur);
+        drawSurvStrip(g, SURV_VFX_STRIPS.fireball, flameAge, flameDur, zx - z.r * .42, zy - z.r * .58, z.r * .84, z.r * .72, .24);
+        for (let k = 0; k < 4; k++) {
+          const a = k * Math.PI * .5 + ph * .08;
+          const ex = zx + Math.cos(a) * z.r * .56, ey = zy + Math.sin(a) * z.r * .22;
+          drawSurvParticle(g, SURV_VFX.flameSheet, Math.floor(ph * 1.7 + k * 11), ex - 7, ey - 11, 14, 14, .28 * life);
         }
         // 飞散火星
         for (let k = 0; k < 8; k++) {
@@ -5019,6 +5255,7 @@
         if (x + fx.r * 3 < 0 || x - fx.r * 3 > W || y + fx.r * 3 < 0 || y - fx.r * 3 > H) continue;
         const fade = 1 - prog, pop = easeOutCubic(Math.min(1, prog * 2.4));
         g.save();
+        drawSurvStrip(g, SURV_VFX_STRIPS.impactStrip, fx.t, fx.dur, x - fx.r * 1.15, y - fx.r * 1.15, fx.r * 2.3, fx.r * 2.3, fx.boss ? .28 : .18);
         g.globalAlpha = fade * (fx.boss ? .48 : .3); g.strokeStyle = fx.color; g.lineWidth = fx.boss ? 5 : 2.5;
         g.beginPath(); g.ellipse(x, y + fx.r * .46, fx.r * (.3 + pop * 1.25), fx.r * (.3 + pop * 1.25) * .42, 0, 0, Math.PI * 2); g.stroke();
         g.globalAlpha = fade * (fx.boss ? .92 : .78); g.strokeStyle = '#fff4d8'; g.lineWidth = fx.boss ? 2.3 : 1.4; g.lineCap = 'round';
@@ -5091,6 +5328,7 @@
           g.beginPath(); g.moveTo(bx + Math.cos(a) * 2, by + Math.sin(a) * 2);
           g.lineTo(bx + Math.cos(a) * bl, by + Math.sin(a) * bl); g.stroke();
         }
+        drawSurvStrip(g, SURV_VFX_STRIPS.lightningBall, zapAge, fx.visualDur || fx.dur, bx - 12, by - 12, 24, 24, .48 * (1 - prog));
         g.globalAlpha = (1 - prog) * .5; g.strokeStyle = fx.color; g.lineWidth = 1.4;
         g.beginPath(); g.arc(ax, ay, 4 + prog * 4, -.7, .7); g.stroke();
         g.restore();
@@ -5138,6 +5376,11 @@
           g.lineTo(px - ny * 5 - nx * 4, py + nx * 5 - ny * 2);
           g.lineTo(px + ny * 5 - nx * 4, py - nx * 5 - ny * 2);
           g.closePath(); g.fill();
+        }
+        for (let s = 0; s < 6; s++) {
+          const a = s * Math.PI / 3 + run.time * .24;
+          const px = sx(r.x) + Math.cos(a) * r.r * .88, py = sy(r.y) + Math.sin(a) * r.r * .88 * .42;
+          drawSurvParticle(g, SURV_VFX.iceParticles, Math.floor(run.time * 7 + s * 9), px - 8, py - 8, 16, 16, .28);
         }
         g.globalAlpha = 1;
       } else {
@@ -5463,6 +5706,21 @@
       grd.addColorStop(1, shadeHex(col, (top || 1.1) * 0.82));
       x.fillStyle = grd; x.fillRect(px, py, w, h);
     };
+    const floorImg = survImage(MAP_ART[idx].floor);
+    if (floorImg && floorImg.complete && floorImg.naturalWidth >= 512 && floorImg.naturalHeight >= 384) {
+      // 64px Wang autotile sheet: use only its center-compatible set, chosen by fixed theme/cell hash.
+      // One fixed center material per theme avoids a high-contrast chessboard while preserving seamless repeats.
+      const baseTile = [13, 14, 13, 14, 13, 14][idx] || 13;
+      x.save(); x.imageSmoothingEnabled = false;
+      for (let ty = 0; ty < S / 64; ty++) for (let tx = 0; tx < S / 64; tx++) {
+        const sx = (baseTile % 8) * 64, sy = ((baseTile / 8) | 0) * 64;
+        x.drawImage(floorImg, sx, sy, 64, 64, tx * 64, ty * 64, 64, 64);
+      }
+      x.globalAlpha = .4; x.fillStyle = 'rgba(5,9,24,1)'; x.fillRect(0, 0, S, S);
+      x.globalAlpha = .1; x.fillStyle = MAP_ART[idx].tint; x.fillRect(0, 0, S, S);
+      x.restore();
+      return c;
+    }
     if (idx === 0) {
       // 回声前厅：深蓝吸音棉面板，交错的斜纹楔形
       x.fillStyle = '#151c33'; x.fillRect(0, 0, S, S);
@@ -5580,6 +5838,88 @@
     }
     return c;
   }
+  function buildSceneDecor(idx) {
+    const items = SCENE_DECOR[idx] || [];
+    const images = [];
+    for (let i = 0; i < items.length; i++) {
+      const img = survImage(items[i].path);
+      if (!img || !img.complete || !img.naturalWidth) {
+        const cached = SURV_IMAGE_CACHE[items[i].path];
+        if (!cached || !cached.failed) return null;
+        images.push(null);
+        continue;
+      }
+      images.push(img);
+    }
+    const c = document.createElement('canvas');
+    c.width = ARENA_W; c.height = ARENA_H;
+    const x = c.getContext('2d');
+    if (!x) return null;
+    for (let i = 0; i < items.length; i++) {
+      const d = items[i], img = images[i];
+      if (!img) continue;
+      const worldX = ARENA_W * d.x, groundY = ARENA_H * d.y;
+      const dw = d.w, dh = d.h;
+      let sx = d.sx || 0, sy = d.sy || 0, sw = d.sw || img.naturalWidth, sh = d.sh || img.naturalHeight;
+      if (d.frames > 1) {
+        const frame = 0; // cache a clean first frame; ambient floor animation is drawn separately.
+        sx = (frame % d.cols) * d.sw; sy = ((frame / d.cols) | 0) * d.sh; sw = d.sw; sh = d.sh;
+      }
+      x.save(); x.globalAlpha = d.alpha == null ? .68 : d.alpha;
+      if (d.flat) {
+        x.globalAlpha *= .56;
+        x.beginPath(); x.ellipse(worldX, groundY + 1, dw * .5, dh * .17, 0, 0, Math.PI * 2);
+        const rg = x.createRadialGradient(worldX, groundY, 1, worldX, groundY, dw * .52);
+        rg.addColorStop(0, 'rgba(255,230,173,.14)'); rg.addColorStop(1, 'rgba(255,230,173,0)');
+        x.fillStyle = rg; x.fill();
+        x.drawImage(img, sx, sy, sw, sh, worldX - dw / 2, groundY - dh / 2, dw, dh);
+      } else {
+        x.fillStyle = 'rgba(3,6,16,.22)';
+        x.beginPath(); x.ellipse(worldX, groundY + 2, dw * .38, Math.max(2, dh * .075), 0, 0, Math.PI * 2); x.fill();
+        const smoothing = x.imageSmoothingEnabled;
+        x.imageSmoothingEnabled = !!d.pixel;
+        x.drawImage(img, sx, sy, sw, sh, worldX - dw / 2, groundY - dh, dw, dh);
+        x.imageSmoothingEnabled = smoothing;
+        if (d.light) {
+          const light = x.createRadialGradient(worldX, groundY - dh * .6, 1, worldX, groundY - dh * .3, dw * .75);
+          light.addColorStop(0, d.light); light.addColorStop(1, 'rgba(255,255,255,0)');
+          x.globalAlpha *= .12; x.fillStyle = light; x.beginPath(); x.arc(worldX, groundY - dh * .3, dw * .75, 0, Math.PI * 2); x.fill();
+        }
+      }
+      x.restore();
+    }
+    // Soft local theme lights add depth without painting over the arena centre.
+    for (let i = 0; i < 2; i++) {
+      const lx = ARENA_W * (i ? .84 : .16), ly = ARENA_H * (i ? .22 : .78);
+      const glow = x.createRadialGradient(lx, ly, 2, lx, ly, 190);
+      glow.addColorStop(0, MAP_ART[idx].tint); glow.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = glow; x.fillRect(lx - 190, ly - 190, 380, 380);
+    }
+    return c;
+  }
+  function drawSceneDecor(g, camX, camY, idx) {
+    let c = SCENE_LAYER_CACHE.theme === idx ? SCENE_LAYER_CACHE.canvas : null;
+    if (!c) {
+      c = buildSceneDecor(idx);
+      if (!c) return;
+      SCENE_LAYER_CACHE.theme = idx; SCENE_LAYER_CACHE.canvas = c;
+    }
+    g.save(); g.drawImage(c, -camX, -camY, ARENA_W, ARENA_H); g.restore();
+  }
+  function getWallTile(idx) {
+    if (WALL_TILE_CACHE[idx]) return WALL_TILE_CACHE[idx];
+    const img = survImage(MAP_ART[idx].wall);
+    if (!img || !img.complete || img.naturalWidth < 512 || img.naturalHeight < 384) return null;
+    const tile = document.createElement('canvas'); tile.width = 64; tile.height = 64;
+    const x = tile.getContext('2d');
+    if (!x) return null;
+    const ids = [13, 14, 21, 22], ti = ids[idx % ids.length];
+    x.imageSmoothingEnabled = false;
+    x.drawImage(img, (ti % 8) * 64, ((ti / 8) | 0) * 64, 64, 64, 0, 0, 64, 64);
+    x.fillStyle = 'rgba(5,9,24,.24)'; x.fillRect(0, 0, 64, 64);
+    WALL_TILE_CACHE[idx] = tile;
+    return tile;
+  }
   function drawFloor(g, W, H, camX, camY, nodeIndex, time) {
     const idx = clamp(Number(nodeIndex) || 0, 0, THEMES.length - 1);
     let fc = floorCache[idx];
@@ -5662,6 +6002,33 @@
     if (y1 < H) g.fillRect(0, y1, W, H - y1);
     if (x0 > 0) g.fillRect(0, Math.max(0, y0), x0, Math.min(H, y1) - Math.max(0, y0));
     if (x1 < W) g.fillRect(x1, Math.max(0, y0), W - x1, Math.min(H, y1) - Math.max(0, y0));
+    const wallTile = getWallTile(themeIdx);
+    if (wallTile) {
+      g.save(); g.imageSmoothingEnabled = false; g.globalAlpha = .72;
+      const worldX0 = Math.max(0, Math.floor((-x0) / 64) * 64);
+      const worldX1 = Math.min(ARENA_W, Math.ceil((W - x0) / 64) * 64);
+      if (y0 > -64 && y0 < H + 64) {
+        for (let wx = worldX0; wx < worldX1; wx += 64) {
+          const xx = sx(wx);
+          if (xx > -64 && xx < W) {
+            g.drawImage(wallTile, xx, y0 - 31, 64, 64);
+            g.drawImage(wallTile, xx, y1 - 33, 64, 64);
+          }
+        }
+      }
+      const worldY0 = Math.max(0, Math.floor((-y0) / 64) * 64);
+      const worldY1 = Math.min(ARENA_H, Math.ceil((H - y0) / 64) * 64);
+      if (x0 > -64 && x0 < W + 64) {
+        for (let wy = worldY0; wy < worldY1; wy += 64) {
+          const yy = sy(wy);
+          if (yy > -64 && yy < H) {
+            g.drawImage(wallTile, x0 - 31, yy, 64, 64);
+            g.drawImage(wallTile, x1 - 33, yy, 64, 64);
+          }
+        }
+      }
+      g.restore();
+    }
     // 墙面
     g.lineWidth = 14; g.strokeStyle = 'rgba(14,18,34,.95)';
     g.strokeRect(x0, y0, x1 - x0, y1 - y0);
@@ -6542,6 +6909,45 @@
     g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.ellipse(pr.r * 0.32, -pr.r * 0.2, pr.r * 0.28, pr.r * 0.2, 0, 0, Math.PI * 2); g.fill();
     g.restore();
   }
+  function drawEnemySprite(g, e, x, feet, spec) {
+    if (!spec) return 0;
+    const img = survImage(spec.path);
+    if (!img || !img.complete || !img.naturalWidth) return 0;
+    const h = e.elite ? clamp(e.r * 3.35, 62, 76) : clamp(e.r * 3.4, 42, 58);
+    const w = h;
+    const idle = e.stun > 0 || e.crystal || e.fuseOn || e.chargeState === 1;
+    const fps = e.chargeState === 2 ? Math.max(8, spec.fps || 5) : (e.speed > 76 ? spec.fps || 5 : Math.min(4, spec.fps || 3));
+    const frame = idle ? 0 : ((Math.floor(run.time * fps + e.id * 0.37) % 12) + 12) % 12;
+    const oldSmooth = g.imageSmoothingEnabled;
+    g.save(); g.imageSmoothingEnabled = false;
+    g.drawImage(img, (frame % 4) * 80, Math.floor(frame / 4) * 80, 80, 80, x - w / 2, feet - h, w, h);
+    g.restore(); g.imageSmoothingEnabled = oldSmooth;
+    if (e.elite) {
+      // Thin status rim supplements the sprite silhouette without repainting its face.
+      g.save(); g.globalAlpha = .34 + .12 * Math.sin(run.time * 4 + e.id);
+      g.strokeStyle = e.affix === 'shield' ? '#8fd8ff' : '#ffe08a'; g.lineWidth = 1.7;
+      g.beginPath(); g.ellipse(x, feet - h * .48, w * .52, h * .46, 0, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    }
+    return h;
+  }
+  function drawBossSprite(g, e, x, feet, spec) {
+    if (!spec) return 0;
+    const img = survImage(spec.path);
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return 0;
+    const h = clamp(e.r * 3.45, 122, 200);
+    const w = clamp(h * img.naturalWidth / img.naturalHeight, 112, 230);
+    const oldSmooth = g.imageSmoothingEnabled;
+    g.save(); g.imageSmoothingEnabled = !spec.pixel;
+    g.drawImage(img, x - w / 2, feet - h, w, h);
+    g.restore(); g.imageSmoothingEnabled = oldSmooth;
+    // Restrained colored rim keeps a boss readable while leaving telegraphs dominant.
+    g.save(); g.globalAlpha = .2 + .05 * Math.sin(run.time * 3 + e.id);
+    g.strokeStyle = (BOSS_VISUALS[e.bossKey] && BOSS_VISUALS[e.bossKey].accent) || e.color || '#fff';
+    g.lineWidth = 2; g.beginPath(); g.ellipse(x, feet - h * .48, w * .46, h * .45, 0, Math.PI * .08, Math.PI * .92); g.stroke();
+    g.restore();
+    return h;
+  }
   function bossBodyGrad(g, x, cy, rr, col) {
     const grd = g.createRadialGradient(x - rr * 0.4, cy - rr * 0.5, rr * 0.1, x, cy + rr * 0.1, rr * 1.55);
     grd.addColorStop(0, shadeHex(col, 1.5));
@@ -6953,6 +7359,9 @@
       g.strokeStyle = cfg.accent; g.lineWidth = Math.max(2, rr * .08);
       for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(rr * .6, 0, rr * (.18 + k * .1), -.9, .9); g.stroke(); }
     }
+    if (cfg.weapon === 'redpen' && swing > 0) {
+      drawSurvStrip(g, SURV_VFX_STRIPS.fireSlash, swingAge, attackDur, -rr * .05, -rr * .32, rr * 1.6, rr * .64, .22 * swing);
+    }
     g.restore(); g.restore();
   }
   function drawBossSignature(g, e, x, cy, rr, feet) {
@@ -6971,6 +7380,9 @@
       g.beginPath(); g.ellipse(x, cy - rr * .12, rr * (.28 + (1 - castK) * .12), rr * .2, 0, -.2, Math.PI * 1.65); g.stroke();
       g.globalAlpha = castK * .36; g.fillStyle = '#fff4cf';
       g.beginPath(); g.arc(x, cy - rr * .12, Math.max(1.5, rr * .06), 0, Math.PI * 2); g.fill();
+    }
+    if (cfg.prop === 'clock') {
+      drawSurvStrip(g, SURV_VFX_STRIPS.cosmicTime, run.time % 2, 2, x - rr * 1.05, cy - rr * 1.05, rr * 2.1, rr * 2.1, .2);
     }
     switch (cfg.prop) {
       case 'throat': case 'woofer': // gaping vocal organ with resonance lip
@@ -7050,6 +7462,8 @@
         g.fillStyle = '#c8a651'; g.fillRect(-rr * .12, -rr * .5, rr * .24, rr * .36);
         g.fillStyle = '#fff2ad'; g.beginPath(); g.moveTo(rr * .1, -rr * .48); g.lineTo(rr * .48, -rr * .72); g.lineTo(rr * .48, -rr * .1); g.lineTo(rr * .1, -rr * .27); g.closePath(); g.fill();
         g.globalAlpha = .18; g.fillStyle = '#fff2ad'; g.beginPath(); g.moveTo(rr * .48, -rr * .72); g.lineTo(rr * 1.6, -rr * 1.08); g.lineTo(rr * 1.6, rr * .2); g.lineTo(rr * .48, -rr * .1); g.closePath(); g.fill();
+        const cone = survImage(SURV_VFX.searchCone);
+        if (cone && cone.complete && cone.naturalWidth) { g.globalAlpha = .12; g.drawImage(cone, rr * .42, -rr * .72, rr * 1.25, rr * .92); }
         g.restore(); break;
       case 'curtain': case 'veil': case 'finale': case 'splitveil':
         g.fillStyle = shadeHex(e.color || '#b388ff', .62);
@@ -7204,6 +7618,13 @@
       g.lineTo(cx2 - rr * 0.13, cy2);
       g.closePath(); g.fill();
     }
+    if (e.id % 3 === 0) {
+      for (let k = 0; k < 2; k++) {
+        const a = run.time * .7 + e.id * .19 + k * Math.PI;
+        const px = x + Math.cos(a) * rr * .72, py = feet + Math.sin(a) * rr * .28;
+        drawSurvParticle(g, SURV_VFX.frostParticles, Math.floor(run.time * 4 + e.id + k * 23), px - 7, py - 7, 14, 14, .25 * chillK);
+      }
+    }
     g.globalAlpha = 0.2; g.fillStyle = '#9fe8ff';
     g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.fill();
     g.restore();
@@ -7242,12 +7663,17 @@
       g.rotate(ha); g.scale(1 - hitK * 0.075, 1 + hitK * 0.045); g.rotate(-ha);
       g.translate(-x, -cy);
     }
+    const bossSpriteHeight = e.boss ? drawBossSprite(g, e, x, feet, BOSS_SPRITE[e.bossKey]) : 0;
+    const minionSpriteHeight = !e.boss ? drawEnemySprite(g, e, x, feet, ENEMY_SPRITE[e.type]) : 0;
+    const bossDetailR = bossSpriteHeight ? Math.max(rr, bossSpriteHeight * .42) : rr;
     const shaped = e.boss && e.shape && BOSS_SHAPE_BODY[e.shape];
-    if (shaped) {
-      // 2.5D 首领剪影
+    if (bossSpriteHeight) {
+      // Sprite is the sole body silhouette; procedural signature pieces stay as mechanic overlays.
+      drawBossSignature(g, e, x, cy, bossDetailR, feet);
+    } else if (shaped) {
       BOSS_SHAPE_BODY[e.shape](g, e, x, cy, rr, col, feet);
       drawBossSignature(g, e, x, cy, rr, feet);
-    } else {
+    } else if (!minionSpriteHeight) {
     // 1) 体积：左上受光、右下压暗的球体渐变
     const grd = g.createRadialGradient(x - rr * 0.36, cy - rr * 0.44, rr * 0.12, x, cy + rr * 0.1, rr * 1.28);
     grd.addColorStop(0, shadeHex(col, 1.55));
@@ -7271,7 +7697,7 @@
       g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.stroke();
     }
     // 小怪的 2.5D 表情与行为特征（眼睛 + 按行为加装配件）
-    if (!e.boss) drawMinionFace(g, e, x, cy, rr, feet);
+    if (!e.boss && !minionSpriteHeight) drawMinionFace(g, e, x, cy, rr, feet);
     // 寒冰减速：脚下结出冰面与冰晶，身体泛出冰蓝
     if (e.chill > 0) drawChillFrost(g, e, x, cy, rr, feet);
     // 终幕·安可的「幕障」护盾环 / 静电巨像的水晶力场环
@@ -7280,10 +7706,10 @@
       const ringCol = e.absorbT > 0 ? '#7ee8f2' : '#8fe8ff';
       g.globalAlpha = 0.35 + 0.25 * Math.abs(Math.sin(run.time * 5));
       g.strokeStyle = ringCol; g.lineWidth = 10;
-      g.beginPath(); g.arc(x, cy, rr + 14, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(x, cy, bossDetailR + 14, 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 0.9; g.lineWidth = 3; g.strokeStyle = '#ffffff';
       g.setLineDash([10, 7]); g.lineDashOffset = -run.time * 40;
-      g.beginPath(); g.arc(x, cy, rr + 14, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(x, cy, bossDetailR + 14, 0, Math.PI * 2); g.stroke();
       g.restore();
     }
     // 5) 精英护盾：环绕的蓝色盾条
@@ -7297,18 +7723,24 @@
     }
     if (e.flash > 0) {
       // 局部方向高光，不再整只怪/异形首领盖白圆。
-      const hx = x + hdx * rr * 0.66, hy = cy + hdy * rr * 0.48;
+      const hitR = bossSpriteHeight ? bossSpriteHeight * .42 : rr;
+      const hx = x + hdx * hitR * 0.66, hy = cy + hdy * hitR * 0.48;
       const fa = Math.min(1, e.flash / 0.12) * (e.boss ? 0.42 : 0.7);
       g.globalAlpha = fa;
       g.fillStyle = '#ffffff';
-      g.beginPath(); g.ellipse(hx, hy, rr * (e.boss ? 0.24 : 0.34), rr * 0.17, Math.atan2(hdy, hdx), 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(hx, hy, hitR * (e.boss ? 0.24 : 0.34), hitR * 0.17, Math.atan2(hdy, hdx), 0, Math.PI * 2); g.fill();
       if (hitK > 0) {
+        const spark = survImage(SURV_VFX.spark);
+        if (spark && spark.complete && spark.naturalWidth) {
+          g.save(); g.globalAlpha = hitK * (hit.heavy ? .46 : .24); g.translate(hx, hy); g.rotate(Math.atan2(hdy, hdx));
+          g.drawImage(spark, -10, -5, 20, 10); g.restore();
+        }
         g.globalAlpha = hitK * (e.boss ? 0.6 : 0.85);
         g.strokeStyle = hit.heavy ? '#fff1bb' : '#ffffff'; g.lineWidth = e.boss ? 2 : 1.6; g.lineCap = 'round';
         for (let k = -1; k <= 1; k++) {
-          const ox = -hdy * k * rr * 0.13, oy = hdx * k * rr * 0.13;
+          const ox = -hdy * k * hitR * 0.13, oy = hdx * k * hitR * 0.13;
           g.beginPath(); g.moveTo(hx + ox, hy + oy);
-          g.lineTo(hx + ox + hdx * (8 + k * k * 2), hy + oy + hdy * (6 + k * k * 2)); g.stroke();
+          g.lineTo(hx + ox + hdx * Math.max(8, hitR * .2 + k * k * 2), hy + oy + hdy * Math.max(6, hitR * .14 + k * k * 2)); g.stroke();
         }
         if (hit.heavy) {
           g.globalAlpha = hitK * (e.boss ? .48 : .7); g.strokeStyle = '#fff4d0'; g.lineWidth = e.boss ? 1.8 : 1.3;
@@ -7319,7 +7751,7 @@
     }
     if (e.marked > 0) {
       g.strokeStyle = '#d7b8ff'; g.lineWidth = 2; g.setLineDash([4, 4]);
-      g.beginPath(); g.arc(x, cy, rr + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.arc(x, cy, bossDetailR + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
     }
     // 6) 铺垫词缀：登场前小怪带首领同色虚线圈 + ⚠
     if (e.omen && BOSS_DEFS[e.omen]) {
@@ -7337,7 +7769,7 @@
     const label = e.label;
     g.font = 'bold ' + Math.max(10, Math.min(20, rr * 0.72)) + 'px "Microsoft YaHei",sans-serif';
     const lw = g.measureText(label).width + 10;
-    const ly = cy + rr * 0.34;
+    const ly = bossSpriteHeight ? feet - bossSpriteHeight * .17 : cy + rr * 0.34;
     g.fillStyle = 'rgba(250,252,255,.78)';
     g.beginPath();
     if (g.roundRect) g.roundRect(x - lw / 2, ly - rr * 0.3, lw, rr * 0.6, rr * 0.3);
@@ -7360,8 +7792,8 @@
     }
     // 9) 血条：精英 / 首领
     if (e.elite || e.boss) {
-      const w = Math.max(42, rr * 2.2), h = 5;
-      const hy = cy - rr - 12;
+      const w = Math.max(42, bossSpriteHeight ? bossSpriteHeight * 1.18 : rr * 2.2), h = 5;
+      const hy = bossSpriteHeight ? feet - bossSpriteHeight - 12 : cy - rr - 12;
       g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x - w / 2, hy, w, h);
       g.fillStyle = e.boss ? '#ffe08a' : '#ff9cc2';
       g.fillRect(x - w / 2, hy, w * clamp(e.hp / e.maxHp, 0, 1), h);
@@ -7439,12 +7871,14 @@
         outer.addColorStop(0, 'rgba(255,244,190,0)'); outer.addColorStop(.55, 'rgba(255,228,147,.18)'); outer.addColorStop(1, 'rgba(255,226,139,.42)');
         g.fillStyle = outer;
         g.beginPath(); g.moveTo(beamX - bw * .5, topY); g.lineTo(beamX + bw * .5, topY); g.lineTo(beamX + bw, groundY); g.lineTo(beamX - bw, groundY); g.closePath(); g.fill();
+        drawSurvStrip(g, SURV_VFX_STRIPS.blueColumn, phase, 1, beamX - bw * 1.35, topY, bw * 2.7, beamH, .16 * bk);
         const core = g.createLinearGradient(0, topY, 0, groundY);
         core.addColorStop(0, 'rgba(255,255,255,.02)'); core.addColorStop(.56, 'rgba(255,250,226,.5)'); core.addColorStop(1, 'rgba(255,255,245,.94)');
         g.globalAlpha = .78 * bk; g.fillStyle = core;
         g.beginPath(); g.moveTo(beamX - bw * .18, topY + beamH * .08); g.lineTo(beamX + bw * .18, topY + beamH * .08); g.lineTo(beamX + bw * .28, groundY); g.lineTo(beamX - bw * .28, groundY); g.closePath(); g.fill();
         g.globalAlpha = .68 * bk; g.strokeStyle = '#fff9df'; g.lineWidth = 1.4;
         g.beginPath(); g.moveTo(beamX, topY + 2); g.lineTo(beamX, groundY - 1); g.stroke();
+        drawSurvStrip(g, SURV_VFX_STRIPS.impactStrip, phase, 1, beamX - 13, groundY - 18, 26, 26, .26 * bk);
         for (let k = 0; k < 5; k++) {
           const rise = (run.time * 1.4 + k * .19 + i * .13) % 1;
           const px = beamX + Math.sin(run.time * 2 + k * 2.4 + i) * bw * .58;
@@ -7897,6 +8331,7 @@
   function openUI() {
     if (!ensureDom()) return;
     ensureStyle();
+    preloadSurvivorAssets();
     bindUI();
     active = true;
     run = null;
