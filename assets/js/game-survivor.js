@@ -17,10 +17,10 @@
   const BOSS_TIMES = [120, 240, 360, 480, FINAL_BOSS_TIME];
   const DIFF_ORDER = ['easy', 'normal', 'hard', 'hell'];
   const DIFF_DEFS = {
-    easy: { id: 'easy', name: '休闲', hp: 0.85, dmg: 0.85, spawn: 0.85, open: [0.85, 0.85, 0.85], boss: 0.75, score: 0.85, note: '敌人更少更脆，适合第一次开播' },
-    normal: { id: 'normal', name: '标准', hp: 1.1, dmg: 1.1, spawn: 1, open: [1, 1, 1], boss: 1, score: 1, note: '十分钟闯过五站，最后一站是露蒂丝' },
-    hard: { id: 'hard', name: '噩梦', hp: 1.4, dmg: 1.35, spawn: 1.2, open: [1.05, 1.2, 1.05], boss: 1.15, score: 1.35, note: '小怪更多更硬，首领很疼，得把卡凑成一套' },
-    hell: { id: 'hell', name: '地狱', hp: 1.75, dmg: 1.6, spawn: 1.3, open: [1.15, 1.4, 1.1], boss: 1.3, score: 1.8, note: '给噩梦已经打得稳的人，大招基本都要打断或躲开' },
+    easy: { id: 'easy', name: '休闲', hp: 0.8, dmg: 0.8, spawn: 0.85, open: [0.8, 0.8, 0.85], boss: 0.72, score: 0.85, note: '敌人更少更脆，适合第一次开播' },
+    normal: { id: 'normal', name: '标准', hp: 1.12, dmg: 1.14, spawn: 1.02, open: [1, 1, 1], boss: 1.03, score: 1, note: '十分钟闯过五站，最后一站是露蒂丝' },
+    hard: { id: 'hard', name: '噩梦', hp: 1.53, dmg: 1.55, spawn: 1.25, open: [1.05, 1.2, 1.05], boss: 1.28, score: 1.35, note: '小怪更多更硬，首领很疼，得把卡凑成一套' },
+    hell: { id: 'hell', name: '地狱', hp: 1.9, dmg: 1.8, spawn: 1.35, open: [1.15, 1.4, 1.1], boss: 1.45, score: 1.8, note: '给噩梦已经打得稳的人，大招基本都要打断或躲开' },
   };
 
   // ---------------------------------------------------------------------------
