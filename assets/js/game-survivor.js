@@ -428,12 +428,35 @@
     midnight_seeker: 'robe', curtain_reaper: 'robe', spotlight_phantom: 'robe',
     final_chronometer: 'machine', ender_curtain: 'robe',
   };
+  // 每个首领的绘制配置：保持原有规则数值，只决定剪影辅件、材质、饰纹和武器。
+  const BOSS_VISUALS = {
+    echo_maw:          { shape: 'maw', accent: '#ffe9a8', material: 'resonant', emblem: 'sonar', prop: 'throat' },
+    howl_beast:        { shape: 'beast', accent: '#ffcf83', material: 'fur', emblem: 'fang', prop: 'claw', weapon: 'claw' },
+    bass_gorge:        { shape: 'maw', accent: '#ffcf83', material: 'rubber', emblem: 'sub', prop: 'woofer' },
+    feedback_wraith:   { shape: 'robe', accent: '#ffe2bd', material: 'haze', emblem: 'echo', prop: 'echo' },
+    script_tyrant:     { shape: 'robe', accent: '#ffd36e', material: 'paper', emblem: 'script', prop: 'crown' },
+    redpen_knight:     { shape: 'golem', accent: '#ff4d5e', material: 'lacquer', emblem: 'stamp', prop: 'plume', weapon: 'redpen' },
+    footnote_golem:    { shape: 'golem', accent: '#d8b8ff', material: 'paperstone', emblem: 'footnote', prop: 'bookshield', weapon: 'tablet' },
+    offline_weaver:    { shape: 'spider', accent: '#b7f4ff', material: 'wire', emblem: 'web', prop: 'spinner' },
+    firewall_hound:    { shape: 'beast', accent: '#ffc36b', material: 'emberhide', emblem: 'flame', prop: 'firecollar', weapon: 'claw' },
+    packet_glutton:    { shape: 'maw', accent: '#aaf4ff', material: 'glass', emblem: 'packet', prop: 'packetMaw' },
+    static_colossus:   { shape: 'golem', accent: '#83eeff', material: 'copper', emblem: 'coil', prop: 'tesla', weapon: 'gauntlet' },
+    overmix_demon:     { shape: 'beast', accent: '#ffa0cf', material: 'vinyl', emblem: 'equalizer', prop: 'horns', weapon: 'mic' },
+    fader_brute:       { shape: 'golem', accent: '#ff89ad', material: 'granite', emblem: 'fader', prop: 'rockcrown', weapon: 'stonefader' },
+    vinyl_phoenix:     { shape: 'winged', accent: '#ffd7ff', material: 'shellac', emblem: 'groove', prop: 'recordcrest' },
+    subwoofer_titan:   { shape: 'machine', accent: '#ff8bbc', material: 'speakercloth', emblem: 'woofer', prop: 'dualsub', weapon: 'bassarms' },
+    midnight_seeker:   { shape: 'machine', accent: '#ffe08a', material: 'brass', emblem: 'spotlight', prop: 'searchlamp' },
+    curtain_reaper:    { shape: 'robe', accent: '#d2b4ff', material: 'velvet', emblem: 'curtain', prop: 'veil', weapon: 'scythe' },
+    spotlight_phantom:{ shape: 'robe', accent: '#fff0a8', material: 'glass', emblem: 'crosshair', prop: 'prism' },
+    final_chronometer:{ shape: 'machine', accent: '#7ef3f4', material: 'brass', emblem: 'clock', prop: 'clockface' },
+    ender_curtain:     { shape: 'robe', accent: '#ffb8d5', material: 'silk', emblem: 'finale', prop: 'splitveil', weapon: 'twinScythe' },
+  };
   // 场地 debuff：首领周期性改造地形（落石障碍 / 冰地板减速）
   const BOSS_FIELD = { fader_brute: 'rocks', final_chronometer: 'frostfloor' };
   const BOSS_DEFS = {};
   const BOSS_BY_THEME = [[], [], [], [], [], []];
   ALL_BOSSES.forEach((b) => {
-    b.shape = BOSS_SHAPE[b.id] || 'maw';
+    b.shape = (BOSS_VISUALS[b.id] && BOSS_VISUALS[b.id].shape) || BOSS_SHAPE[b.id] || 'maw';
     if (BOSS_FIELD[b.id]) b.field = BOSS_FIELD[b.id];
     BOSS_DEFS[b.id] = b;
     BOSS_BY_THEME[b.theme].push(b.id);
@@ -548,6 +571,7 @@
         dashCd: 0, dashT: 0, dashVx: 0, dashVy: 0, dashHit: null, frostT: 0,
       },
       upgrades: {}, passives: {}, weapons: {}, timers: {}, casts: {},
+      compVisuals: {},
       node: 0, nodeChangedAt: 0, nodeTheme: 0, // 当前节点与最近换场时间（背景、小怪池随节点切换）
       plan: [], schedule: [], // 每局随机 5 个不同主题的首领
       zoneEventAt: 32, zoneEventText: '', zoneEventUntil: 0, zoneEvents: 0, // 区域环境事件
@@ -763,6 +787,32 @@
   }
 
   function addEffect(run, fx) { run.effects.push(fx); if (run.effects.length > 120) run.effects.splice(0, run.effects.length - 120); }
+  // 纯绘制动作时间戳；不参与 step、攻击判定或实体移动。
+  function setPlayerVisual(run, kind, angle, dur) {
+    const p = run && run.player;
+    if (!p) return;
+    if (!p.visualActions) p.visualActions = {};
+    const action = { kind, startAt: run.time, angle: angle == null ? Math.atan2(p.facingY || 0, p.facingX || 1) : angle, dur: dur || 0.28 };
+    p.visualActions[kind] = action;
+    p.visualAction = action; // 兼容旧诊断字段；绘制主体按优先级读取 visualActions。
+  }
+  function setCompanionVisual(run, key) {
+    if (!run.compVisuals) run.compVisuals = {};
+    run.compVisuals[key] = { startAt: run.time, dur: key === 'qibao' ? 0.34 : 0.3 };
+    // 保留旧接口供现有诊断/回归脚本读取；绘制已改用每角色独立时间戳。
+    run.compCast = { key, t: run.compVisuals[key].dur };
+  }
+  function easeOutCubic(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
+  function easeOutBack(t) {
+    t = clamp(t, 0, 1);
+    const c = 1.35;
+    return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+  }
+  function recordEnemyHitVisual(run, e, opts, amount, crit) {
+    const hx = opts && Number.isFinite(opts.sourceX) ? opts.sourceX : (run.player ? run.player.x : e.x);
+    const hy = opts && Number.isFinite(opts.sourceY) ? opts.sourceY : (run.player ? run.player.y : e.y);
+    e.hitVisual = { at: run.time, dx: e.x - hx, dy: e.y - hy, heavy: !!crit || amount > e.maxHp * 0.08 };
+  }
   function addPulse(run, x, y, r, color, dur) {
     addEffect(run, { type: 'pulse', x, y, r, maxR: r, t: 0, dur: dur || 0.35, color: color || '#fff' });
   }
@@ -798,6 +848,8 @@
     if (run.player) {
       run.player.castT = 0.18;
       run.player.castAng = ang;
+      setPlayerVisual(run, 'shot', ang, 0.22);
+      run.player.visualShotSeq = (run.player.visualShotSeq || 0) + 1;
     }
     return p;
   }
@@ -906,7 +958,7 @@
         if (e.boss) dmg = Math.max(360, Math.round(e.maxHp * 0.04));
         else if (e.elite) dmg = Math.max(320, Math.round(e.maxHp * 0.5) + 120);
         else dmg = e.hp;
-        damageEnemy(run, e, dmg);
+        damageEnemy(run, e, dmg, { sourceX: run.player.x, sourceY: run.player.y });
         if (!e.dead) e.stun = Math.max(e.stun, e.boss ? 0.8 : 1.4);
       }
       addPulse(run, p.x, p.y, 420, def.color, 0.55);
@@ -952,6 +1004,7 @@
       e.absorbed = (e.absorbed || 0) + dmg;
       e.flash = Math.max(e.flash || 0, 0.08);
       e.pop = 1;
+      if (dmg > 0) recordEnemyHitVisual(run, e, opts, dmg, crit);
       addDamageText(run, e.x, e.y - e.r - 6, dmg, crit);
       return 0;
     }
@@ -963,6 +1016,7 @@
       dmg -= absorbed;
       e.flash = Math.max(e.flash || 0, 0.1);
       e.pop = 1;
+      if (absorbed > 0) recordEnemyHitVisual(run, e, opts, absorbed, false);
       addDamageText(run, e.x, e.y - e.r - 6, Math.max(1, Math.round(absorbed)), false);
       if (e.shieldHp <= 0) {
         e.shieldHp = 0;
@@ -977,6 +1031,8 @@
     if (dmg > 0) {
       e.flash = e.boss ? 0.08 : 0.12;
       e.pop = 1;
+      // 命中方向只供绘制层使用；绝不写回敌人坐标。
+      recordEnemyHitVisual(run, e, opts, dmg, crit);
       addDamageText(run, e.x, e.y - e.r - 6, dmg, crit);
       if (crit) addPulse(run, e.x, e.y, e.r + 14, '#ffd166', 0.18);
     }
@@ -995,6 +1051,7 @@
       e.hp = 0;
       if (!e.dead) {
         e.dead = true;
+        addEffect(run, { type: 'death', x: e.x, y: e.y, r: e.r, color: e.boss ? (e.color || '#fff') : (e.color || '#ffb35c'), t: 0, dur: e.boss ? 0.56 : 0.34, seed: e.id, boss: !!e.boss });
         run.stats.kills++;
         // 咖啡机：每击杀 50 个敌人回复 1 点生命
         const coffeeLv = getPassive(run, 'coffee');
@@ -1063,15 +1120,18 @@
     // 范围伤害同时打在可破坏落石上
     hurtRocksInRadius(run, x, y, radius, dmg);
     const arr = run.enemies.slice();
+    const hitOpts = Object.assign({ sourceX: x, sourceY: y }, opts || {});
     for (let i = 0; i < arr.length; i++) {
       const e = arr[i];
       if (e.hp <= 0 || e.dead) continue;
-      if (dist2(e.x, e.y, x, y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, dmg, opts);
+      if (dist2(e.x, e.y, x, y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, dmg, hitOpts);
     }
   }
   function hurtPlayer(run, amount) {
     const p = run.player;
     if (!p || run.stage !== 'playing' || p.invuln > 0) return false;
+    p.hurtVisualAt = run.time;
+    setPlayerVisual(run, 'hit', Math.atan2(p.facingY || 0, p.facingX || 1) + Math.PI, 0.26);
     if ((p.shield || 0) > 0) {
       p.shield--;
       p.invuln = 0.9;
@@ -1225,7 +1285,7 @@
     }
     const o = {
       id: run.nextId++, x, y, w, h, kind: 'rock', ttl: 0, maxTtl: 0,
-      hp: hp || 70, maxHp: hp || 70, color: '#b9c6e8', cd: 0, flash: 0,
+      hp: hp || 70, maxHp: hp || 70, color: '#b9c6e8', cd: 0, flash: 0, visualLandAt: run.time,
       seed: Math.floor(rand(run) * 1000),
     };
     run.obstacles.push(o);
@@ -1544,7 +1604,7 @@
         const e = arr[i];
         if (e.hp <= 0 || e.dead) continue;
         if (segmentDist(e.x, e.y, x1, y1, x2, y2) <= width + e.r) {
-          damageEnemy(run, e, dmg);
+          damageEnemy(run, e, dmg, { sourceX: x1, sourceY: y1 });
         }
       }
       p.x = clamp(x2, p.r, ARENA_W - p.r); p.y = clamp(y2, p.r, ARENA_H - p.r);
@@ -1574,7 +1634,7 @@
       const e = arr[i];
       if (e.hp <= 0 || e.dead) continue;
       if (dist2(e.x, e.y, p.x, p.y) <= (rr + e.r) * (rr + e.r)) {
-        damageEnemy(run, e, dmg);
+        damageEnemy(run, e, dmg, { sourceX: p.x, sourceY: p.y });
         if (!e.dead) e.stun = Math.max(e.stun, e.boss ? stun * 0.35 : stun);
       }
     }
@@ -1644,7 +1704,7 @@
       const e = arr[i];
       if (e.hp <= 0 || e.dead) continue;
       if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) {
-        damageEnemy(run, e, dmg);
+        damageEnemy(run, e, dmg, { sourceX: p.x, sourceY: p.y });
         if (!e.dead) e.stun = Math.max(e.stun, e.boss ? stun * 0.35 : stun);
       }
     }
@@ -1664,7 +1724,7 @@
     for (let i = 0; i < arr.length; i++) {
       const e = arr[i];
       if (e.hp <= 0 || e.dead) continue;
-      if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, 55);
+      if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, 55, { sourceX: p.x, sourceY: p.y });
     }
     addPulse(run, p.x, p.y, radius, '#7fd3ff', 0.35);
   }
@@ -1676,12 +1736,13 @@
     const arc = [0, 0.95, 1.05, 1.15, 1.22, 1.35][lv];
     const tgt = nearestEnemy(run, p.x, p.y);
     const base = tgt ? Math.atan2(tgt.y - p.y, tgt.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1);
+    setPlayerVisual(run, 'slash', base, 0.3);
     const sweeps = lv >= 5 ? [base - 0.55, base + 0.55, base] : [base];
     const each = lv >= 5 ? Math.round(dmg * 0.72) : dmg;
     for (let s = 0; s < sweeps.length; s++) {
       const ang = sweeps[s];
       const half = s === sweeps.length - 1 && lv >= 5 ? arc * 1.15 : arc;
-      addEffect(run, { type: 'slash', x: p.x, y: p.y, angle: ang, range: range, arc: half, color: '#9ef0c7', t: 0, dur: 0.24 });
+      addEffect(run, { type: 'slash', x: p.x, y: p.y, angle: ang, range: range, arc: half, color: '#9ef0c7', t: 0, dur: lv >= 5 ? 0.38 : 0.24, visualDur: 0.24, visualDelay: lv >= 5 ? [0, 0.06, 0.14][s] : 0, sweepIndex: s, heavySweep: lv >= 5 && s === 2 });
       const arr = run.enemies.slice();
       for (let i = 0; i < arr.length; i++) {
         const e = arr[i];
@@ -1693,7 +1754,7 @@
         while (da > Math.PI) da -= Math.PI * 2;
         while (da < -Math.PI) da += Math.PI * 2;
         if (Math.abs(da) > half) continue;
-        damageEnemy(run, e, each);
+        damageEnemy(run, e, each, { sourceX: p.x, sourceY: p.y });
         if (!e.dead && !e.boss) {
           // 挥砍击退：把普通小怪推出斩击范围
           e.x = clamp(e.x + Math.cos(ang) * 16, 14, ARENA_W - 14);
@@ -1729,16 +1790,18 @@
       const range = j === 0 ? 460 : 240;
       const tgt = nearestEnemy(run, srcX, srcY, (e) => !visited.has(e.id) && hypot(e.x - srcX, e.y - srcY) <= range + e.r);
       if (!tgt) break;
+      if (j === 0) setPlayerVisual(run, 'cast', Math.atan2(tgt.y - srcY, tgt.x - srcX), 0.28);
       visited.add(tgt.id);
-      addEffect(run, { type: 'zap', x: srcX, y: srcY, x2: tgt.x, y2: tgt.y, w: 4, color: '#7ee8ff', t: 0, dur: 0.2, seed: tgt.id });
+      addEffect(run, { type: 'zap', x: srcX, y: srcY, x2: tgt.x, y2: tgt.y, w: 4, color: '#7ee8ff', t: 0, dur: 0.2 + j * 0.035, visualDur: 0.2, visualDelay: j * 0.035, seed: tgt.id });
       addPulse(run, tgt.x, tgt.y, tgt.r + 12, '#7ee8ff', 0.16);
-      damageEnemy(run, tgt, dmg);
+      damageEnemy(run, tgt, dmg, { sourceX: srcX, sourceY: srcY });
       if (run.stage !== 'playing') return;
       srcX = tgt.x; srcY = tgt.y;
     }
   }
   function triggerWhirlwind(run, lv) {
     const p = run.player;
+    setPlayerVisual(run, 'whirl', Math.atan2(p.facingY || 0, p.facingX || 1), 0.32);
     const radius = [0, 78, 90, 102, 116, 132][lv];
     const dmg = [0, 24, 32, 42, 54, 70][lv];
     const arr = run.enemies.slice();
@@ -1746,7 +1809,7 @@
       const e = arr[i];
       if (e.hp <= 0 || e.dead) continue;
       if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) {
-        damageEnemy(run, e, dmg);
+        damageEnemy(run, e, dmg, { sourceX: p.x, sourceY: p.y });
         if (!e.dead && lv >= 5 && !e.boss) {
           const dx = e.x - p.x, dy = e.y - p.y, dd = hypot(dx, dy) || 1;
           e.x = clamp(e.x + (dx / dd) * 22, 16, ARENA_W - 16);
@@ -1766,6 +1829,8 @@
     const dur = [0, 2.4, 2.5, 2.6, 3.0, 3.4][lv];
     const radius = [0, 60, 66, 72, 78, 88][lv];
     const targets = nearestEnemies(run, p.x, p.y, count);
+    const firstTarget = targets[0];
+    setPlayerVisual(run, 'cast', firstTarget ? Math.atan2(firstTarget.y - p.y, firstTarget.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1), 0.3);
     for (let i = 0; i < count; i++) {
       let x, y;
       if (targets[i]) { x = targets[i].x; y = targets[i].y; }
@@ -1775,11 +1840,13 @@
       }
       x = clamp(x, 40, ARENA_W - 40); y = clamp(y, 40, ARENA_H - 40);
       if (circleHitsObstacle(run, x, y, 20)) { x = p.x; y = p.y; }
-      run.zones.push({ x, y, r: radius, dmg, timer: 0.22, tick: 0.45, dur, maxDur: dur, life: dur, color: '#ff8a5c', burn: true });
+      run.zones.push({ x, y, r: radius, dmg, timer: 0.22, tick: 0.45, dur, maxDur: dur, life: dur, color: '#ff8a5c', burn: true, visualStartAt: run.time });
     }
   }
   function triggerFrostNova(run, lv) {
     const p = run.player;
+    const directionTarget = nearestEnemy(run, p.x, p.y);
+    setPlayerVisual(run, 'cast', directionTarget ? Math.atan2(directionTarget.y - p.y, directionTarget.x - p.x) : Math.atan2(p.facingY || 0, p.facingX || 1), 0.32);
     const radius = [0, 130, 148, 166, 186, 210][lv];
     const dmg = [0, 18, 24, 31, 40, 52][lv];
     const slow = [0, 0.35, 0.36, 0.37, 0.38, 0.4][lv];
@@ -1871,7 +1938,7 @@
       for (let i = 0; i < arr.length; i++) {
         const e = arr[i];
         if (e.hp <= 0 || e.dead) continue;
-        if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, dps * dt, { ignoreMark: true });
+        if (dist2(e.x, e.y, p.x, p.y) <= (radius + e.r) * (radius + e.r)) damageEnemy(run, e, dps * dt, { ignoreMark: true, sourceX: p.x, sourceY: p.y });
       }
       const cdm = cdMult(run);
       if (limoLv >= 5) {
@@ -1898,7 +1965,7 @@
           const e = arr[i];
           if (e.hp <= 0 || e.dead || e.orbitCd > 0) continue;
           if (dist2(e.x, e.y, ox, oy) <= (18 + e.r) * (18 + e.r)) {
-            damageEnemy(run, e, odmg);
+            damageEnemy(run, e, odmg, { sourceX: ox, sourceY: oy });
             e.orbitCd = 0.5 * cdMult(run);
           }
         }
@@ -1919,8 +1986,8 @@
       while (t <= 0 && guard++ < 5) {
         const trig = WEAPON_TRIGGER[key];
         if (trig) {
-          // 跟班施法动作：触发时对应同事闪光 + 起跳
-          if (key !== 'dousha') run.compCast = { key, t: 0.3 };
+          // 每位同事独立记录绘制时间戳，同帧触发不会互相覆盖。
+          if (key !== 'dousha') setCompanionVisual(run, key);
           trig(run, lv);
         }
         t += (cdTable[lv] || cdTable[cdTable.length - 1] || 1) * cdMult(run);
@@ -1946,7 +2013,7 @@
           const e = arr[i];
           if (e.hp <= 0 || e.dead || (e.swordCd || 0) > 0) continue;
           if (dist2(e.x, e.y, ox, oy) <= (20 + e.r) * (20 + e.r)) {
-            damageEnemy(run, e, dmg);
+            damageEnemy(run, e, dmg, { sourceX: ox, sourceY: oy });
             e.swordCd = (orbLv >= 5 ? 0.34 : 0.42) * cdMult(run);
             if (run.stage !== 'playing') return;
           }
@@ -1991,7 +2058,7 @@
         const d = hypot(e.x - ring.x, e.y - ring.y);
         if (d <= ring.r + e.r && d >= ring.r - 44) {
           ring.hit.add(e.id);
-          damageEnemy(run, e, ring.dmg);
+          damageEnemy(run, e, ring.dmg, { sourceX: ring.x, sourceY: ring.y });
           if (!e.dead) {
             if (ring.stun > 0) e.stun = Math.max(e.stun, e.boss ? ring.stun * 0.35 : ring.stun);
             // 寒冰新星：冰环附带减速（首领效果减半）
@@ -2303,6 +2370,7 @@
           if (pr.age > 0.7 && dist2(pr.x, pr.y, p.x, p.y) < 26 * 26) { run.projectiles.splice(i, 1); continue; }
         }
       }
+      const hitSourceX = pr.x, hitSourceY = pr.y;
       if (pr.vx || pr.vy) { pr.x += pr.vx * dt; pr.y += pr.vy * dt; }
       if (pr.life <= 0) { run.projectiles.splice(i, 1); continue; }
       // 玩家投射物撞上落石：把石头打掉血，回旋飞剑穿过去继续飞
@@ -2325,10 +2393,10 @@
             const lv = getLevel(run, 'anwan') || 1;
             const already = e.marked > 0;
             const dmg = pr.dmg * (lv >= 5 && already ? 1.6 : 1);
-            damageEnemy(run, e, dmg);
+            damageEnemy(run, e, dmg, { sourceX: hitSourceX, sourceY: hitSourceY });
             if (!e.dead) e.marked = Math.max(e.marked, 3.5);
           } else {
-            damageEnemy(run, e, pr.dmg);
+            damageEnemy(run, e, pr.dmg, { sourceX: hitSourceX, sourceY: hitSourceY });
           }
           if (run.stage !== 'playing') return;
           if (pr.kind === 'boomerang') {
@@ -2380,6 +2448,7 @@
         else {
           e.chargeState = 1;
           e.chargeT = 0.7;                 // 蓄力时间：红线预警
+          e.chargeT0 = 0.7;                // 仅供绘制层归一化本次预备动作
           e.chargeVx = (p.x - e.x) / d;     // 方向在蓄力开始时锁定，可以走位躲
           e.chargeVy = (p.y - e.y) / d;
           e.chargeSpd = e.speed * 3.6;
@@ -2521,7 +2590,7 @@
           if (e.chargeCd <= 0) {
             if (d < 105) { e.chargeCd = 0.5; }
             else {
-              e.chargeState = 1; e.chargeT = 0.62;
+              e.chargeState = 1; e.chargeT = 0.62; e.chargeT0 = 0.62;
               e.chargeVx = mx; e.chargeVy = my;
               e.chargeSpd = e.speed * 4.0; e.chargeDur = 0.5; e.chargeCdMax = 3.2;
             }
@@ -2532,7 +2601,7 @@
             if (e.fuseT <= 0) {
               addHazard(run, { kind: 'zone', x: e.x, y: e.y, r: 62, timer: 0.32, dmg: e.dmg + 4, color: '#ff8a5c' });
               addPulse(run, e.x, e.y, 64, '#ff8a5c', 0.28);
-              damageEnemy(run, e, 1e9);
+              damageEnemy(run, e, 1e9, { sourceX: e.x, sourceY: e.y });
               if (run.stage !== 'playing') return;
               skipContact = true;
             }
@@ -2576,7 +2645,7 @@
         if (burst > 0) {
           addPulse(run, e.x, e.y, e.r * 2.6, '#ffd6e7', 0.5);
           run.shake = Math.max(run.shake || 0, 8);
-          damageEnemy(run, e, burst, { ignoreMark: true });
+          damageEnemy(run, e, burst, { ignoreMark: true, sourceX: e.x, sourceY: e.y });
           if (run.stage !== 'playing') return;
         }
       }
@@ -2621,6 +2690,7 @@
         else {
           e.chargeState = 1;
           e.chargeT = melee ? 0.75 : 1.0;
+          e.chargeT0 = e.chargeT;           // 仅供绘制层归一化本次预备动作
           e.chargeVx = (p.x - e.x) / dc;
           e.chargeVy = (p.y - e.y) / dc;
           e.chargeSpd = melee ? 580 : 480;
@@ -2651,6 +2721,8 @@
         e.sigTimer = sigTable[def.mechanic] * pm;
         const angP = Math.atan2(p.y - e.y, p.x - e.x);
         const m = def.mechanic;
+        e.visualCastAt = run.time;
+        e.visualCastKind = m;
         if (m === 'grid') {
           // 剧本暴君：3×3 字幕方格错峰落墨 + 随机乱码齐射（参考 Circle grid）
           addCircleGrid(run, p.x, p.y, 3, 112, e.phase >= 3 ? 44 : 38, 0.72, Math.max(7, Math.round(e.dmg * 0.6)), '#ff9f43', 0.1);
@@ -2714,6 +2786,8 @@
           addBeam(run, { ownerId: e.id, angle: baseA + Math.PI, len: 760, width: 15, warm: 0.85, dur: 2.9, spin, dmg: Math.max(8, Math.round(e.dmg * 0.68)), color: '#7ee8f2' });
         } else if (m === 'cleave') {
           // 近战首领：正面扇形锥击（参考 Frontal cone），配合冲撞逼走位
+          e.visualAttackAt = run.time;
+          e.visualAttackWarm = 0.55; e.visualAttackDur = 0.22;
           addCone(run, {
             ownerId: e.id, angle: angP, arc: e.phase >= 3 ? 0.95 : 0.78, range: e.phase >= 3 ? 195 : 165,
             warm: 0.55, dur: 0.22, dmg: Math.max(8, Math.round(e.dmg * 0.82)), color: def.color,
@@ -2779,6 +2853,8 @@
         const pmF = e.phase >= 3 ? 0.78 : (e.phase === 2 ? 0.9 : 1);
         if (def.field === 'rocks') {
           e.fieldT = 9.5 * pmF;
+          e.visualSlamAt = run.time;
+          e.visualSlamWarm = 0.95;
           const cnt = e.phase >= 3 ? 5 : (e.phase === 2 ? 4 : 3);
           for (let i = 0; i < cnt; i++) {
             const a = rand(run) * Math.PI * 2;
@@ -3043,7 +3119,7 @@
           if (p.dashHit.has(e.id)) continue;
           if (dist2(e.x, e.y, p.x, p.y) <= (e.r + p.r + 22) * (e.r + p.r + 22)) {
             p.dashHit.add(e.id);
-            damageEnemy(run, e, dmg);
+            damageEnemy(run, e, dmg, { sourceX: p.x, sourceY: p.y });
             if (!e.dead) {
               e.chill = Math.max(e.chill || 0, 1.1);
               e.chillF = Math.max(e.chillF || 0, 0.3);
@@ -3550,23 +3626,54 @@
       .sv-overlay { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(6, 10, 26, .72); color: #f4f7ff; overflow: auto; }
       .sv-overlay[hidden] { display: none !important; }
       .sv-panel { width: min(620px, 100%); text-align: center; }
+      .sv-choice-panel { width: min(1120px, 100%); max-height: 100%; overflow: auto; padding: 18px; border: 1px solid rgba(176,207,255,.25); border-radius: 20px; background: linear-gradient(145deg, rgba(14,24,52,.96), rgba(20,25,48,.94)); box-shadow: 0 18px 48px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.08); }
       .sv-panel h3 { margin: 0 0 6px; font-size: 1.25em; color: #fff; }
       .sv-panel p { margin: 0 0 10px; color: #c7d4f4; font-size: .9em; line-height: 1.5; }
       .sv-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
       .sv-btn { border: 0; border-radius: 999px; padding: 10px 24px; font: inherit; font-weight: 700; cursor: pointer; color: #172341; background: linear-gradient(135deg, #ffe7a0, #ffb8d2); box-shadow: 0 8px 22px rgba(255, 150, 190, .25); }
       .sv-btn:hover { filter: brightness(1.06); }
       .sv-btn.secondary { color: #f4f7ff; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); box-shadow: none; }
-      .sv-choice-list { display: grid; gap: 8px; margin-top: 10px; }
-      .sv-choice { display: flex; gap: 10px; align-items: flex-start; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 2px solid var(--c, #ffd166); background: rgba(17, 26, 54, .96); color: #f4f7ff; cursor: pointer; font: inherit; }
-      .sv-choice:hover, .sv-choice:focus-visible { background: rgba(31, 44, 84, .98); transform: translateY(-1px); }
-      .sv-choice-icon { flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #111a33; font-weight: 800; background: rgba(8,12,28,.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); overflow: hidden; }
+      .sv-choice-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+      .sv-choice { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 9px; align-items: stretch; text-align: left; min-width: 0; min-height: 224px; width: 100%; padding: 14px; border-radius: 17px; border: 2px solid var(--c, #ffd166); background: linear-gradient(145deg, rgba(32,45,79,.98), rgba(13,21,45,.98)); color: #f4f7ff; cursor: pointer; font: inherit; box-shadow: inset 0 1px rgba(255,255,255,.18), 0 9px 24px rgba(0,0,0,.28); transition: transform .14s ease, box-shadow .14s ease, filter .14s ease; scroll-snap-align: center; }
+      .sv-choice::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; opacity: .46; background: radial-gradient(circle at 95% 0, color-mix(in srgb, var(--c, #ffd166) 24%, transparent), transparent 48%), repeating-linear-gradient(135deg, transparent 0 17px, rgba(255,255,255,.025) 17px 19px); }
+      .sv-choice::after { content: ""; position: absolute; z-index: 0; left: 8px; top: 8px; width: 18px; height: 18px; border-left: 2px solid rgba(255,255,255,.55); border-top: 2px solid rgba(255,255,255,.55); border-radius: 5px 0 0; pointer-events: none; }
+      .sv-choice > * { position: relative; z-index: 1; }
+      .sv-choice:hover { transform: translateY(-3px); filter: brightness(1.08); box-shadow: inset 0 1px rgba(255,255,255,.24), 0 14px 28px rgba(0,0,0,.36); }
+      .sv-choice:focus-visible { outline: 3px solid #fff4bd; outline-offset: 3px; transform: translateY(-2px); }
+      .sv-choice-art { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 5px 4px 8px; border-bottom: 1px solid rgba(255,255,255,.17); }
+      .sv-choice-icon { flex: none; width: 66px; height: 66px; border-radius: 14px; display: grid; place-items: center; color: #111a33; font-weight: 800; background: rgba(8,12,28,.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), 0 5px 12px rgba(0,0,0,.18); overflow: hidden; }
       /* 卡面 canvas 图标：特异性需压过 #game-survivor .sv-stage canvas 的全屏规则 */
-      #game-survivor .sv-stage canvas.sv-choice-icon { position: static; inset: auto; flex: none; width: 46px; height: 46px; display: block; border-radius: 12px; background: rgba(8,12,28,.4); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
-      .sv-choice-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .sv-choice-title { font-weight: 700; font-size: .98em; }
-      .sv-choice-meta { color: #ffd166; font-size: .8em; }
-      .sv-choice-desc { color: #c4d1ef; font-size: .82em; line-height: 1.45; }
-      .sv-choice-tag { margin-left: auto; flex: none; align-self: center; font-size: .72em; padding: 3px 7px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #dbe6ff; white-space: nowrap; }
+      #game-survivor .sv-stage canvas.sv-choice-icon { position: static; inset: auto; flex: none; width: 66px; height: 66px; display: block; border-radius: 14px; background: rgba(8,12,28,.36); box-shadow: inset 0 0 0 1px rgba(255,255,255,.24), 0 5px 12px rgba(0,0,0,.18); }
+      .sv-choice-body { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+      .sv-choice-title { font-weight: 800; font-size: 1em; line-height: 1.3; }
+      .sv-choice-meta { color: #ffd166; font-size: .78em; font-weight: 700; letter-spacing: .02em; }
+      .sv-choice-desc { color: #d5def2; font-size: .82em; line-height: 1.5; }
+      .sv-choice-tag { position: absolute !important; right: 12px; top: 12px; flex: none; align-self: center; font-size: .74em; font-weight: 800; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.34); background: rgba(6,12,28,.68); color: #fff; white-space: nowrap; }
+      .sv-choice[data-theme="ice"] { color: #15304b; border-color: #b8efff; background: linear-gradient(145deg,#effcff 0%,#b5e9f8 54%,#77b9d8 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.72), 0 9px 24px rgba(31,111,156,.22); }
+      .sv-choice[data-theme="ice"]::before { opacity: .62; background: repeating-linear-gradient(45deg,transparent 0 18px,rgba(255,255,255,.28) 18px 20px),radial-gradient(circle at 82% 18%,rgba(255,255,255,.8),transparent 34%); }
+      .sv-choice[data-theme="ice"]::after { border-color: #529cc0; }
+      .sv-choice[data-theme="ice"] .sv-choice-title,.sv-choice[data-theme="ice"] .sv-choice-desc { color: #16344e; }
+      .sv-choice[data-theme="ice"] .sv-choice-meta { color: #28688b; }
+      .sv-choice[data-theme="fire"] { border-color: #ff9b59; background: linear-gradient(145deg,#622b33,#381c2c 60%,#241a31); }
+      .sv-choice[data-theme="fire"]::before { background: radial-gradient(ellipse at 70% 0,rgba(255,118,48,.4),transparent 55%),repeating-linear-gradient(155deg,transparent 0 20px,rgba(255,179,93,.09) 20px 22px); }
+      .sv-choice[data-theme="lightning"] { border-color: #ffe66d; background: linear-gradient(145deg,#193a68,#16233f 62%,#252247); }
+      .sv-choice[data-theme="lightning"]::before { opacity: .7; background: repeating-linear-gradient(125deg,transparent 0 22px,rgba(255,231,96,.14) 22px 24px,transparent 24px 38px),radial-gradient(circle at 18% 0,rgba(104,222,255,.28),transparent 45%); }
+      .sv-choice[data-theme="physical"] { border-color: #85e7bf; background: linear-gradient(145deg,#1d514c,#183a3e 55%,#172b39); }
+      .sv-choice[data-theme="physical"]::before { background: repeating-linear-gradient(72deg,transparent 0 26px,rgba(179,255,210,.08) 26px 28px),linear-gradient(120deg,rgba(71,190,142,.22),transparent 56%); }
+      .sv-choice[data-theme="metal"] { border-color: #a9d8ff; background: linear-gradient(145deg,#37597c,#233a5b 54%,#1a2947); }
+      .sv-choice[data-theme="metal"]::before { background: linear-gradient(112deg,transparent 28%,rgba(221,246,255,.2) 32%,transparent 38%),repeating-linear-gradient(0deg,transparent 0 20px,rgba(184,221,255,.08) 20px 22px); }
+      .sv-choice[data-theme="support"] { border-style: dashed; background: linear-gradient(145deg,#333354,#202948 58%,#17223d); }
+      .sv-choice[data-theme^="fusion-"] { border-color: var(--c, #ffd166); }
+      .sv-choice[data-theme="fusion-dousha"] { background: linear-gradient(145deg,#315335,#1e3d39 56%,#182b36); }
+      .sv-choice[data-theme="fusion-dongaili"] { background: linear-gradient(145deg,#5b4b2c,#3c3040 58%,#252943); }
+      .sv-choice[data-theme="fusion-xingxi"] { background: linear-gradient(145deg,#694134,#3e3036 60%,#25273a); }
+      .sv-choice[data-theme="fusion-limo"] { background: linear-gradient(145deg,#444080,#292d59 60%,#1c2947); }
+      .sv-choice[data-theme="fusion-haruka"] { background: linear-gradient(145deg,#dff9ff,#9ed8ec 58%,#719bbf); color:#17324c; }
+      .sv-choice[data-theme="fusion-yuka"] { background: linear-gradient(145deg,#673c50,#422f4c 60%,#26314d); }
+      .sv-choice[data-theme="fusion-anwan"] { background: linear-gradient(145deg,#493875,#292e5a 60%,#1a2e4a); }
+      .sv-choice[data-theme="fusion-shengge"] { background: linear-gradient(145deg,#773f70,#493358 60%,#272b4c); }
+      .sv-choice[data-theme="fusion-rutice"] { background: linear-gradient(145deg,#4a5664,#323e59 58%,#252d48); }
+      .sv-choice[data-theme="fusion-qibao"] { background: linear-gradient(145deg,#74475e,#4b344f 57%,#282d4b); }
       .sv-fusions { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; min-height: 22px; font-size: .78em; color: #c7d4f4; }
       .sv-fusion-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); white-space: nowrap; }
       .sv-passive-chip { border-style: dashed; background: rgba(126,224,255,.07); }
@@ -3590,6 +3697,8 @@
       .sv-diff-btn.active { color: #172341; font-weight: 800; background: linear-gradient(135deg, #ffe7a0, #ffb8d2); border-color: transparent; }
       .sv-diff-note { color: #aebfe6; font-size: .78em; margin: 0 0 10px; min-height: 1.2em; }
       @media (max-height: 650px) { .sv-overlay { padding: 8px; } .sv-choice { padding: 6px 9px; } .sv-choice-desc { font-size: .76em; } }
+      @media (max-width: 820px) { .sv-choice-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 560px) { .sv-choice-list { display: flex; overflow-x: auto; gap: 12px; padding: 3px 2px 12px; scroll-snap-type: x mandatory; } .sv-choice { flex: 0 0 min(82vw, 310px); min-height: 218px; } .sv-choice-panel { padding: 12px; } }
       @media (pointer: coarse) { #game-survivor .game-tip { display: none; } #game-survivor .sv-stage { cursor: default; } }
       @media (max-width: 900px) { #game-survivor.game-instance:not(#game-merge) { margin: -10px -12px -16px; padding: 10px 12px 16px; } }
       @media (max-width: 600px) { #game-survivor.game-instance:not(#game-merge) { margin: -8px -8px calc(-12px - env(safe-area-inset-bottom)); padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); } #game-survivor .hud-chip { padding: 4px 10px; font-size: .86em; } }
@@ -4436,15 +4545,25 @@
       if (ch.kind === 'passive') return ch.isNew ? '设备支援' : (ch.ultimate ? '满级支援' : '支援 Lv.' + ch.level);
       return ch.ultimate ? '终极合体' : (ch.isNew ? '新合体' : 'Lv.' + ch.level);
     };
-    box.innerHTML = '<div class="sv-panel"><h3>升级！选择合体 / 武器 / 支援卡</h3><p>当前等级 ' + run.player.level + ' · 按 1 / 2 / 3 或点击选择</p><div class="sv-choice-list">' +
+    const themeOf = (ch) => {
+      if (ch.generic || ch.kind === 'passive') return 'support';
+      if (ch.key === 'frost_nova' || ch.key === 'haruka') return 'ice';
+      if (ch.key === 'flamestrike') return 'fire';
+      if (ch.key === 'chain_lightning') return 'lightning';
+      if (ch.key === 'slash' || ch.key === 'whirlwind') return 'physical';
+      if (ch.key === 'orbit_sword' || ch.key === 'boomerang') return 'metal';
+      if (ch.kind === 'fusion' && FUSIONS[ch.key]) return 'fusion-' + ch.key;
+      return 'support';
+    };
+    box.innerHTML = '<div class="sv-panel sv-choice-panel"><h3>升级！选择合体 / 武器 / 支援卡</h3><p>当前等级 ' + run.player.level + ' · 按 1 / 2 / 3 或点击选择</p><div class="sv-choice-list">' +
       choices.map((ch, i) => {
         const tag = tagOf(ch);
-        return '<button type="button" class="sv-choice" data-ci="' + i + '" style="--c:' + ch.color + '">' +
-          '<canvas class="sv-choice-icon" width="92" height="92" data-icon="' + i + '"></canvas>' +
+        return '<button type="button" class="sv-choice" data-ci="' + i + '" data-theme="' + esc(themeOf(ch)) + '" aria-keyshortcuts="' + (i + 1) + '" style="--c:' + ch.color + '">' +
+          '<span class="sv-choice-art"><canvas class="sv-choice-icon" width="92" height="92" data-icon="' + i + '" aria-hidden="true"></canvas></span>' +
           '<span class="sv-choice-body"><span class="sv-choice-title">' + (i + 1) + '. ' + esc(ch.title) + (ch.skill ? ' · ' + esc(ch.skill) : '') + '</span>' +
           '<span class="sv-choice-meta">' + esc(tag) + '</span>' +
           '<span class="sv-choice-desc">' + esc(ch.desc) + '</span></span>' +
-          '<span class="sv-choice-tag">' + (i === 0 ? '1' : i === 1 ? '2' : '3') + '</span></button>';
+          '<span class="sv-choice-tag" aria-hidden="true"><kbd>' + (i + 1) + '</kbd></span></button>';
       }).join('') + '</div></div>';
     // 逐张绘制 2.5D 卡面形象
     box.querySelectorAll('canvas.sv-choice-icon').forEach((cv) => {
@@ -4597,7 +4716,7 @@
     const sx = (x) => x - camX, sy = (y) => y - camY;
     g.save();
     // 受击屏幕震动（只震世界层，HUD 保持稳定）
-    if (run.shake > 0) g.translate((Math.random() - 0.5) * run.shake, (Math.random() - 0.5) * run.shake);
+    if (run.shake > 0) g.translate(Math.sin(run.time * 83.1) * run.shake * 0.5, Math.sin(run.time * 117.7 + 1.3) * run.shake * 0.5);
     // 记录豆沙轨迹，供合体同事排队跟随
     followTrail.unshift({ x: p.x, y: p.y, t: run.time });
     if (followTrail.length > 240) followTrail.length = 240;
@@ -4609,18 +4728,55 @@
     for (let i = 0; i < run.zones.length; i++) {
       const z = run.zones[i];
       const zx = sx(z.x), zy = sy(z.y);
+      if (zx + z.r < -80 || zx - z.r > W + 80 || zy + z.r < -80 || zy - z.r > H + 80) continue;
       if (z.burn) {
+        const ignitionAge = Math.max(0, run.time - (z.visualStartAt == null ? run.time : z.visualStartAt));
+        if (ignitionAge < 0.22) {
+          // 现有 0.22s 伤害预备计时复用作贴地预警，不延迟或修改伤害结算。
+          const warn = easeOutCubic(ignitionAge / 0.22);
+          g.save(); g.globalAlpha = 0.22 + 0.28 * Math.sin(warn * Math.PI);
+          g.fillStyle = 'rgba(255,111,72,.25)';
+          g.beginPath(); g.ellipse(zx, zy, z.r * (0.72 + warn * 0.28), z.r * (0.72 + warn * 0.28) * 0.42, 0, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = 0.8; g.strokeStyle = '#ffc08a'; g.lineWidth = 2;
+          g.setLineDash([6, 5]); g.lineDashOffset = -run.time * 24;
+          g.beginPath(); g.ellipse(zx, zy, z.r * (0.72 + warn * 0.28), z.r * (0.72 + warn * 0.28) * 0.42, 0, 0, Math.PI * 2); g.stroke();
+          g.setLineDash([]);
+          g.strokeStyle = '#ffbd84'; g.lineWidth = 1.4; g.globalAlpha = (0.45 + 0.35 * Math.abs(Math.sin(run.time * 17))) * 0.8;
+          for (let k = 0; k < 5; k++) {
+            const a = k * Math.PI * .4 + run.time * .18;
+            const rx = Math.cos(a) * z.r * .5, ry = Math.sin(a) * z.r * .21;
+            g.beginPath(); g.moveTo(zx + rx, zy + ry);
+            g.lineTo(zx + rx + Math.cos(a + .28) * 5, zy + ry + Math.sin(a + .28) * 2);
+            g.lineTo(zx + rx + Math.cos(a - .18) * 9, zy + ry + Math.sin(a - .18) * 4); g.stroke();
+          }
+          for (let k = 0; k < 5; k++) {
+            const a = k * 1.256 + run.time * 3;
+            const sp = (ignitionAge * 2.4 + k * 0.16) % 1;
+            const sxp = zx + Math.cos(a) * z.r * 0.45;
+            const syp = zy + Math.sin(a) * z.r * 0.2 - sp * 20;
+            g.globalAlpha = (1 - sp) * 0.7; g.fillStyle = '#ffd98a';
+            g.beginPath(); g.arc(sxp, syp, 1.5 + warn, 0, Math.PI * 2); g.fill();
+          }
+          g.restore();
+          continue;
+        }
         // 2.5D 火池：焦土底 + 沿圈跳动的火舌 + 中心火焰 + 飞散火星
         g.save();
         const ph = run.time * 6 + i * 2.1;
         const life = z.maxDur ? clamp(z.dur / z.maxDur, 0, 1) : 1;
-        g.globalAlpha = 0.5 + 0.5 * life;
-        const grd = g.createRadialGradient(zx, zy, 4, zx, zy, z.r);
-        grd.addColorStop(0, 'rgba(255,190,90,.95)');
-        grd.addColorStop(0.5, 'rgba(235,96,42,.8)');
-        grd.addColorStop(1, 'rgba(120,28,18,.4)');
+        // 焦痕 → 双层火圈 → 舌焰/核心 → 余烬；每层形状不同，保持火池边界可辨。
+        g.globalAlpha = 0.76 * (0.72 + 0.28 * life);
+        const grd = g.createRadialGradient(zx, zy, 3, zx, zy, z.r);
+        grd.addColorStop(0, 'rgba(79,20,23,.82)');
+        grd.addColorStop(0.48, 'rgba(97,29,25,.72)');
+        grd.addColorStop(0.78, 'rgba(190,55,34,.48)');
+        grd.addColorStop(1, 'rgba(82,20,24,.12)');
         g.fillStyle = grd;
-        g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.72, 0, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.42, 0, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = .52 * (0.55 + .45 * life); g.strokeStyle = '#8f2d2b'; g.lineWidth = 7;
+        g.beginPath(); g.ellipse(zx, zy, z.r * .9, z.r * .38, 0, 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = .74 * (0.5 + .5 * life); g.strokeStyle = '#ff8b42'; g.lineWidth = 3.5;
+        g.beginPath(); g.ellipse(zx, zy, z.r * .72, z.r * .3, 0, .1, Math.PI * 1.9); g.stroke();
         g.globalAlpha = 1;
         // 火舌
         const tongues = Math.max(7, Math.round(z.r / 8));
@@ -4630,25 +4786,34 @@
           const fx = zx + Math.cos(a) * z.r * 0.8;
           const fy = zy + Math.sin(a) * z.r * 0.8 * 0.72;
           const fh = (16 + 10 * wob + 6 * Math.sin(ph * 2.3 + k)) * (0.6 + 0.4 * life);
-          const fw = 8 + 3 * wob;
+          const fw = 7 + 2.5 * wob;
           const fg = g.createLinearGradient(0, fy, 0, fy - fh);
           fg.addColorStop(0, 'rgba(255,244,190,.95)');
-          fg.addColorStop(0.45, 'rgba(255,150,60,.9)');
-          fg.addColorStop(1, 'rgba(255,60,40,0)');
+          fg.addColorStop(0.32, 'rgba(255,173,66,.94)');
+          fg.addColorStop(0.72, 'rgba(235,76,37,.78)');
+          fg.addColorStop(1, 'rgba(120,27,24,0)');
           g.fillStyle = fg;
           g.beginPath();
           g.moveTo(fx - fw, fy);
           g.quadraticCurveTo(fx - fw * 0.4, fy - fh * 0.55, fx, fy - fh);
           g.quadraticCurveTo(fx + fw * 0.4, fy - fh * 0.55, fx + fw, fy);
           g.closePath(); g.fill();
+          // 内芯火星与外层窄火舌错相，固定数量且仅由时间和 zone 索引驱动。
+          const iw = fw * .34, ih = fh * .62;
+          g.globalAlpha = .52 + .26 * Math.sin(ph * 2 + k);
+          g.fillStyle = '#fff0b0'; g.beginPath();
+          g.moveTo(fx - iw, fy); g.quadraticCurveTo(fx - iw * .4, fy - ih * .55, fx, fy - ih);
+          g.quadraticCurveTo(fx + iw * .4, fy - ih * .55, fx + iw, fy); g.closePath(); g.fill();
+          g.globalAlpha = 1;
         }
         // 中心主火舌
         {
           const fh = (44 + 12 * Math.sin(ph * 2.1)) * (0.6 + 0.4 * life);
           const fg = g.createLinearGradient(0, zy, 0, zy - fh);
-          fg.addColorStop(0, 'rgba(255,250,210,.98)');
-          fg.addColorStop(0.4, 'rgba(255,170,70,.92)');
-          fg.addColorStop(1, 'rgba(255,70,40,0)');
+          fg.addColorStop(0, 'rgba(255,255,229,.98)');
+          fg.addColorStop(0.28, 'rgba(255,211,113,.96)');
+          fg.addColorStop(0.65, 'rgba(250,109,48,.84)');
+          fg.addColorStop(1, 'rgba(190,45,33,0)');
           g.fillStyle = fg;
           g.beginPath();
           g.moveTo(zx - 15, zy + 4);
@@ -4657,16 +4822,20 @@
           g.closePath(); g.fill();
         }
         // 飞散火星
-        for (let k = 0; k < 6; k++) {
-          const sp = ((ph * 0.5 + k * 0.17) % 1);
+        for (let k = 0; k < 8; k++) {
+          const sp = ((ph * 0.42 + k * 0.137) % 1);
           const ex = zx + Math.sin(ph * 0.9 + k * 2.4) * z.r * 0.55;
-          const ey = zy - sp * 52 + Math.cos(ph * 1.3 + k) * 4;
+          const ey = zy - sp * (38 + (k % 3) * 9) + Math.cos(ph * 1.3 + k) * 3;
           g.globalAlpha = (1 - sp) * 0.9;
-          g.fillStyle = '#ffd98a';
-          g.beginPath(); g.arc(ex, ey, Math.max(0.8, 2.4 - sp * 1.6), 0, Math.PI * 2); g.fill();
+          g.fillStyle = k % 3 === 0 ? '#fff1b1' : '#ffb34d';
+          g.beginPath(); g.ellipse(ex, ey, Math.max(.7, 1.9 - sp * 1.2), Math.max(1, 2.7 - sp), .2, 0, Math.PI * 2); g.fill();
+          g.globalAlpha *= .35; g.strokeStyle = '#ffd27b'; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(ex, ey + 3); g.lineTo(ex - Math.sin(ph + k) * 2, ey + 7); g.stroke();
         }
+        g.globalAlpha = .18; g.fillStyle = '#ffbe6b';
+        g.beginPath(); g.ellipse(zx, zy - 8, z.r * .27, 10, 0, 0, Math.PI * 2); g.fill();
         g.globalAlpha = 0.9; g.strokeStyle = 'rgba(255,196,128,.85)'; g.lineWidth = 2;
-        g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.72, 0, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.42, 0, 0, Math.PI * 2); g.stroke();
         g.restore();
         continue;
       }
@@ -4729,9 +4898,9 @@
       }
       g.save();
       g.globalAlpha = 0.18; g.fillStyle = z.color;
-      g.beginPath(); g.arc(zx, zy, z.r, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.42, 0, 0, Math.PI * 2); g.fill();
       g.globalAlpha = 0.9; g.strokeStyle = z.color; g.lineWidth = 2;
-      g.beginPath(); g.arc(zx, zy, z.r, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.ellipse(zx, zy, z.r, z.r * 0.42, 0, 0, Math.PI * 2); g.stroke();
       g.restore();
     }
     // 竹笋 / 奶茶（2.5D 贴地小物）
@@ -4808,19 +4977,72 @@
       g.restore();
     }
     // 光圈 / 冲刺 / 声波 / 脉冲
+    let deathFxDrawn = 0;
     for (let i = 0; i < run.effects.length; i++) {
       const fx = run.effects[i];
       if (fx.type === 'pulse') {
         const prog = clamp(fx.t / fx.dur, 0, 1);
-        g.save(); g.globalAlpha = 1 - prog; g.strokeStyle = fx.color || '#fff'; g.lineWidth = 4 * (1 - prog) + 1;
-        g.beginPath(); g.arc(sx(fx.x), sy(fx.y), fx.maxR * (0.35 + 0.65 * prog), 0, Math.PI * 2); g.stroke(); g.restore();
+        const rad = fx.maxR * (0.35 + 0.65 * prog);
+        g.save();
+        if (fx.color === FUSIONS.haruka.color) {
+          g.globalAlpha = (1 - prog) * .16; g.fillStyle = '#baf1ff';
+          g.beginPath(); g.ellipse(sx(fx.x), sy(fx.y), rad * .82, rad * .82 * .42, 0, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = (1 - prog) * .78; g.strokeStyle = '#dffaff'; g.lineWidth = 2.4 * (1 - prog) + .8;
+          g.beginPath();
+          for (let k = 0; k <= 20; k++) {
+            const a = k * Math.PI * 2 / 20;
+            const jag = k % 2 ? .92 : 1.03;
+            const px = sx(fx.x) + Math.cos(a) * rad * jag;
+            const py = sy(fx.y) + Math.sin(a) * rad * jag * .42;
+            if (!k) g.moveTo(px,py); else g.lineTo(px,py);
+          }
+          g.stroke();
+          g.globalAlpha = (1 - prog) * .85; g.fillStyle = '#effcff';
+          for (let k = 0; k < 7; k++) {
+            const a = k * Math.PI * 2 / 7 + .18;
+            const px = sx(fx.x) + Math.cos(a) * rad * .78;
+            const py = sy(fx.y) + Math.sin(a) * rad * .78 * .42;
+            g.beginPath(); g.moveTo(px,py - 5); g.lineTo(px + 2.5,py); g.lineTo(px,py + 5); g.lineTo(px - 2.5,py); g.closePath(); g.fill();
+          }
+        } else {
+          g.globalAlpha = 1 - prog; g.strokeStyle = fx.color || '#fff'; g.lineWidth = 4 * (1 - prog) + 1;
+          g.beginPath(); g.ellipse(sx(fx.x), sy(fx.y), rad, rad * 0.42, 0, 0, Math.PI * 2); g.stroke();
+        }
+        g.restore();
       } else if (fx.type === 'dash') {
         const prog = clamp(fx.t / fx.dur, 0, 1);
         g.save(); g.globalAlpha = 0.75 * (1 - prog); g.strokeStyle = fx.color; g.lineWidth = fx.w * (1 - prog * 0.6); g.lineCap = 'round';
         g.beginPath(); g.moveTo(sx(fx.x1), sy(fx.y1)); g.lineTo(sx(fx.x2), sy(fx.y2)); g.stroke(); g.restore();
+      } else if (fx.type === 'death') {
+        if (deathFxDrawn++ >= 32) continue;
+        const x = sx(fx.x), y = sy(fx.y), prog = clamp(fx.t / fx.dur, 0, 1);
+        if (x + fx.r * 3 < 0 || x - fx.r * 3 > W || y + fx.r * 3 < 0 || y - fx.r * 3 > H) continue;
+        const fade = 1 - prog, pop = easeOutCubic(Math.min(1, prog * 2.4));
+        g.save();
+        g.globalAlpha = fade * (fx.boss ? .48 : .3); g.strokeStyle = fx.color; g.lineWidth = fx.boss ? 5 : 2.5;
+        g.beginPath(); g.ellipse(x, y + fx.r * .46, fx.r * (.3 + pop * 1.25), fx.r * (.3 + pop * 1.25) * .42, 0, 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = fade * (fx.boss ? .92 : .78); g.strokeStyle = '#fff4d8'; g.lineWidth = fx.boss ? 2.3 : 1.4; g.lineCap = 'round';
+        const bits = fx.boss ? 9 : 5;
+        for (let k = 0; k < bits; k++) {
+          const a = ((fx.seed || 1) * .31 + k * Math.PI * 2 / bits);
+          const dist = fx.r * (.24 + pop * (.62 + (k % 3) * .11));
+          const px = x + Math.cos(a) * dist, py = y + Math.sin(a) * dist * .54 - pop * (4 + (k % 2) * 4);
+          g.beginPath(); g.moveTo(px - Math.cos(a) * 2, py - Math.sin(a) * 1.2);
+          g.lineTo(px + Math.cos(a) * (3 + fade * 4), py + Math.sin(a) * (2 + fade * 2)); g.stroke();
+          g.fillStyle = fx.color; g.globalAlpha = fade * .56;
+          g.beginPath(); g.arc(px, py, Math.max(.8, fx.r * (fx.boss ? .055 : .045) * fade), 0, Math.PI * 2); g.fill();
+          g.globalAlpha = fade * (fx.boss ? .92 : .78); g.strokeStyle = '#fff4d8';
+        }
+        if (fx.boss) {
+          g.globalAlpha = fade * .62; g.strokeStyle = '#fff7de'; g.lineWidth = 2;
+          for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .3; g.beginPath(); g.moveTo(x + Math.cos(a) * 3, y + Math.sin(a) * 3); g.lineTo(x + Math.cos(a) * 13, y + Math.sin(a) * 13); g.stroke(); }
+        }
+        g.restore();
       } else if (fx.type === 'zap') {
         // 锯齿闪电：分段随机折线 + 三层描边 + 分叉小枝（按 seed 逐帧稳定）
-        const prog = clamp(fx.t / fx.dur, 0, 1);
+        const zapAge = fx.t - (fx.visualDelay || 0);
+        if (zapAge < 0) continue;
+        const prog = clamp(zapAge / (fx.visualDur || fx.dur), 0, 1);
         const ax = sx(fx.x), ay = sy(fx.y), bx = sx(fx.x2), by = sy(fx.y2);
         const ddx = bx - ax, ddy = by - ay;
         const len = Math.hypot(ddx, ddy) || 1;
@@ -4846,7 +5068,7 @@
         g.strokeStyle = 'rgba(126,232,255,.75)'; g.lineWidth = fx.w * 3.4; strokePath();
         g.globalAlpha = 1 - prog;
         g.strokeStyle = fx.color; g.lineWidth = fx.w + 1.4; strokePath();
-        g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1.4, fx.w * 0.45); strokePath();
+         g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(2, fx.w * 0.48); strokePath();
         // 分叉小枝
         g.globalAlpha = (1 - prog) * 0.85;
         g.strokeStyle = fx.color; g.lineWidth = Math.max(1.4, fx.w * 0.5);
@@ -4861,49 +5083,16 @@
             g.stroke();
           }
         }
-        g.restore();
-      } else if (fx.type === 'slash') {
-        // 前方挥砍的扇形剑光 + 2.5D 剑体
-        const prog = clamp(fx.t / fx.dur, 0, 1);
-        const x = sx(fx.x), y = sy(fx.y);
-        g.save();
-        g.translate(x, y); g.rotate(fx.angle);
-        g.globalAlpha = 0.9 * (1 - prog);
-        g.strokeStyle = fx.color || '#9ef0c7';
-        g.lineWidth = 10 * (1 - prog * 0.7) + 2;
-        g.lineCap = 'round';
-        const rr = fx.range * (0.55 + 0.45 * prog);
-        g.beginPath(); g.arc(0, 0, rr * 0.86, -fx.arc, fx.arc); g.stroke();
-        g.globalAlpha = 0.85 * (1 - prog);
-        g.strokeStyle = '#ffffff'; g.lineWidth = 2.5;
-        g.beginPath(); g.arc(0, 0, rr * 0.86, -fx.arc, fx.arc); g.stroke();
-        if (fx.whirl) {
-          // 旋风斩：环形风痕 + 三片飞旋剑刃
-          g.globalAlpha = 0.4 * (1 - prog);
-          g.strokeStyle = fx.color || '#b7f0a8'; g.lineWidth = 3;
-          for (const mul of [0.55, 0.78]) {
-            g.beginPath(); g.arc(0, 0, rr * mul, -1.2 + prog * 2, 1.6 + prog * 2); g.stroke();
-            g.beginPath(); g.arc(0, 0, rr * mul, Math.PI - 1.2 + prog * 2, Math.PI + 1.6 + prog * 2); g.stroke();
-          }
-          for (let s = 0; s < 3; s++) {
-            const la = (s / 3) * Math.PI * 2 + prog * 5;
-            g.save();
-            g.translate(Math.cos(la) * rr * 0.86, Math.sin(la) * rr * 0.86);
-            g.rotate(la + Math.PI);
-            g.globalAlpha = 0.95 * (1 - prog * 0.6);
-            drawSword25D(g, Math.min(70, fx.range * 0.62), Math.max(3.5, fx.range * 0.05));
-            g.restore();
-          }
-        } else {
-          // 斩击：随弧线扫过的竹光剑
-          const localA = (prog * 2 - 1) * fx.arc * 0.85;
-          g.save();
-          g.translate(Math.cos(localA) * rr * 0.9, Math.sin(localA) * rr * 0.9);
-          g.rotate(localA + Math.PI);
-          g.globalAlpha = 0.96 * (1 - prog * 0.75);
-          drawSword25D(g, Math.min(96, fx.range * 0.78), Math.max(4, fx.range * 0.055));
-          g.restore();
+        // 小型落点电火花与起点电弧，数目固定且几何由 seed 决定。
+        g.globalAlpha = (1 - prog) * .78; g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.lineCap = 'round';
+        for (let k = 0; k < 5; k++) {
+          const a = (fx.seed % 97) * .11 + k * Math.PI * .4;
+          const bl = 4 + rand01() * 7;
+          g.beginPath(); g.moveTo(bx + Math.cos(a) * 2, by + Math.sin(a) * 2);
+          g.lineTo(bx + Math.cos(a) * bl, by + Math.sin(a) * bl); g.stroke();
         }
+        g.globalAlpha = (1 - prog) * .5; g.strokeStyle = fx.color; g.lineWidth = 1.4;
+        g.beginPath(); g.arc(ax, ay, 4 + prog * 4, -.7, .7); g.stroke();
         g.restore();
       }
     }
@@ -4912,6 +5101,14 @@
       g.save();
       if (r.chillF > 0) {
         // 2.5D 冰环：锯齿冰晶环 + 内外霜光
+        const rx = r.r, ry = r.r * 0.42;
+        const iceFill = g.createRadialGradient(sx(r.x), sy(r.y), Math.max(2, rx * .16), sx(r.x), sy(r.y), Math.max(4, rx));
+        iceFill.addColorStop(0, 'rgba(217,249,255,.13)');
+        iceFill.addColorStop(.72, 'rgba(118,210,246,.08)');
+        iceFill.addColorStop(1, 'rgba(92,184,227,0)');
+        g.fillStyle = iceFill; g.beginPath(); g.ellipse(sx(r.x), sy(r.y), rx, ry, 0, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = .3; g.strokeStyle = '#dffaff'; g.lineWidth = 1.4;
+        g.beginPath(); g.ellipse(sx(r.x), sy(r.y), rx * .72, ry * .72, 0, .18, Math.PI * 1.72); g.stroke();
         const segs = 30;
         const path = () => {
           g.beginPath();
@@ -4919,7 +5116,7 @@
             const a = (s / segs) * Math.PI * 2;
             const jag = (s % 2 === 0 ? 1 : 0.87) * (1 + 0.04 * Math.sin(s * 3 + run.time * 12));
             const px = sx(r.x) + Math.cos(a) * r.r * jag;
-            const py = sy(r.y) + Math.sin(a) * r.r * jag;
+            const py = sy(r.y) + Math.sin(a) * r.r * jag * 0.42;
             if (s === 0) g.moveTo(px, py); else g.lineTo(px, py);
           }
           g.closePath();
@@ -4927,30 +5124,46 @@
         g.globalAlpha = 0.5; g.strokeStyle = '#7fd8ff'; g.lineWidth = 11; path(); g.stroke();
         g.globalAlpha = 0.95; g.strokeStyle = '#d9f7ff'; g.lineWidth = 5; path(); g.stroke();
         g.globalAlpha = 0.9; g.strokeStyle = '#ffffff'; g.lineWidth = 1.6; path(); g.stroke();
-        // 环上冰晶
+        // 外缘冰晶棱与反向霜迹，使用固定角度，不新增粒子状态。
         g.fillStyle = '#eafcff';
         for (let s = 0; s < 8; s++) {
           const a = (s / 8) * Math.PI * 2 + run.time * 0.3;
-          const px = sx(r.x) + Math.cos(a) * r.r, py = sy(r.y) + Math.sin(a) * r.r;
+          const px = sx(r.x) + Math.cos(a) * r.r, py = sy(r.y) + Math.sin(a) * r.r * 0.42;
           const nx = Math.cos(a), ny = Math.sin(a);
+          g.globalAlpha = .45; g.strokeStyle = '#9fe8ff'; g.lineWidth = 1.4;
+          g.beginPath(); g.moveTo(px - nx * 9 + ny * 3, py - ny * 4 - nx * 3); g.lineTo(px - nx * 2, py - ny * 1); g.stroke();
+          g.globalAlpha = .9; g.fillStyle = s % 2 ? '#eafcff' : '#b9f1ff';
           g.beginPath();
           g.moveTo(px + nx * 9, py + ny * 9);
-          g.lineTo(px - ny * 5 - nx * 3, py + nx * 5 - ny * 3);
-          g.lineTo(px + ny * 5 - nx * 3, py - nx * 5 - ny * 3);
+          g.lineTo(px - ny * 5 - nx * 4, py + nx * 5 - ny * 2);
+          g.lineTo(px + ny * 5 - nx * 4, py - nx * 5 - ny * 2);
           g.closePath(); g.fill();
         }
+        g.globalAlpha = 1;
       } else {
         g.strokeStyle = r.color; g.globalAlpha = 0.78; g.lineWidth = 7;
-        g.beginPath(); g.arc(sx(r.x), sy(r.y), r.r, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.ellipse(sx(r.x), sy(r.y), r.r, r.r * 0.42, 0, 0, Math.PI * 2); g.stroke();
       }
       g.restore();
     }
     // 社恐低气压光环（地面层）
     if (run.aura && run.aura.r > 0) {
       g.save();
-      g.beginPath(); g.arc(sx(p.x), sy(p.y), run.aura.r, 0, Math.PI * 2);
+      const pressure = .5 + .5 * Math.sin(run.time * 2.8);
+      g.globalAlpha = .7 + pressure * .3;
+      g.beginPath(); g.ellipse(sx(p.x), sy(p.y), run.aura.r, run.aura.r * 0.42, 0, 0, Math.PI * 2);
       g.fillStyle = 'rgba(110,198,255,.07)'; g.fill();
       g.strokeStyle = 'rgba(110,198,255,.34)'; g.lineWidth = 1.5; g.stroke();
+      g.globalAlpha = .13 + pressure * .07; g.strokeStyle = '#b7c9ff'; g.lineWidth = 5;
+      g.beginPath(); g.ellipse(sx(p.x), sy(p.y), run.aura.r * (.78 + pressure * .04), run.aura.r * (.78 + pressure * .04) * .42, 0, .35, 2.65); g.stroke();
+      g.globalAlpha = .14 + pressure * .09; g.fillStyle = '#7fd3ff';
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3 + run.time * .18;
+        const px = sx(p.x) + Math.cos(a) * run.aura.r * (.7 + pressure * .04);
+        const py = sy(p.y) + Math.sin(a) * run.aura.r * (.7 + pressure * .04) * .42;
+        g.beginPath(); g.arc(px, py, 1.4 + pressure, 0, Math.PI * 2); g.fill();
+      }
+      g.globalAlpha = 1;
       g.restore();
     }
     // 角色层：豆沙、合体同事、障碍物、敌人按地面 y 排序绘制，形成 2.5D 遮挡关系
@@ -4998,62 +5211,64 @@
       chars.push({ y: cp.y + COMP_H / 2, kind: 'c', cp, f, i, key: k });
     });
     chars.push({ y: p.y + PLAYER_H / 2, kind: 'p' });
-    chars.sort((a, b) => a.y - b.y);
-    for (let i = 0; i < chars.length; i++) {
-      const c = chars[i];
-      if (c.kind === 'e') drawEnemy(g, c.e, c.x, c.ey);
-      else if (c.kind === 'c') drawCompanion(g, sx(c.cp.x), sy(c.cp.y), c.f, c.i, c.key);
-      else if (c.kind === 'o') drawObstacle(g, c.o, c.ox, c.oy, themeIdx, run.time);
-      else drawPlayer(g, p, sx(p.x), sy(p.y));
-    }
-    // 露蒂丝环绕鸽鸽
-    const rl = getLevel(run, 'rutice');
-    if (rl > 0) {
-      const orbits = [0, 1, 1, 2, 2, 3][rl];
-      const orbitR = [0, 64, 68, 72, 76, 82][rl];
-      for (let o = 0; o < orbits; o++) {
-        const a = run.time * 2.4 + (Math.PI * 2 * o) / orbits;
-        const ox = sx(p.x + Math.cos(a) * orbitR), oy = sy(p.y + Math.sin(a) * orbitR);
-        g.save(); g.fillStyle = FUSIONS.rutice.color; g.beginPath(); g.arc(ox, oy, 10, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = '#e8fdff'; g.lineWidth = 1.5; g.stroke();
-        g.fillStyle = '#10213a'; g.font = 'bold 10px "Microsoft YaHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('鸽', ox, oy + 0.5); g.restore();
+    const orbLvDraw = getWeapon(run, 'orbit_sword');
+    // 扫击与环绕剑加入相同脚底深度队列，远侧先画、近侧后画。
+    for (let i = 0; i < run.effects.length; i++) {
+      const fx = run.effects[i];
+      if (fx.type === 'slash' && fx.t < fx.dur) {
+        chars.push({ y: fx.y + 0.01, kind: 'slash', fx });
       }
     }
-    // 新武器卡 · 旋刃飞剑：环绕豆沙旋转的实体剑
-    const orbLvDraw = getWeapon(run, 'orbit_sword');
     if (orbLvDraw > 0) {
       const count = [0, 1, 1, 2, 2, 3][orbLvDraw];
       const radius = [0, 68, 74, 82, 88, 94][orbLvDraw];
       const spin = [0, 2.4, 2.6, 2.8, 3.2, 3.5][orbLvDraw];
       for (let o = 0; o < count; o++) {
         const a = run.time * spin + (Math.PI * 2 * o) / count;
-        const ox = sx(p.x + Math.cos(a) * radius), oy = sy(p.y + Math.sin(a) * radius);
-        g.save();
-        g.translate(ox, oy);
-        g.rotate(a + Math.PI / 2);
-        g.globalAlpha = 0.35; g.fillStyle = '#8fd8ff';
-        g.beginPath(); g.ellipse(0, 0, 7, 22, 0, 0, Math.PI * 2); g.fill();
-        g.globalAlpha = 1;
-        g.shadowColor = 'rgba(143,216,255,.9)'; g.shadowBlur = 8;
-        g.fillStyle = '#d9f4ff';
-        g.beginPath(); g.moveTo(0, -22); g.lineTo(6, -2); g.lineTo(2, 13); g.lineTo(-2, 13); g.lineTo(-6, -2); g.closePath(); g.fill();
-        g.strokeStyle = '#ffffff'; g.lineWidth = 1.2; g.stroke();
-        g.shadowBlur = 0;
-        g.fillStyle = '#ffd166'; g.fillRect(-8, 10, 16, 3.5);
-        g.fillStyle = '#8fd8ff'; g.fillRect(-2, 13, 4, 8);
-        g.restore();
+        const ox = p.x + Math.cos(a) * radius, oy = p.y + Math.sin(a) * radius;
+        chars.push({ y: oy + 0.02, kind: 'orbSword', x: ox, yWorld: oy, angle: a });
       }
     }
+    const rlDraw = getLevel(run, 'rutice');
+    if (rlDraw > 0) {
+      const count = [0, 1, 1, 2, 2, 3][rlDraw];
+      const radius = [0, 64, 68, 72, 76, 82][rlDraw];
+      for (let o = 0; o < count; o++) {
+        const a = run.time * 2.4 + (Math.PI * 2 * o) / count;
+        const ox = p.x + Math.cos(a) * radius, oy = p.y + Math.sin(a) * radius;
+        chars.push({ y: oy + 0.02, kind: 'orbitBird', x: ox, yWorld: oy, far: oy < p.y, angle: a, phase: o });
+      }
+    }
+    // 常规友方弹丸随脚底深度排序；专属投射物仍沿用下方完整造型绘制。
+    for (let i = 0; i < run.projectiles.length; i++) {
+      const pr = run.projectiles[i];
+      if (pr.kind === 'shot') chars.push({ y: pr.y + pr.r * 0.3, kind: 'depthProjectile', pr });
+    }
+    chars.sort((a, b) => a.y - b.y);
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      if (c.kind === 'e') drawEnemy(g, c.e, c.x, c.ey);
+      else if (c.kind === 'c') drawCompanion(g, sx(c.cp.x), sy(c.cp.y), c.f, c.i, c.key);
+      else if (c.kind === 'o') drawObstacle(g, c.o, c.ox, c.oy, themeIdx, run.time);
+      else if (c.kind === 'slash') drawSlashEffect(g, c.fx, sx, sy);
+      else if (c.kind === 'orbSword') drawOrbitSword(g, sx(c.x), sy(c.yWorld), c.angle, c.yWorld < p.y);
+      else if (c.kind === 'orbitBird') drawOrbitBird(g, sx(c.x), sy(c.yWorld), c.far, c.angle, c.phase, c.x, c.yWorld);
+      else if (c.kind === 'depthProjectile') drawDepthProjectile(g, c.pr, sx, sy);
+      else drawPlayer(g, p, sx(p.x), sy(p.y));
+    }
+    // 新武器卡 · 旋刃飞剑：环绕豆沙旋转的实体剑
     // 玩家投射物：按种类画专属 2.5D 形象 + 运动拖尾（不带红边）
     for (let i = 0; i < run.projectiles.length; i++) {
       const pr = run.projectiles[i];
+      if (pr.kind === 'shot') continue;
       const x = sx(pr.x), y = sy(pr.y);
       const ang = Math.atan2(pr.vy, pr.vx);
       const spd = Math.hypot(pr.vx, pr.vy) || 1;
       g.save();
       // 运动拖尾：沿飞行反方向渐隐
-      const tl = 14 + pr.r;
-      g.globalAlpha = 0.4;
+      const returning = pr.kind === 'boomerang' && pr.age > 0.52;
+      const tl = clamp(12 + spd * 0.045 + pr.r, 18, 46) * (returning ? 1.16 : 0.9 + Math.min(0.35, pr.age * 0.12));
+      g.globalAlpha = returning ? 0.58 : 0.4;
       const tg = g.createLinearGradient(x, y, x - (pr.vx / spd) * tl, y - (pr.vy / spd) * tl);
       tg.addColorStop(0, pr.color); tg.addColorStop(1, 'rgba(255,255,255,0)');
       g.strokeStyle = tg; g.lineWidth = Math.max(2, pr.r * 0.7); g.lineCap = 'round';
@@ -5062,12 +5277,18 @@
       if (pr.kind === 'boomerang') {
         // 回旋飞剑：V 形回旋镖高速旋转
         g.translate(x, y); g.rotate(pr.age * 16);
+        g.scale(1 + Math.min(0.22, spd / 2200), 1 - Math.min(0.08, spd / 6000));
         g.shadowColor = 'rgba(255,209,102,.85)'; g.shadowBlur = 8;
         g.strokeStyle = pr.color; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round';
         g.beginPath(); g.moveTo(-12, -9); g.lineTo(0, 1); g.lineTo(12, -9); g.stroke();
         g.shadowBlur = 0;
         g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2;
         g.beginPath(); g.moveTo(-10, -9); g.lineTo(0, -0.5); g.lineTo(10, -9); g.stroke();
+        if (pr.age >= 0.52 && pr.age < 0.62) {
+          const turnK = 1 - (pr.age - 0.52) / 0.1;
+          g.globalAlpha = turnK * 0.9; g.fillStyle = '#fff6cf';
+          g.beginPath(); g.arc(0, 0, 5 + 6 * turnK, 0, Math.PI * 2); g.fill();
+        }
       } else if (pr.kind === 'bamboo') {
         // 竹笋连发：锥形笋身 + 笋壳纹 + 根部小叶
         g.translate(x, y); g.rotate(ang);
@@ -5458,6 +5679,16 @@
       g.fillStyle = 'rgba(3,6,16,.42)';
       g.beginPath(); g.ellipse(cx + 3, cy + h / 2 + 3, w * 0.58, Math.max(7, h * 0.18), 0, 0, Math.PI * 2); g.fill();
     }
+    const landAge = o.visualLandAt == null ? 99 : Math.max(0, run.time - o.visualLandAt);
+    if (!noShadow && landAge < .34) {
+      const impact = 1 - landAge / .34;
+      g.globalAlpha = impact * .48; g.strokeStyle = '#eaf5ff'; g.lineWidth = 2;
+      g.beginPath(); g.ellipse(cx, cy + h * .48, w * (.28 + (1 - impact) * .44), h * (.12 + (1 - impact) * .1), 0, 0, Math.PI * 2); g.stroke();
+    }
+    if (!noShadow && landAge < .28) {
+      const settle = Math.sin(landAge * 42) * Math.exp(-landAge * 12) * .055;
+      g.translate(cx, cy); g.scale(1, 1 + settle); g.translate(-cx, -cy);
+    }
     const seed = o.seed || 7;
     const n = 9;
     const pts = [];
@@ -5492,6 +5723,13 @@
       g.lineTo(cx + Math.cos(a0 + 0.5) * w * 0.46, cy + Math.sin(a0 + 0.5) * h * 0.42);
       g.stroke();
     }
+    g.globalAlpha = .3; g.strokeStyle = '#e2e8f4'; g.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      const xx = cx - w * .28 + ((seed * (i + 3) * 17) % 54) / 100 * w;
+      const yy = cy - h * .2 + ((seed + i * 31) % 37) / 100 * h;
+      g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + (i % 2 ? -1 : 1) * w * .12, yy + h * .08); g.lineTo(xx + w * .06, yy + h * .18); g.stroke();
+    }
+    g.globalAlpha = 1;
     // 描边
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.8;
     trace(); g.stroke();
@@ -5511,6 +5749,163 @@
     }
     g.restore();
   }
+  // 6 个主题、每个 3 个稳定变体。只读 obstacle id，绘制不消耗游戏 RNG。
+  function drawTerrainObstacle(g, o, cx, cy, themeIdx, time) {
+    const w = o.w, h = o.h, bx = cx - w / 2, by = cy - h / 2;
+    const variant = ((o.id || 0) % 3 + 3) % 3;
+    const accents = ['#ffb35c', '#ff9f43', '#7ee0ff', '#f78fb3', '#ffd166', '#4dd0e1'];
+    const accent = accents[themeIdx] || '#ffb35c';
+    const topH = Math.min(20, Math.max(10, h * 0.22));
+    const front = ['#343b58', '#4b3b3a', '#263d58', '#54374c', '#534837', '#294851'][themeIdx] || '#343b58';
+    g.save();
+    g.fillStyle = 'rgba(3,6,16,.43)';
+    g.beginPath(); g.ellipse(cx + 3, cy + h * 0.52, w * 0.56, Math.max(6, h * 0.16), 0, 0, Math.PI * 2); g.fill();
+    // 正面、暗侧与独立顶面，保持障碍现有碰撞轮廓和地面脚底。
+    const fg = g.createLinearGradient(0, by, 0, by + h);
+    fg.addColorStop(0, shadeHex(front, 1.18)); fg.addColorStop(1, shadeHex(front, 0.56));
+    g.fillStyle = fg; g.fillRect(bx, by, w, h);
+    g.fillStyle = 'rgba(5,9,22,.27)'; g.fillRect(bx + w * 0.76, by, w * 0.24, h);
+    g.fillStyle = '#202943';
+    g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + w * 0.12, by - topH); g.lineTo(bx + w * 0.9, by - topH); g.lineTo(bx + w, by); g.closePath(); g.fill();
+    const tg = g.createLinearGradient(0, by - topH, 0, by + 3);
+    tg.addColorStop(0, shadeHex(accent, 0.76)); tg.addColorStop(1, shadeHex(front, 1.36));
+    g.fillStyle = tg;
+    g.beginPath(); g.moveTo(bx + 2, by); g.lineTo(bx + w * 0.12, by - topH + 2); g.lineTo(bx + w * 0.9, by - topH + 2); g.lineTo(bx + w - 2, by); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(239,247,255,.52)'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(bx + 2, by); g.lineTo(bx + w * 0.12, by - topH + 2); g.lineTo(bx + w * 0.9, by - topH + 2); g.lineTo(bx + w - 2, by); g.stroke();
+    const inset = Math.max(5, w * 0.08), fy = by + 7, fh = Math.max(14, h - 14);
+    g.fillStyle = 'rgba(7,12,28,.32)'; g.fillRect(bx + inset, fy, w - inset * 2, fh);
+    g.strokeStyle = 'rgba(255,255,255,.17)'; g.lineWidth = 1;
+    g.strokeRect(bx + inset, fy, w - inset * 2, fh);
+    // Theme prop drawing: 2-3 readable silhouettes per arena.
+    if (themeIdx === 0 && variant === 0) { // acoustic foam panel
+      g.save(); g.beginPath(); g.rect(bx + inset, fy, w - inset * 2, fh); g.clip();
+      g.fillStyle = 'rgba(255,255,255,.11)';
+      for (let k = -h; k < w + h; k += 12) { g.beginPath(); g.moveTo(bx + k, fy + fh); g.lineTo(bx + k + fh * 0.55, fy); g.lineTo(bx + k + fh * 0.8, fy); g.lineTo(bx + k + 6, fy + fh); g.closePath(); g.fill(); }
+      g.restore();
+      g.fillStyle = accent; g.fillRect(bx + inset, fy + 3, 3, fh - 6);
+    } else if (themeIdx === 0 && variant === 1) { // speaker cabinet
+      const r = Math.min(w, h) * 0.25;
+      g.fillStyle = '#151d32'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = accent; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r * 0.82, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#65748c'; g.beginPath(); g.arc(cx, cy, r * 0.36, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffe4a0'; g.beginPath(); g.arc(bx + w * 0.22, fy + 6, 2.2, 0, Math.PI * 2); g.fill();
+    } else if (themeIdx === 0) { // mini mixing board
+      g.strokeStyle = accent; g.lineWidth = 1.5;
+      for (let k = 0; k < 4; k++) {
+        const px = bx + inset + 8 + k * (w - inset * 2 - 16) / 4;
+        g.beginPath(); g.moveTo(px, fy + 6); g.lineTo(px, fy + fh - 5); g.stroke();
+        g.fillStyle = '#e6d9bb'; g.beginPath(); g.arc(px, fy + 9 + ((o.id + k * 7) % Math.max(6, fh - 16)), 2.5, 0, Math.PI * 2); g.fill();
+      }
+    } else if (themeIdx === 1 && variant === 0) { // stacked manuscript pages
+      for (let k = 2; k >= 0; k--) {
+        g.fillStyle = ['#f0dfb8', '#d7c49d', '#fff0cc'][k];
+        g.beginPath(); g.moveTo(bx + inset + 5 + k * 3, fy + 5 + k * 3); g.lineTo(bx + w - inset - 5, fy + 5 + k * 3); g.lineTo(bx + w - inset - 9, fy + fh - 5 - k * 2); g.lineTo(bx + inset + 5 + k * 3, fy + fh - 5 - k * 2); g.closePath(); g.fill();
+        g.strokeStyle = '#80694b'; g.lineWidth = 0.8;
+        for (let j = 0; j < 3; j++) { g.beginPath(); g.moveTo(bx + inset + 10, fy + 12 + j * 7 + k * 3); g.lineTo(bx + w - inset - 14, fy + 12 + j * 7 + k * 3); g.stroke(); }
+      }
+    } else if (themeIdx === 1 && variant === 1) { // scroll / cue-card rack
+      g.strokeStyle = '#d7b87b'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(bx + inset + 5, fy + 6); g.lineTo(bx + inset + 5, fy + fh - 5); g.moveTo(bx + w - inset - 5, fy + 6); g.lineTo(bx + w - inset - 5, fy + fh - 5); g.stroke();
+      g.fillStyle = '#f1dfb8'; g.fillRect(bx + inset + 9, fy + 9, w - inset * 2 - 18, fh - 18);
+      g.strokeStyle = '#ab7154'; g.lineWidth = 1;
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(bx + inset + 13, fy + 15 + k * 7); g.lineTo(bx + w - inset - 13, fy + 15 + k * 7); g.stroke(); }
+      g.fillStyle = accent; g.beginPath(); g.arc(bx + w - inset - 8, fy + fh - 8, 3, 0, Math.PI * 2); g.fill();
+    } else if (themeIdx === 1) { // inkstone / calligraphy tablet
+      g.fillStyle = '#242339'; g.fillRect(bx + inset + 5, fy + 4, w - inset * 2 - 10, fh - 8);
+      g.strokeStyle = '#d7bf8a'; g.lineWidth = 1.5; g.strokeRect(bx + inset + 5, fy + 4, w - inset * 2 - 10, fh - 8);
+      g.fillStyle = '#ede0bd'; g.font = 'bold ' + Math.max(12, Math.round(h * 0.24)) + 'px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('文', cx, cy);
+    } else if (themeIdx === 2 && variant === 0) { // server rack
+      g.fillStyle = '#172536'; g.fillRect(bx + inset + 4, fy + 4, w - inset * 2 - 8, fh - 8);
+      for (let k = 0; k < 4; k++) {
+        const yy = fy + 8 + k * (fh - 15) / 4;
+        g.fillStyle = '#425e75'; g.fillRect(bx + inset + 8, yy, w - inset * 2 - 16, 5);
+        g.fillStyle = k % 2 ? '#7ee0ff' : '#8df0c0'; g.beginPath(); g.arc(bx + w - inset - 12, yy + 2.5, 1.8, 0, Math.PI * 2); g.fill();
+      }
+    } else if (themeIdx === 2 && variant === 1) { // switch/router port bank
+      g.fillStyle = '#111d31'; g.fillRect(bx + inset + 4, fy + 8, w - inset * 2 - 8, fh - 16);
+      for (let k = 0; k < 5; k++) {
+        const xx = bx + inset + 10 + k * (w - inset * 2 - 20) / 5;
+        g.strokeStyle = '#92cde8'; g.strokeRect(xx, fy + 13, 7, Math.max(8, fh * .36));
+        g.fillStyle = k % 2 ? '#7ee0ff' : '#ffb35c'; g.beginPath(); g.arc(xx + 3.5, fy + fh - 11, 1.8, 0, Math.PI * 2); g.fill();
+      }
+    } else if (themeIdx === 2) { // data cable box
+      g.strokeStyle = '#62bdd8'; g.lineWidth = 2;
+      for (let k = 0; k < 3; k++) {
+        const yy = fy + 8 + k * (fh - 16) / 3;
+        g.beginPath(); g.moveTo(bx + inset + 5, yy); g.lineTo(cx - 8, yy); g.quadraticCurveTo(cx, yy, cx + 2, yy + 8); g.lineTo(bx + w - inset - 5, yy + 8); g.stroke();
+      }
+      g.fillStyle = '#f5dc82'; g.beginPath(); g.arc(cx, cy, 3, 0, Math.PI * 2); g.fill();
+    } else if (themeIdx === 3 && variant === 0) { // stacked woofer speakers
+      for (let s = -1; s <= 1; s++) {
+        const y0 = cy + s * Math.min(13, h * .14), r = Math.min(10, w * .12);
+        g.fillStyle = '#11192b'; g.beginPath(); g.arc(cx, y0, r, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#d8799e'; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, y0, r * .74, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = '#c9b2c0'; g.beginPath(); g.arc(cx, y0, r * .24, 0, Math.PI * 2); g.fill();
+      }
+    } else if (themeIdx === 3 && variant === 1) { // mixer faders and knobs
+      g.strokeStyle = '#f2a0bc'; g.lineWidth = 1.2;
+      for (let k = 0; k < 4; k++) {
+        const xx = bx + inset + 8 + k * (w - inset * 2 - 16) / 4;
+        g.beginPath(); g.moveTo(xx, fy + 7); g.lineTo(xx, fy + fh - 6); g.stroke();
+        g.fillStyle = '#f6d590'; g.fillRect(xx - 2.5, fy + 10 + ((o.id + k * 5) % Math.max(6, fh - 18)), 5, 4);
+        g.fillStyle = '#d97b9e'; g.beginPath(); g.arc(xx, fy + 5, 2.5, 0, Math.PI * 2); g.fill();
+      }
+    } else if (themeIdx === 3) { // vinyl case
+      const r = Math.min(w, h) * .34;
+      g.fillStyle = '#151628'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#e4a4c1'; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, r * .82, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(cx, cy, r * .58, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#ffd166'; g.beginPath(); g.arc(cx, cy, 3, 0, Math.PI * 2); g.fill();
+    } else if (themeIdx === 4 && variant === 0) { // stage curtain folds
+      g.fillStyle = '#a3456b';
+      for (let k = 0; k < 5; k++) {
+        const xx = bx + inset + 5 + k * (w - inset * 2 - 10) / 5;
+        g.beginPath(); g.moveTo(xx, fy + 3); g.quadraticCurveTo(xx + 5, cy, xx, fy + fh - 3); g.lineTo(xx + 6, fy + fh - 3); g.quadraticCurveTo(xx + 11, cy, xx + 6, fy + 3); g.closePath(); g.fill();
+      }
+      g.strokeStyle = '#ffd166'; g.lineWidth = 1; g.beginPath(); g.moveTo(bx + inset, fy + 5); g.lineTo(bx + w - inset, fy + 5); g.stroke();
+    } else if (themeIdx === 4 && variant === 1) { // spotlight lamp bank
+      g.fillStyle = '#141d31'; g.fillRect(bx + inset + 4, fy + 5, w - inset * 2 - 8, fh - 10);
+      for (let k = 0; k < 3; k++) {
+        const xx = bx + inset + 12 + k * (w - inset * 2 - 24) / 3;
+        g.fillStyle = k % 2 ? '#fff1b7' : '#f7d46b'; g.beginPath(); g.arc(xx, fy + 9, 3.5, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = .24; g.fillStyle = '#fff4bd'; g.beginPath(); g.moveTo(xx - 2, fy + 12); g.lineTo(xx - 7, fy + fh - 8); g.lineTo(xx + 7, fy + fh - 8); g.closePath(); g.fill(); g.globalAlpha = 1;
+      }
+    } else if (themeIdx === 4) { // flight case with corner guards
+      g.strokeStyle = '#d5bd85'; g.lineWidth = 2; g.strokeRect(bx + inset + 5, fy + 6, w - inset * 2 - 10, fh - 12);
+      for (let s = -1; s <= 1; s += 2) for (let q = -1; q <= 1; q += 2) {
+        g.fillStyle = '#f1d78c'; g.fillRect(cx + s * (w * .5 - inset - 5) - 2, cy + q * (h * .5 - 10) - 2, 4, 4);
+      }
+    } else if (themeIdx === 5 && variant === 0) { // brass gear housing
+      const r = Math.min(w, h) * .31;
+      g.save(); g.translate(cx, cy);
+      g.fillStyle = '#b28b42';
+      for (let k = 0; k < 12; k++) { g.save(); g.rotate(k * Math.PI / 6); g.fillRect(-2.2, -r - 3, 4.4, 7); g.restore(); }
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#263746'; g.beginPath(); g.arc(0, 0, r * .56, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#f5d77f'; g.lineWidth = 1.2; g.beginPath(); g.arc(0, 0, r * .78, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    } else if (themeIdx === 5 && variant === 1) { // hourglass
+      g.strokeStyle = '#efcf78'; g.lineWidth = 2.5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(cx - w * .2, fy + 5); g.lineTo(cx + w * .2, fy + 5); g.moveTo(cx - w * .2, fy + fh - 5); g.lineTo(cx + w * .2, fy + fh - 5);
+      g.moveTo(cx - w * .16, fy + 7); g.quadraticCurveTo(cx - 1, cy, cx + 1, cy); g.quadraticCurveTo(cx + w * .16, fy + fh - 7, cx + w * .16, fy + fh - 7);
+      g.moveTo(cx + w * .16, fy + 7); g.quadraticCurveTo(cx + 1, cy, cx - 1, cy); g.quadraticCurveTo(cx - w * .16, fy + fh - 7, cx - w * .16, fy + fh - 7); g.stroke();
+      g.fillStyle = '#7ee8f2'; g.beginPath(); g.moveTo(cx - 6, cy + 2); g.lineTo(cx + 6, cy + 2); g.lineTo(cx + 8, fy + fh - 7); g.lineTo(cx - 8, fy + fh - 7); g.closePath(); g.fill();
+    } else { // clock plinth and pendulum
+      g.fillStyle = '#121d2c'; g.beginPath(); g.arc(cx, fy + 12, Math.min(13, w * .16), 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#f0d477'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, fy + 12, Math.min(10, w * .13), 0, Math.PI * 2); g.stroke();
+      const swing = Math.sin(time * 2.4 + (o.id || 0)) * .45;
+      g.strokeStyle = '#f7e6a4'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, fy + 20); g.lineTo(cx + Math.sin(swing) * 7, fy + fh - 8); g.stroke();
+      g.fillStyle = accent; g.beginPath(); g.arc(cx + Math.sin(swing) * 7, fy + fh - 7, 3.5, 0, Math.PI * 2); g.fill();
+    }
+    // Palette-coloured edge rivets and top glint tie the props to their stage.
+    g.fillStyle = accent;
+    for (let s = -1; s <= 1; s += 2) {
+      g.beginPath(); g.arc(cx + s * (w * .5 - 5), by + h - 6, 1.8, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = .42; g.strokeStyle = '#ffffff'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(bx + 4, by + 1); g.lineTo(bx + w - 5, by + 1); g.stroke();
+    g.restore();
+  }
   // 2.5D 障碍物：永久地形块 / 首领召唤的临时屏障 / 可破坏落石
   function drawObstacle(g, o, cx, cy, themeIdx, time) {
     if (o.kind === 'rock') { drawRock(g, o, cx, cy, time); return; }
@@ -5518,6 +5913,7 @@
     const w = o.w, h = o.h;
     const summon = o.kind === 'summon';
     const col = summon ? (o.color || '#ffd166') : th.accent;
+    if (!summon) { drawTerrainObstacle(g, o, cx, cy, themeIdx, time); return; }
     g.save();
     // 脚底阴影
     g.fillStyle = 'rgba(3,6,16,.4)';
@@ -5549,6 +5945,26 @@
       g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 5;
       for (let k = -h; k < w + h; k += 18) { g.beginPath(); g.moveTo(bx + k, by + h); g.lineTo(bx + k + h, by); g.stroke(); }
       g.restore();
+      // 召唤书墙与提词回廊同主题；其他临时屏障也保留所属地图的设备/材质纹记。
+      if (themeIdx === 1) {
+        g.fillStyle = 'rgba(250,229,185,.82)';
+        for (let k = 0; k < 3; k++) {
+          const px = bx + 8 + k * Math.max(12, (w - 20) / 3);
+          g.fillRect(px, by + 8, Math.max(7, w * .17), h - 16);
+          g.strokeStyle = 'rgba(75,49,41,.75)'; g.lineWidth = 1;
+          for (let line = 0; line < 3; line++) { g.beginPath(); g.moveTo(px + 2, by + 14 + line * 8); g.lineTo(px + Math.max(7, w * .17) - 2, by + 14 + line * 8); g.stroke(); }
+        }
+      } else if (themeIdx === 2) {
+        g.fillStyle = 'rgba(20,34,52,.75)';
+        for (let k = 0; k < 3; k++) { g.fillRect(bx + 8, by + 8 + k * Math.max(10, h / 4), w - 16, 5); g.fillStyle = k % 2 ? '#7ee0ff' : 'rgba(20,34,52,.75)'; g.beginPath(); g.arc(bx + w - 12, by + 10 + k * Math.max(10, h / 4), 2, 0, Math.PI * 2); g.fill(); g.fillStyle = 'rgba(20,34,52,.75)'; }
+      } else {
+        g.globalAlpha = .72; g.strokeStyle = col; g.lineWidth = 1.5;
+        for (let k = 0; k < 3; k++) {
+          const yy = by + 10 + k * Math.max(10, h / 4);
+          g.beginPath(); g.moveTo(bx + 8, yy); g.lineTo(bx + w * .38, yy); g.lineTo(bx + w * .55, yy + 5); g.lineTo(bx + w - 8, yy + 5); g.stroke();
+        }
+        g.globalAlpha = 1;
+      }
       const ratio = clamp((o.ttl || 0) / (o.maxTtl || 1), 0, 1);
       g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(bx + 6, by - topH - 8, w - 12, 4);
       g.fillStyle = col; g.fillRect(bx + 6, by - topH - 8, (w - 12) * ratio, 4);
@@ -5727,6 +6143,17 @@
           g.beginPath(); g.moveTo(x, y); g.lineTo(ex, ey); g.stroke();
           g.globalAlpha = 0.5; g.strokeStyle = col; g.lineWidth = 4;
           g.beginPath(); g.arc(x, y, 22 + 5 * Math.sin(t * 20), 0, Math.PI * 2); g.stroke();
+          // Five low-alpha light beads travel along the active core; warning phase above stays untouched.
+          for (let k = 0; k < 5; k++) {
+            const u = (run.time * .72 + k * .21 + (h.ownerId || 0) * .013) % 1;
+            const px = x + (ex - x) * u, py = y + (ey - y) * u;
+            const sz = 1.6 + (k % 2) * .6;
+            g.globalAlpha = .3 + .28 * (1 - u); g.fillStyle = '#fff9df';
+            g.beginPath(); g.arc(px, py, sz, 0, Math.PI * 2); g.fill();
+            g.globalAlpha = .34; g.strokeStyle = col; g.lineWidth = 1;
+            g.beginPath(); g.moveTo(px - Math.cos(h.angle + Math.PI / 2) * 4, py - Math.sin(h.angle + Math.PI / 2) * 4);
+            g.lineTo(px + Math.cos(h.angle + Math.PI / 2) * 4, py + Math.sin(h.angle + Math.PI / 2) * 4); g.stroke();
+          }
         }
         g.restore();
         continue;
@@ -5770,6 +6197,14 @@
         g.setLineDash([9, 7]); g.lineDashOffset = -t * 44;
         g.beginPath(); g.ellipse(x, y, h.r, h.r * 0.6, 0, 0, Math.PI * 2); g.stroke();
         g.setLineDash([]);
+        g.globalAlpha = blink * .4; g.strokeStyle = '#ffc4a0'; g.lineWidth = 1.4;
+        for (let k = 0; k < 5; k++) {
+          const a = k * Math.PI * 2 / 5 + (h.x + h.y) * .003;
+          const r0 = h.r * (.2 + (k % 2) * .12), r1 = h.r * (.58 + (k % 3) * .06);
+          g.beginPath(); g.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0 * .6);
+          g.lineTo(x + Math.cos(a + .08) * (r0 + r1) * .5, y + Math.sin(a + .08) * (r0 + r1) * .3);
+          g.lineTo(x + Math.cos(a - .05) * r1, y + Math.sin(a - .05) * r1 * .6); g.stroke();
+        }
         // 落点收缩提示
         g.globalAlpha = blink * 0.9; g.strokeStyle = '#ffffff'; g.lineWidth = 2;
         g.beginPath(); g.ellipse(x, y, h.r * (0.3 + 0.7 * k), h.r * 0.6 * (0.3 + 0.7 * k), 0, 0, Math.PI * 2); g.stroke();
@@ -5923,6 +6358,189 @@
     g.fillRect(-w * 0.5, len / 2 - len * 0.19, w, len * 0.19);
     g.fillStyle = '#8fd8ff';
     g.fillRect(-w * 0.68, len / 2 - len * 0.03, w * 1.36, Math.max(2, len * 0.035));
+  }
+  function drawSlashEffect(g, fx, sx, sy) {
+    const delay = fx.visualDelay || 0;
+    if (fx.t < delay) return;
+    const age = Math.max(0, fx.t - delay);
+    const prog = clamp(age / (fx.visualDur || fx.dur), 0, 1);
+    if (prog >= 1) return;
+    const burst = easeOutCubic(Math.min(1, prog * 1.28));
+    const recover = prog > 0.72 ? easeOutBack((prog - 0.72) / 0.28) : 0;
+    const rr = fx.range * (0.58 + burst * 0.44 + recover * 0.025) * (fx.heavySweep ? 1.12 : 1);
+    const arc = fx.arc * (0.14 + burst * 0.86);
+    const x = sx(fx.x), y = sy(fx.y);
+    g.save();
+    g.translate(x, y); g.rotate(fx.angle); g.scale(1, 0.43); g.translate(-fx.range * 0.2, 0);
+    g.lineCap = 'round';
+    if (fx.whirl) {
+      // 三道偏心风痕压成地面椭圆，近侧更亮。
+      for (let k = 0; k < 3; k++) {
+        g.globalAlpha = (0.34 - k * 0.07) * (1 - prog);
+        g.strokeStyle = k === 1 ? '#ffffff' : (fx.color || '#b7f0a8');
+        g.lineWidth = 8 - k * 2;
+        const radius = rr * (0.48 + k * 0.18);
+        const spin = burst * 4.5;
+        g.beginPath(); g.ellipse(0, 0, radius, radius * 0.78, spin, -1.05, 1.38); g.stroke();
+        g.beginPath(); g.ellipse(0, 0, radius, radius * 0.78, spin + Math.PI, 1.9, 4.25); g.stroke();
+      }
+      for (let s = 0; s < 3; s++) {
+        const a = (s / 3) * Math.PI * 2 + burst * 5.2;
+        g.save();
+        g.translate(Math.cos(a) * rr * 0.78, Math.sin(a) * rr * 0.34);
+        g.rotate(a + Math.PI);
+        g.globalAlpha = (0.9 - s * 0.12) * (1 - prog * 0.65);
+        drawSword25D(g, Math.min(64, fx.range * 0.58), Math.max(3, fx.range * 0.045));
+        g.restore();
+      }
+    } else {
+      const start = -arc * 0.9, end = arc * 0.9;
+      const glow = Math.max(0, 1 - prog * 0.88);
+      g.globalAlpha = 0.27 * glow; g.strokeStyle = fx.color || '#9ef0c7'; g.lineWidth = 18;
+      g.beginPath(); g.arc(0, 0, rr * 0.84, start, end); g.stroke();
+      g.globalAlpha = 0.84 * glow; g.strokeStyle = fx.color || '#9ef0c7'; g.lineWidth = fx.heavySweep ? 9 : 7;
+      g.beginPath(); g.arc(0, 0, rr * 0.84, start, end); g.stroke();
+      g.globalAlpha = 0.92 * glow; g.strokeStyle = '#ffffff'; g.lineWidth = 2.2;
+      g.beginPath(); g.arc(0, 0, rr * 0.84, start, end); g.stroke();
+      // 剑体沿肩侧偏心扫出；起手短促，末端微过冲后收光。
+      const localA = (burst * 2 - 1) * arc * 0.82 + (1 - prog) * 0.12;
+      g.save();
+      g.translate(Math.cos(localA) * rr * 0.76, Math.sin(localA) * rr * 0.76);
+      g.rotate(localA + Math.PI);
+      g.globalAlpha = 0.95 * glow;
+      drawSword25D(g, Math.min(fx.heavySweep ? 116 : 92, fx.range * (fx.heavySweep ? 0.86 : 0.72)), Math.max(4, fx.range * 0.052));
+      g.restore();
+    }
+    g.restore();
+  }
+  function drawOrbitSword(g, x, y, angle, farSide) {
+    const k = farSide ? 0.9 : 1;
+    g.save(); g.translate(x, y); g.rotate(angle + Math.PI / 2); g.globalAlpha = farSide ? 0.68 : 1;
+    g.fillStyle = '#8fd8ff';
+    g.beginPath(); g.ellipse(0, 0, 5.5 * k, 17 * k, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#d9f4ff';
+    g.beginPath(); g.moveTo(0, -22 * k); g.lineTo(5 * k, -2 * k); g.lineTo(2 * k, 13 * k); g.lineTo(-2 * k, 13 * k); g.lineTo(-5 * k, -2 * k); g.closePath(); g.fill();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.1; g.stroke();
+    g.fillStyle = '#ffd166'; g.fillRect(-7 * k, 10 * k, 14 * k, 3 * k);
+    g.fillStyle = '#8fd8ff'; g.fillRect(-2 * k, 13 * k, 4 * k, 7 * k);
+    g.restore();
+  }
+  function drawOrbitBird(g, x, y, farSide, angle, phase, worldX, worldY) {
+    const size = farSide ? 0.78 : 1;
+    const t = run ? run.time : 0;
+    const bob = Math.sin(t * 9 + phase * 2.1) * (farSide ? 1.25 : 2.1);
+    const flap = Math.sin(t * 18 + phase * 2.7);
+    // Keep the sticker-like front view, with a small deterministic bank toward its tangent.
+    const bank = Math.sin((angle || 0) + Math.PI / 2) * .12 + Math.sin(t * 2.6 + phase) * .035;
+    let peck = 0;
+    if (run && run.enemies) {
+      for (let i = 0; i < run.enemies.length; i++) {
+        const e = run.enemies[i];
+        if (e.hp <= 0 || e.dead || !(e.orbitCd > 0)) continue;
+        const dx = e.x - worldX, dy = e.y - worldY;
+        if (dx * dx + dy * dy < (e.r + 28) * (e.r + 28)) peck = Math.max(peck, clamp(e.orbitCd / 0.5, 0, 1));
+      }
+    }
+    g.save();
+    // 阴影投影固定在轨道接触点；身体升高时投影稍缩，但不随 bob 上移。
+    g.globalAlpha = farSide ? 0.12 : 0.2;
+    g.fillStyle = '#07101f';
+    g.beginPath(); g.ellipse(x, y + 8, 14 * size * (1 - bob * 0.025), 3.8 * size, 0, 0, Math.PI * 2); g.fill();
+    g.translate(x, y - bob);
+    g.rotate(bank - peck * .07);
+    g.scale(size, size);
+    g.globalAlpha = farSide ? 0.76 : 1;
+    // Short, light motion streaks follow the real tangent; the projected shadow stays anchored.
+    const tangent = (angle || 0) + Math.PI / 2;
+    g.globalAlpha *= .23; g.strokeStyle = '#c9e6f4'; g.lineWidth = 1.4; g.lineCap = 'round';
+    for (let k = 0; k < 2; k++) {
+      const back = 13 + k * 4;
+      g.beginPath(); g.moveTo(-Math.cos(tangent) * back, -Math.sin(tangent) * back * .5 + k * 2);
+      g.lineTo(-Math.cos(tangent) * (back + 5), -Math.sin(tangent) * (back + 5) * .5 + k * 2); g.stroke();
+    }
+    // Three rounded tail feathers fan below the body.
+    g.globalAlpha = farSide ? .72 : .92; g.fillStyle = '#5c748e';
+    for (let k = -1; k <= 1; k++) {
+      g.save(); g.translate(k * 3.4, 8); g.rotate(k * .12);
+      g.beginPath(); g.ellipse(0, 2, 3.3, 6.2, 0, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
+    // Paired side wings flap while remaining visible around the round body silhouette.
+    for (let s = -1; s <= 1; s += 2) {
+      g.save(); g.translate(s * 8.5, 1); g.rotate(s * (.12 + flap * .28 + peck * .18));
+      const wg = g.createLinearGradient(0, -6, s * 7, 7);
+      wg.addColorStop(0, '#b8c9d9'); wg.addColorStop(.55, '#8299b1'); wg.addColorStop(1, '#4e6681');
+      g.fillStyle = wg;
+      g.beginPath(); g.ellipse(s * 1.4, s * 2.3, 6.4, 8, s * -.2, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(230,244,255,.7)'; g.lineWidth = .9; g.stroke();
+      g.globalAlpha *= .62; g.strokeStyle = '#e2eff8'; g.lineWidth = .7;
+      for (let f = 0; f < 3; f++) {
+        g.beginPath(); g.moveTo(s * 1, s * (1 + f * 1.2)); g.lineTo(s * (5 + f * .6), s * (3 + f * 1.7)); g.stroke();
+      }
+      g.restore();
+    }
+    // Chubby gray-blue body: bright crown, shaded rim and a pale belly patch.
+    const body = g.createRadialGradient(-5, -6, 1, 1, 2, 19);
+    body.addColorStop(0, '#dbe6ef'); body.addColorStop(.34, '#a7b9cc'); body.addColorStop(.72, '#788fa8'); body.addColorStop(1, '#455e79');
+    g.fillStyle = body;
+    g.beginPath(); g.ellipse(0, 1, 14.5, 12.2, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(229,243,255,.84)'; g.lineWidth = 1.15; g.stroke();
+    g.globalAlpha = .46; g.fillStyle = '#e9f2f8';
+    g.beginPath(); g.ellipse(0, 6, 9.2, 5, 0, 0, Math.PI); g.fill();
+    g.globalAlpha = 1;
+    // Thick linked gold chain wraps the lower neck and reads at game scale.
+    g.strokeStyle = '#98601f'; g.lineWidth = 4.4;
+    g.beginPath(); g.arc(0, -3, 11, .13, 3.01); g.stroke();
+    g.strokeStyle = '#dfa83c'; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, -3, 10.2, .14, 3.0); g.stroke();
+    g.fillStyle = '#ffdc78';
+    for (let k = 0; k < 11; k++) {
+      const a = .16 + k * .28;
+      const cx = Math.cos(a) * 10.5, cy = -3 + Math.sin(a) * 10.5;
+      g.beginPath(); g.ellipse(cx, cy, 1.8, 1.4, a * .5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#fff0ad'; g.lineWidth = .65; g.stroke();
+    }
+    // 头部和翘羽。
+    const head = g.createRadialGradient(-2, -14, 1, 0, -8, 10);
+    head.addColorStop(0, '#f0f5fa'); head.addColorStop(.56, '#aebfd0'); head.addColorStop(1, '#71879e');
+    g.fillStyle = head; g.beginPath(); g.arc(0, -7.5, 8.3, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(240,248,255,.84)'; g.lineWidth = 0.9; g.stroke();
+    g.strokeStyle = '#8fa7c0'; g.lineWidth = 1.8; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-2, -14); g.quadraticCurveTo(-4, -21, -8, -19); g.moveTo(1, -15); g.quadraticCurveTo(2, -22, -2, -21); g.moveTo(4, -14); g.quadraticCurveTo(8, -20, 6, -22); g.stroke();
+    // Big front-facing sunglasses match the supplied pigeon reference; the beak remains visible below.
+    g.fillStyle = '#101826';
+    if (g.roundRect) { g.beginPath(); g.roundRect(-8, -11.2, 7.2, 5.6, 1.8); g.fill(); g.beginPath(); g.roundRect(.8, -11.2, 7.2, 5.6, 1.8); g.fill(); }
+    else { g.fillRect(-8, -11.2, 7.2, 5.6); g.fillRect(.8, -11.2, 7.2, 5.6); }
+    g.fillStyle = '#252f3d'; g.fillRect(-1, -9.2, 2, 1.1);
+    g.strokeStyle = 'rgba(236,248,255,.88)'; g.lineWidth = .85;
+    g.beginPath(); g.moveTo(-6.8, -10.2); g.lineTo(-3.2, -10.2); g.moveTo(2.2, -10.2); g.lineTo(5.8, -10.2); g.stroke();
+    g.fillStyle = '#efb747'; g.beginPath(); g.moveTo(-2.2, -4.4); g.lineTo(2.2, -4.4); g.lineTo(0, -.7); g.closePath(); g.fill();
+    // 命中时亮翅和短促啄击星芒，依据既有 orbitCd，不增加计时。
+    if (peck > 0) {
+      g.globalAlpha = peck * 0.85; g.strokeStyle = '#fff2b0'; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(16, -8); g.lineTo(20, -11); g.moveTo(17, -4); g.lineTo(22, -4); g.moveTo(16, 0); g.lineTo(20, 3); g.stroke();
+      g.globalAlpha = peck * 0.36; g.fillStyle = '#fff2b0'; g.beginPath(); g.arc(19, -4.5, 3 + peck * 2, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+  function drawDepthProjectile(g, pr, sx, sy) {
+    const x = sx(pr.x), y = sy(pr.y);
+    const speed = Math.hypot(pr.vx, pr.vy) || 1;
+    const dx = pr.vx / speed, dy = pr.vy / speed;
+    const tail = clamp(13 + speed * 0.045, 18, 42) + pr.r;
+    g.save();
+    const grad = g.createLinearGradient(x, y, x - dx * tail, y - dy * tail);
+    grad.addColorStop(0, pr.color || '#7ee081');
+    grad.addColorStop(0.35, 'rgba(255,255,255,.62)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.globalAlpha = 0.74; g.strokeStyle = grad; g.lineWidth = Math.max(2, pr.r * 0.82); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x - dx * tail, y - dy * tail); g.stroke();
+    g.globalAlpha = 1; g.translate(x, y); g.rotate(Math.atan2(dy, dx));
+    g.fillStyle = pr.color || '#7ee081';
+    g.beginPath(); g.ellipse(0, 0, pr.r * 1.28, pr.r * 0.78, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.3; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.ellipse(pr.r * 0.32, -pr.r * 0.2, pr.r * 0.28, pr.r * 0.2, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
   }
   function bossBodyGrad(g, x, cy, rr, col) {
     const grd = g.createRadialGradient(x - rr * 0.4, cy - rr * 0.5, rr * 0.1, x, cy + rr * 0.1, rr * 1.55);
@@ -6256,6 +6874,216 @@
       g.restore();
     },
   };
+  function drawBossWeaponPose(g, e, x, cy, rr, cfg, time) {
+    if (!cfg.weapon) return;
+    const p = run.player;
+    const defaultAim = p ? Math.atan2(p.y - e.y, p.x - e.x) : 0;
+    const aim = e.chargeState ? Math.atan2(e.chargeVy || 0, e.chargeVx || 1) : defaultAim;
+    const prepDur = e.chargeT0 > 0 ? e.chargeT0 : 0.75;
+    const prep = e.chargeState === 1 ? clamp(1 - (e.chargeT || 0) / prepDur, 0, 1) : 0;
+    const rush = e.chargeState === 2 ? 1 : 0;
+    const attackAge = e.visualAttackAt == null ? 99 : time - e.visualAttackAt;
+    const attackWarm = e.visualAttackWarm || .55;
+    const attackDur = e.visualAttackDur || .22;
+    const attackWind = attackAge >= 0 && attackAge < attackWarm ? easeOutCubic(attackAge / attackWarm) : 0;
+    const swingAge = attackAge - attackWarm;
+    const swing = swingAge >= 0 && swingAge < attackDur ? Math.sin(clamp(swingAge / attackDur, 0, 1) * Math.PI) : 0;
+    const slamAge = e.visualSlamAt == null ? 99 : time - e.visualSlamAt;
+    const slamWarm = e.visualSlamWarm || .95;
+    const slamWind = slamAge >= 0 && slamAge < slamWarm ? easeOutCubic(slamAge / slamWarm) : 0;
+    const slamAgeStrike = slamAge - slamWarm;
+    const slam = slamAgeStrike >= 0 && slamAgeStrike < .28 ? Math.sin(clamp(slamAgeStrike / .28, 0, 1) * Math.PI) : 0;
+    const windBack = Math.max(prep * 0.62, attackWind * .72, slamWind * .8);
+    const raise = Math.max(slam, prep * 0.4, attackWind * .42, slamWind * .7);
+    const armCol = cfg.material === 'granite' || cfg.material === 'paperstone' ? shadeHex(e.color || '#b9c6e8', 0.76) : shadeHex(e.color || '#ffb35c', 0.72);
+    const wristY = cy + rr * (0.32 - raise * 0.68);
+    // Broad shoulder-to-wrist strokes and palms make melee silhouettes read as armed bodies, not recoloured orbs.
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const side of [-1, 1]) {
+      const shoulderX = x + side * rr * 0.54;
+      const wristX = x + side * rr * (0.92 + rush * 0.32 + swing * 0.18);
+      const sy0 = cy - rr * 0.04;
+      const wy0 = wristY + (side < 0 ? -swing * rr * 0.22 : swing * rr * 0.08);
+      g.strokeStyle = shadeHex(e.color || '#ffb35c', 0.58); g.lineWidth = Math.max(5, rr * 0.28);
+      g.beginPath(); g.moveTo(shoulderX, sy0); g.quadraticCurveTo(x + side * rr * 0.93, cy + rr * (0.18 - raise * 0.22), wristX, wy0); g.stroke();
+      const palm = Math.max(5, rr * 0.22);
+      const gauntlet = g.createRadialGradient(wristX - palm * .3, wy0 - palm * .35, 1, wristX, wy0, palm * 1.4);
+      gauntlet.addColorStop(0, '#f2e7d2'); gauntlet.addColorStop(.28, armCol); gauntlet.addColorStop(1, shadeHex(e.color || '#ffb35c', .42));
+      g.fillStyle = gauntlet; g.beginPath(); g.ellipse(wristX, wy0, palm * 1.05, palm * .8, aim, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.4; g.stroke();
+      // Three claw tips are a clear beast/hound tell; other bosses retain segmented armored fingers.
+      if (cfg.weapon === 'claw') {
+        g.strokeStyle = cfg.accent; g.lineWidth = Math.max(1.7, rr * .07);
+        for (let k = -1; k <= 1; k++) {
+          g.beginPath(); g.moveTo(wristX + Math.cos(aim) * palm * .7, wy0 + k * 2);
+          g.lineTo(wristX + Math.cos(aim) * palm * 1.4, wy0 + k * 4 - 2); g.stroke();
+        }
+      } else {
+        g.strokeStyle = 'rgba(255,255,255,.42)'; g.lineWidth = 1.1;
+        g.beginPath(); g.moveTo(wristX - palm * .5, wy0); g.lineTo(wristX + palm * .5, wy0); g.stroke();
+      }
+    }
+    // Dominant hand tool points toward the player; only its pose changes, never the boss's real attack vector.
+    const handX = x + rr * (0.92 + rush * .3), handY = wristY + swing * rr * .08;
+    const toolAngle = aim + (windBack - rush * .18 - swing * 1.05) * (cfg.weapon === 'scythe' || cfg.weapon === 'twinScythe' ? -1 : 1);
+    g.save(); g.translate(handX, handY); g.rotate(toolAngle);
+    if (cfg.weapon === 'redpen') {
+      g.strokeStyle = '#532e37'; g.lineWidth = rr * .16; g.beginPath(); g.moveTo(-rr * .22, 0); g.lineTo(rr * 1.12, 0); g.stroke();
+      g.fillStyle = '#ff4358'; g.beginPath(); g.moveTo(rr * 1.12, 0); g.lineTo(rr * .84, -rr * .13); g.lineTo(rr * .84, rr * .13); g.closePath(); g.fill();
+      g.strokeStyle = '#ffe4b2'; g.lineWidth = rr * .07; g.beginPath(); g.moveTo(-rr * .02, -rr * .12); g.lineTo(rr * .12, rr * .12); g.stroke();
+    } else if (cfg.weapon === 'stonefader') {
+      g.strokeStyle = '#654c49'; g.lineWidth = rr * .22; g.beginPath(); g.moveTo(-rr * .3, 0); g.lineTo(rr * .78, 0); g.stroke();
+      g.fillStyle = '#6e7885'; g.beginPath(); g.moveTo(rr * .55, -rr * .3); g.lineTo(rr * 1.2, -rr * .38); g.lineTo(rr * 1.36, 0); g.lineTo(rr * 1.17, rr * .38); g.lineTo(rr * .58, rr * .28); g.closePath(); g.fill();
+      g.strokeStyle = '#c9d2d7'; g.lineWidth = 1.8; g.stroke();
+      g.strokeStyle = '#434b59'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(rr * .82, -rr * .2); g.lineTo(rr * .94, 0); g.lineTo(rr * .76, rr * .13); g.stroke();
+    } else if (cfg.weapon === 'scythe' || cfg.weapon === 'twinScythe') {
+      g.strokeStyle = '#59415c'; g.lineWidth = rr * .16; g.beginPath(); g.moveTo(-rr * .24, 0); g.lineTo(rr * .83, 0); g.stroke();
+      g.strokeStyle = cfg.accent; g.lineWidth = rr * .14; g.beginPath(); g.moveTo(rr * .45, 0); g.quadraticCurveTo(rr * .9, -rr * .8, rr * 1.52, -rr * .72); g.quadraticCurveTo(rr * 1.18, -rr * .16, rr * .62, -rr * .18); g.stroke();
+      g.strokeStyle = '#fff4fc'; g.lineWidth = Math.max(1.2, rr * .035); g.stroke();
+    } else if (cfg.weapon === 'mic') {
+      g.strokeStyle = '#292a3d'; g.lineWidth = rr * .13; g.beginPath(); g.moveTo(-rr * .22, 0); g.lineTo(rr * .82, 0); g.stroke();
+      g.fillStyle = '#d7e3ed'; g.beginPath(); g.ellipse(rr * .95, 0, rr * .25, rr * .18, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = cfg.accent; g.lineWidth = 1.4; g.beginPath(); g.arc(rr * .95, 0, rr * .16, -1.2, 1.2); g.stroke();
+    } else if (cfg.weapon === 'tablet') {
+      g.fillStyle = '#473b5d'; g.fillRect(-rr * .18, -rr * .46, rr * .36, rr * .92);
+      g.strokeStyle = cfg.accent; g.lineWidth = 2; g.strokeRect(-rr * .18, -rr * .46, rr * .36, rr * .92);
+      g.strokeStyle = '#f1e7c7'; g.lineWidth = 1;
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(-rr * .1, -rr * .25 + k * rr * .2); g.lineTo(rr * .1, -rr * .25 + k * rr * .2); g.stroke(); }
+    } else if (cfg.weapon === 'gauntlet' || cfg.weapon === 'bassarms') {
+      g.strokeStyle = cfg.accent; g.lineWidth = Math.max(2, rr * .08);
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(rr * .6, 0, rr * (.18 + k * .1), -.9, .9); g.stroke(); }
+    }
+    g.restore(); g.restore();
+  }
+  function drawBossSignature(g, e, x, cy, rr, feet) {
+    const cfg = BOSS_VISUALS[e.bossKey];
+    if (!cfg) return;
+    const p = run.player;
+    const col = cfg.accent || e.color || '#ffd166';
+    const ph = run.time * 2.4 + (e.id % 37) * .31;
+    const bob = Math.sin(ph) * rr * .025;
+    const castAge = e.visualCastAt == null ? 99 : run.time - e.visualCastAt;
+    const castK = castAge >= 0 && castAge < .5 ? 1 - castAge / .5 : 0;
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    if (castK > 0) {
+      // Brief chest/crest focus marks an actual signature trigger without masking its ground warning.
+      g.globalAlpha = castK * .32; g.strokeStyle = col; g.lineWidth = Math.max(1.5, rr * .045);
+      g.beginPath(); g.ellipse(x, cy - rr * .12, rr * (.28 + (1 - castK) * .12), rr * .2, 0, -.2, Math.PI * 1.65); g.stroke();
+      g.globalAlpha = castK * .36; g.fillStyle = '#fff4cf';
+      g.beginPath(); g.arc(x, cy - rr * .12, Math.max(1.5, rr * .06), 0, Math.PI * 2); g.fill();
+    }
+    switch (cfg.prop) {
+      case 'throat': case 'woofer': // gaping vocal organ with resonance lip
+        g.globalAlpha = .48 + .18 * Math.sin(ph * 2); g.strokeStyle = col; g.lineWidth = Math.max(2, rr * .07);
+        for (let k = 0; k < 2; k++) { g.beginPath(); g.ellipse(x, cy + rr * .2, rr * (.92 + k * .15), rr * (.43 + k * .08), 0, .1, Math.PI - .1); g.stroke(); }
+        g.globalAlpha = .9; g.fillStyle = '#f7d98f';
+        for (let k = 0; k < 5; k++) { const tx = x - rr * .56 + k * rr * .28; g.beginPath(); g.moveTo(tx - 2, cy - rr * .18); g.lineTo(tx, cy + rr * .04); g.lineTo(tx + 2, cy - rr * .18); g.closePath(); g.fill(); }
+        break;
+      case 'fang': case 'firecollar':
+        g.fillStyle = shadeHex(col, .8);
+        for (let k = 0; k < 5; k++) { const xx = x - rr * .8 + k * rr * .4; const yy = cy - rr * .55 + Math.sin(ph + k) * rr * .04; g.beginPath(); g.moveTo(xx - rr * .12, yy); g.lineTo(xx, yy - rr * (.34 + (k % 2) * .12)); g.lineTo(xx + rr * .12, yy + rr * .06); g.closePath(); g.fill(); }
+        if (cfg.prop === 'firecollar') { g.strokeStyle = '#ffb34d'; g.lineWidth = rr * .11; g.beginPath(); g.ellipse(x + rr * .27, cy - rr * .29, rr * .61, rr * .34, -.22, 3.2, 6.1); g.stroke(); }
+        break;
+      case 'sonar': case 'echo':
+        g.globalAlpha = .34 + .14 * Math.sin(ph * 2); g.strokeStyle = col; g.lineWidth = 2;
+        for (let k = 0; k < 3; k++) { const r = rr * (.76 + k * .13 + .025 * Math.sin(ph + k)); g.beginPath(); g.ellipse(x, cy, r, r * .78, 0, .1 + k * .05, Math.PI * 1.1 - k * .06); g.stroke(); }
+        break;
+      case 'script': case 'crown':
+        g.fillStyle = '#c99f57'; g.beginPath(); g.moveTo(x - rr * .65, cy - rr * .83); g.lineTo(x - rr * .6, cy - rr * 1.35); g.lineTo(x - rr * .2, cy - rr * 1.02); g.lineTo(x, cy - rr * 1.46); g.lineTo(x + rr * .18, cy - rr * 1.03); g.lineTo(x + rr * .62, cy - rr * 1.32); g.lineTo(x + rr * .62, cy - rr * .78); g.closePath(); g.fill();
+        g.strokeStyle = '#fff0bd'; g.lineWidth = 1.4; g.stroke();
+        g.fillStyle = '#f4e3bf'; g.fillRect(x - rr * 1.04, cy - rr * .18, rr * .33, rr * .72);
+        g.fillStyle = '#8d644a'; g.fillRect(x - rr * .97, cy - rr * .08, rr * .2, 2); g.fillRect(x - rr * .97, cy + rr * .03, rr * .2, 2);
+        break;
+      case 'stamp': case 'plume':
+        g.fillStyle = '#7f3643'; g.beginPath(); g.moveTo(x - rr * .73, cy - rr * .57); g.lineTo(x - rr * .47, cy - rr * 1.07); g.lineTo(x - rr * .15, cy - rr * .55); g.closePath(); g.fill();
+        g.strokeStyle = '#ff4d5e'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - rr * .45, cy - rr * .65); g.quadraticCurveTo(x - rr * .8, cy - rr * 1.3, x - rr * .98, cy - rr * 1.18); g.stroke();
+        g.fillStyle = '#ffd2a2'; g.beginPath(); g.arc(x, cy + rr * .02, rr * .14, 0, Math.PI * 2); g.fill();
+        break;
+      case 'footnote': case 'bookshield':
+        g.fillStyle = '#493b5e'; g.beginPath(); g.moveTo(x - rr * 1.1, cy - rr * .48); g.lineTo(x - rr * .52, cy - rr * .62); g.lineTo(x - rr * .5, cy + rr * .48); g.lineTo(x - rr * 1.08, cy + rr * .35); g.closePath(); g.fill();
+        g.strokeStyle = col; g.lineWidth = 2; g.stroke();
+        g.strokeStyle = '#eee3c5'; g.lineWidth = 1;
+        for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(x - rr * 1.0, cy - rr * .26 + k * rr * .17); g.lineTo(x - rr * .63, cy - rr * .31 + k * rr * .17); g.stroke(); }
+        break;
+      case 'web': case 'spinner':
+        g.strokeStyle = 'rgba(220,249,255,.74)'; g.lineWidth = 1.15;
+        for (let ray = 0; ray < 8; ray++) { const a = ray * Math.PI / 4 + ph * .06; g.beginPath(); g.moveTo(x, cy); g.lineTo(x + Math.cos(a) * rr * 1.2, cy + Math.sin(a) * rr * .8); g.stroke(); }
+        for (let ring = 1; ring <= 3; ring++) { g.beginPath(); for (let ray = 0; ray <= 8; ray++) { const a = ray * Math.PI / 4 + ph * .06; const px = x + Math.cos(a) * rr * ring * .3, py = cy + Math.sin(a) * rr * ring * .22; if (!ray) g.moveTo(px,py); else g.lineTo(px,py); } g.stroke(); }
+        break;
+      case 'packet': case 'packetMaw':
+        for (let k = 0; k < 3; k++) {
+          const a = ph * .2 + k * Math.PI * 2 / 3, px = x + Math.cos(a) * rr * .9, py = cy - rr * .12 + Math.sin(a) * rr * .47;
+          g.fillStyle = k % 2 ? '#f5e89b' : '#9fe8f5'; g.fillRect(px - 4, py - 4, 8, 8);
+          g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1; g.strokeRect(px - 4, py - 4, 8, 8);
+        }
+        break;
+      case 'coil': case 'tesla':
+        g.strokeStyle = col; g.lineWidth = Math.max(2, rr * .075);
+        for (const side of [-1,1]) {
+          const bx = x + side * rr * .78;
+          for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(bx, cy + (k - 1.5) * rr * .18, rr * .22, rr * .12, 0, 0, Math.PI * 2); g.stroke(); }
+          g.fillStyle = '#f6edce'; g.beginPath(); g.arc(bx, cy - rr * .4, rr * .09, 0, Math.PI * 2); g.fill();
+        }
+        break;
+      case 'horns': case 'equalizer':
+        g.fillStyle = shadeHex(e.color || '#f78fb3', .78);
+        for (const side of [-1,1]) { g.beginPath(); g.moveTo(x + side * rr * .35, cy - rr * .62); g.quadraticCurveTo(x + side * rr * .7, cy - rr * 1.48, x + side * rr * 1.0, cy - rr * 1.08); g.lineTo(x + side * rr * .57, cy - rr * .35); g.closePath(); g.fill(); }
+        for (let k = 0; k < 4; k++) { g.fillStyle = k % 2 ? '#fff0bd' : col; g.fillRect(x - rr * .43 + k * rr * .27, cy + rr * .08, rr * .1, rr * (.23 + ((k + 1) % 3) * .11)); }
+        break;
+      case 'fader': case 'rockcrown':
+        // Craggy brow and mixer-slider chest make this specific golem read as the boulder/slider brute.
+        g.fillStyle = '#66717e';
+        for (let k = -2; k <= 2; k++) { const xx = x + k * rr * .31; g.beginPath(); g.moveTo(xx - rr * .16, cy - rr * .57); g.lineTo(xx - rr * .08, cy - rr * (1.0 + (k % 2 ? .13 : 0))); g.lineTo(xx + rr * .16, cy - rr * .62); g.closePath(); g.fill(); }
+        g.fillStyle = '#161e30'; g.fillRect(x - rr * .44, cy - rr * .1, rr * .88, rr * .32);
+        g.fillStyle = '#ff92b1'; g.fillRect(x - rr * .05 + Math.sin(ph) * rr * .18, cy - rr * .08, rr * .1, rr * .28);
+        break;
+      case 'groove': case 'recordcrest':
+        g.fillStyle = '#202434'; g.beginPath(); g.arc(x, cy - rr * .8, rr * .47, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = col; g.lineWidth = 1.3; for (let k = 1; k <= 3; k++) { g.beginPath(); g.arc(x, cy - rr * .8, rr * (.14 + k * .08), 0, Math.PI * 2); g.stroke(); }
+        g.fillStyle = '#f8d77e'; g.beginPath(); g.arc(x, cy - rr * .8, rr * .07, 0, Math.PI * 2); g.fill();
+        break;
+      case 'dualsub': case 'bassarms':
+        for (const side of [-1,1]) { const xx = x + side * rr * .78; g.fillStyle = '#172234'; g.beginPath(); g.arc(xx, cy + rr * .04, rr * .35, 0, Math.PI * 2); g.fill(); g.strokeStyle = col; g.lineWidth = 2.3; g.beginPath(); g.arc(xx, cy + rr * .04, rr * .26, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#b7c8d8'; g.beginPath(); g.arc(xx, cy + rr * .04, rr * .09, 0, Math.PI * 2); g.fill(); }
+        break;
+      case 'searchlamp':
+        g.save(); g.translate(x, cy - rr * .44); g.rotate(p ? Math.atan2(p.y - e.y, p.x - e.x) : 0);
+        g.fillStyle = '#c8a651'; g.fillRect(-rr * .12, -rr * .5, rr * .24, rr * .36);
+        g.fillStyle = '#fff2ad'; g.beginPath(); g.moveTo(rr * .1, -rr * .48); g.lineTo(rr * .48, -rr * .72); g.lineTo(rr * .48, -rr * .1); g.lineTo(rr * .1, -rr * .27); g.closePath(); g.fill();
+        g.globalAlpha = .18; g.fillStyle = '#fff2ad'; g.beginPath(); g.moveTo(rr * .48, -rr * .72); g.lineTo(rr * 1.6, -rr * 1.08); g.lineTo(rr * 1.6, rr * .2); g.lineTo(rr * .48, -rr * .1); g.closePath(); g.fill();
+        g.restore(); break;
+      case 'curtain': case 'veil': case 'finale': case 'splitveil':
+        g.fillStyle = shadeHex(e.color || '#b388ff', .62);
+        for (let side = -1; side <= 1; side += 2) {
+          const sway = Math.sin(ph + side) * rr * .06;
+          g.beginPath(); g.moveTo(x + side * rr * .48, cy - rr * .45); g.quadraticCurveTo(x + side * rr * 1.18, cy + sway, x + side * rr * 1.02, cy + rr * 1.1); g.lineTo(x + side * rr * .7, cy + rr * .84); g.quadraticCurveTo(x + side * rr * .88, cy + rr * .2, x + side * rr * .48, cy - rr * .45); g.closePath(); g.fill();
+        }
+        g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, cy - rr * .42); g.lineTo(x, cy + rr * .65); g.stroke();
+        break;
+      case 'prism': case 'crosshair':
+        g.fillStyle = '#fff0b0'; g.beginPath(); g.arc(x, cy - rr * .52, rr * .18, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(x, cy - rr * .52, rr * .34, ph, ph + Math.PI * 1.6); g.stroke();
+        g.globalAlpha = .65; g.strokeStyle = '#fff5cb'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x - rr * .55, cy - rr * .52); g.lineTo(x + rr * .55, cy - rr * .52); g.moveTo(x, cy - rr); g.lineTo(x, cy - rr * .04); g.stroke();
+        break;
+      case 'clock':
+        g.fillStyle = '#172839'; g.beginPath(); g.arc(x, cy - rr * .12, rr * .56, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = col; g.lineWidth = 2.4; g.beginPath(); g.arc(x, cy - rr * .12, rr * .5, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = '#e9f4e8'; g.lineWidth = 2; g.beginPath(); g.moveTo(x,cy-rr*.12); g.lineTo(x+Math.cos(ph)*rr*.3,cy-rr*.12+Math.sin(ph)*rr*.3); g.moveTo(x,cy-rr*.12); g.lineTo(x+Math.cos(ph*.18)*rr*.42,cy-rr*.12+Math.sin(ph*.18)*rr*.42); g.stroke();
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; g.beginPath(); g.arc(x + Math.cos(a) * rr * .63, cy - rr * .12 + Math.sin(a) * rr * .63, 2.5, 0, Math.PI * 2); g.fill(); }
+        break;
+    }
+    drawBossWeaponPose(g, e, x, cy + bob, rr, cfg, run.time);
+    // Slam afterglow is local to the brute and stays below priority telegraph layers.
+    if (cfg.prop === 'rockcrown' && e.visualSlamAt != null) {
+      const age = run.time - e.visualSlamAt;
+      if (age >= 0 && age < .48) {
+        const k = 1 - age / .48;
+        g.globalAlpha = .38 * k; g.strokeStyle = '#ffe2bd'; g.lineWidth = 2;
+        for (let s = -1; s <= 1; s++) { g.beginPath(); g.moveTo(x + s * rr * .35, feet + 1); g.lineTo(x + s * rr * (1.1 + (1-k) * .5), feet + rr * .15); g.stroke(); }
+      }
+    }
+    g.restore();
+  }
   // 小怪 2.5D 表情：看向豆沙的眼睛 + 按行为加装配件
   function drawMinionFace(g, e, x, cy, rr, feet) {
     const et = ENEMY_TYPES[e.type];
@@ -6343,6 +7171,9 @@
     g.globalAlpha = 0.6 + 0.2 * Math.sin(run.time * 7);
     g.fillStyle = 'rgba(150,230,255,.55)';
     g.beginPath(); g.ellipse(x, feet, rr * 1.2, rr * 0.44, 0, 0, Math.PI * 2); g.fill();
+    const chillK = clamp((e.chill || 0) / 1.8, .22, 1);
+    g.globalAlpha = .12 + .12 * chillK; g.fillStyle = '#d8f8ff';
+    g.beginPath(); g.ellipse(x - rr * .12, cy - rr * .2, rr * .66, rr * .34, -.12, Math.PI, Math.PI * 2); g.fill();
     g.globalAlpha = 0.95; g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5;
     g.beginPath(); g.ellipse(x, feet, rr * 1.2, rr * 0.44, 0, 0, Math.PI * 2); g.stroke();
     g.globalAlpha = 0.7; g.lineWidth = 1;
@@ -6352,6 +7183,16 @@
       g.moveTo(x + Math.cos(a) * rr * 0.2, feet + Math.sin(a) * rr * 0.08);
       g.lineTo(x + Math.cos(a) * rr * 1.0, feet + Math.sin(a) * rr * 0.36);
       g.stroke();
+    }
+    // Frozen impact facets: broken crystalline plates stay on the contact plane.
+    g.globalAlpha = .48 + .2 * chillK; g.strokeStyle = '#e8fbff'; g.lineWidth = 1.1;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + (e.id % 7) * .23;
+      const r0 = rr * (.22 + (k % 2) * .08), r1 = rr * (.86 + (k % 3) * .04);
+      const x0 = x + Math.cos(a) * r0, y0 = feet + Math.sin(a) * r0 * .42;
+      const x1 = x + Math.cos(a) * r1, y1 = feet + Math.sin(a) * r1 * .42;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1);
+      g.lineTo(x + Math.cos(a + .13) * r1 * .72, feet + Math.sin(a + .13) * r1 * .72 * .42); g.stroke();
     }
     g.globalAlpha = 1; g.fillStyle = '#eafcff';
     for (let k = 0; k < 5; k++) {
@@ -6370,17 +7211,42 @@
   // 敌人：2.5D 贴地 token —— 脚底阴影 + 体积渐变 + 接触暗面 + 上下浮动
   // 首领按 shape 画专属剪影（巨像 / 兽 / 蛛 / 口 / 法袍 / 翼 / 机械），小怪画眼睛与行为特征
   function drawEnemy(g, e, x, y) {
-    const rr = e.r * (e.pop > 0 ? 1 + 0.16 * e.pop : 1);
+    const rr = e.r * (e.pop > 0 ? 1 + 0.07 * e.pop : 1);
     const bob = Math.sin(run.time * 6 + (e.id % 97) * 0.65) * 1.6;
-    const cy = y + bob;              // 身体中心（带浮动）
+    const hit = e.hitVisual;
+    const hitAge = hit ? Math.max(0, run.time - hit.at) : 99;
+    const hitK = hitAge < 0.2 ? 1 - hitAge / 0.2 : 0;
+    const hlen = Math.hypot(hit ? hit.dx : 0, hit ? hit.dy : 0) || 1;
+    const hdx = hit ? hit.dx / hlen : 0, hdy = hit ? hit.dy / hlen : 0;
+    let faderLift = 0;
+    if (e.bossKey === 'fader_brute' && e.visualSlamAt != null) {
+      const slamAge = run.time - e.visualSlamAt;
+      if (slamAge >= 0 && slamAge < .72) faderLift = e.r * .045 * easeOutCubic(slamAge / .72);
+      else if (slamAge < .95) faderLift = e.r * .045 - e.r * .23 * easeOutCubic((slamAge - .72) / .23);
+      else if (slamAge < 1.16) faderLift = -e.r * .185 * (1 - easeOutCubic((slamAge - .95) / .21));
+    }
+    const cy = y + bob + hdy * hitK * 1.5 + faderLift; // 立牌位移只在绘制层，脚底阴影仍固定
     const feet = y + e.r * 0.92;     // 固定贴地脚底，浮动不带偏移
     const col = e.color || '#ff6b6b';
     drawShadow(g, x, feet, e.r * 0.95);
     g.save();
+    // 冲锋预备压低重心；受击沿来源方向短促挤压，再快速回正。
+    if (e.chargeState === 1) {
+      const prepDur = e.chargeT0 > 0 ? e.chargeT0 : 0.75;
+      const prep = clamp(1 - (e.chargeT || 0) / prepDur, 0, 1);
+      g.translate(x, cy); g.rotate((e.chargeVy || 0) * 0.1 - (e.chargeVx || 0) * 0.08); g.scale(1.04, 1 - prep * 0.055); g.translate(-x, -cy);
+    }
+    if (hitK > 0) {
+      const ha = Math.atan2(hdy, hdx);
+      g.translate(x + hdx * hitK * 1.4, cy + hdy * hitK * 1.4);
+      g.rotate(ha); g.scale(1 - hitK * 0.075, 1 + hitK * 0.045); g.rotate(-ha);
+      g.translate(-x, -cy);
+    }
     const shaped = e.boss && e.shape && BOSS_SHAPE_BODY[e.shape];
     if (shaped) {
       // 2.5D 首领剪影
       BOSS_SHAPE_BODY[e.shape](g, e, x, cy, rr, col, feet);
+      drawBossSignature(g, e, x, cy, rr, feet);
     } else {
     // 1) 体积：左上受光、右下压暗的球体渐变
     const grd = g.createRadialGradient(x - rr * 0.36, cy - rr * 0.44, rr * 0.12, x, cy + rr * 0.1, rr * 1.28);
@@ -6430,8 +7296,26 @@
       g.beginPath(); g.arc(x, cy, rr + 6, 0, Math.PI * 2); g.stroke();
     }
     if (e.flash > 0) {
-      g.fillStyle = 'rgba(255,255,255,' + (0.75 * Math.min(1, e.flash / 0.12)).toFixed(3) + ')';
-      g.beginPath(); g.arc(x, cy, rr, 0, Math.PI * 2); g.fill();
+      // 局部方向高光，不再整只怪/异形首领盖白圆。
+      const hx = x + hdx * rr * 0.66, hy = cy + hdy * rr * 0.48;
+      const fa = Math.min(1, e.flash / 0.12) * (e.boss ? 0.42 : 0.7);
+      g.globalAlpha = fa;
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.ellipse(hx, hy, rr * (e.boss ? 0.24 : 0.34), rr * 0.17, Math.atan2(hdy, hdx), 0, Math.PI * 2); g.fill();
+      if (hitK > 0) {
+        g.globalAlpha = hitK * (e.boss ? 0.6 : 0.85);
+        g.strokeStyle = hit.heavy ? '#fff1bb' : '#ffffff'; g.lineWidth = e.boss ? 2 : 1.6; g.lineCap = 'round';
+        for (let k = -1; k <= 1; k++) {
+          const ox = -hdy * k * rr * 0.13, oy = hdx * k * rr * 0.13;
+          g.beginPath(); g.moveTo(hx + ox, hy + oy);
+          g.lineTo(hx + ox + hdx * (8 + k * k * 2), hy + oy + hdy * (6 + k * k * 2)); g.stroke();
+        }
+        if (hit.heavy) {
+          g.globalAlpha = hitK * (e.boss ? .48 : .7); g.strokeStyle = '#fff4d0'; g.lineWidth = e.boss ? 1.8 : 1.3;
+          g.beginPath(); g.moveTo(hx - 5, hy); g.lineTo(hx + 5, hy); g.moveTo(hx, hy - 4); g.lineTo(hx, hy + 4); g.stroke();
+        }
+      }
+      g.globalAlpha = 1;
     }
     if (e.marked > 0) {
       g.strokeStyle = '#d7b8ff'; g.lineWidth = 2; g.setLineDash([4, 4]);
@@ -6497,45 +7381,103 @@
     const img = companionImg(f.face);
     const feetY = y + COMP_H / 2;
     drawShadow(g, x, feetY, COMP_H * 0.26);
-    // 施法动作：该同事的合体技触发时起跳 + 身前闪光
-    const cast = run.compCast && run.compCast.key === key && run.compCast.t > 0
-      ? run.compCast.t / 0.3 : 0;
-    const bob = Math.sin(run.time * 5 + i * 1.7) * 1.6 - cast * 7;
-    g.save();
-    if (!drawStandee(g, img, x, y + bob, COMP_H)) {
+    const action = run.compVisuals && run.compVisuals[key];
+    const age = action ? run.time - action.startAt : 99;
+    const cast = action ? clamp(1 - age / action.dur, 0, 1) : 0;
+    const phase = action ? clamp(age / action.dur, 0, 1) : 1;
+    const smooth = easeOutCubic(phase);
+    const bob = Math.sin(run.time * 4.5 + i * 1.7) * 0.75;
+    let squash = 1, stretch = 1, lean = 0, recoil = 0;
+    if (cast > 0) {
+      if (key === 'xingxi') { // 下沉蓄力，随后前倾冲出
+        squash = 0.93 + 0.09 * smooth; stretch = 1.05 - 0.08 * smooth; lean = -0.15 * cast; recoil = 5 * smooth;
+      } else if (key === 'dongaili' || key === 'shengge') { // 吸气后仰，再压向目标
+        squash = 0.96 + 0.07 * Math.sin(smooth * Math.PI); stretch = 1 + 0.07 * (1 - smooth); lean = 0.16 * (1 - smooth) - 0.13 * smooth; recoil = -3 * (1 - smooth) + 4 * smooth;
+      } else if (key === 'haruka') { // 向下压缩后回弹，不做直上直下跳
+        squash = 0.9 + 0.1 * smooth; stretch = 1.06 - 0.05 * smooth; recoil = 2 * smooth;
+      } else if (key === 'yuka') { // 盖印式下压
+        squash = phase < 0.48 ? 1 - 0.1 * (phase / 0.48) : 0.9 + 0.1 * smooth; stretch = 1.04;
+      } else if (key === 'anwan') { lean = -0.1 * (1 - smooth); recoil = 5 * smooth; }
+      else if (key === 'qibao') { squash = 1.03; lean = -0.04; }
+      else if (key === 'rutice') { lean = -0.08 * smooth; recoil = 4 * smooth; }
+      else { squash = 0.95 + 0.05 * smooth; recoil = 3 * smooth; }
+    }
+    const aim = run.player ? Math.atan2(run.player.facingY || 0, run.player.facingX || 1) : 0;
+    g.save(); g.translate(x + Math.cos(aim) * recoil, y + bob);
+    g.rotate(lean); g.scale(squash, stretch);
+    if (!drawStandee(g, img, 0, 0, COMP_H)) {
       // 素材未就绪：圆形头像兜底
       const r = 15;
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+      g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
       g.fillStyle = f.color; g.fill();
       g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.8; g.stroke();
       g.fillStyle = '#111a33'; g.font = 'bold 13px "Microsoft YaHei",sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(f.short, x, y + 0.5);
+      g.fillText(f.short, 0, 0.5);
     }
     g.restore();
-    // 施法闪光：身前的星芒 + 出膛环
+    // 技能身份对应不同动作提示，不再共用起跳；高光短促且不覆盖危险预警。
     if (cast > 0) {
-      const fdx = run.player ? (run.player.facingX || 1) : 1;
-      const fdy = run.player ? (run.player.facingY || 0) : 0;
-      const fx = x + fdx * COMP_H * 0.3;
-      const fy = y + bob - COMP_H * 0.12 + fdy * 10;
+      const fdx = Math.cos(aim), fdy = Math.sin(aim);
+      const fx = x + fdx * COMP_H * 0.3, fy = y + bob - COMP_H * 0.12 + fdy * 10;
       g.save();
-      g.globalAlpha = cast;
-      const rr2 = (1 - cast) * 12 + 6;
-      const grd = g.createRadialGradient(fx, fy, 1, fx, fy, rr2);
-      grd.addColorStop(0, 'rgba(255,255,255,.95)');
-      grd.addColorStop(0.45, f.color || '#ffd166');
-      grd.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grd;
-      g.beginPath(); g.arc(fx, fy, rr2, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#ffffff'; g.lineWidth = 1.6;
-      g.beginPath();
-      for (let s = 0; s < 4; s++) {
-        const a = s * Math.PI / 2 + 0.4;
-        g.moveTo(fx + Math.cos(a) * rr2 * 0.5, fy + Math.sin(a) * rr2 * 0.5);
-        g.lineTo(fx + Math.cos(a) * rr2 * 1.25, fy + Math.sin(a) * rr2 * 1.25);
+      if (key === 'qibao') {
+        const groundY = feetY, beamX = fx + fdx * 4;
+        const beamK = phase < .38 ? 0 : (phase < .64 ? (phase - .38) / .26 : 1 - (phase - .64) / .36);
+        const bk = clamp(beamK, 0, 1);
+        // 摆框锁定 → 地面闪光斑 → 上升光柱 → 收束；不覆盖危险区的红色轮廓。
+        g.globalAlpha = phase < .42 ? .26 : .18 * (1 - phase);
+        g.strokeStyle = '#fff4bd'; g.lineWidth = 1.8;
+        g.beginPath(); g.rect(fx - 9, fy - 8, 18, 16); g.stroke();
+        g.beginPath(); g.moveTo(fx - 13, fy); g.lineTo(fx - 7, fy); g.moveTo(fx + 7, fy); g.lineTo(fx + 13, fy); g.stroke();
+        g.globalAlpha = (.22 + bk * .18) * cast; g.fillStyle = '#ffe8a3';
+        g.beginPath(); g.ellipse(beamX, groundY, 8 + bk * 9, 3 + bk * 3, 0, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = (.52 * (1 - phase * .42)) * (bk > 0 ? 1 : 0);
+        const beamH = COMP_H * (.45 + bk * 1.2), topY = groundY - beamH;
+        const bw = 4 + bk * 6;
+        const outer = g.createLinearGradient(0, topY, 0, groundY);
+        outer.addColorStop(0, 'rgba(255,244,190,0)'); outer.addColorStop(.55, 'rgba(255,228,147,.18)'); outer.addColorStop(1, 'rgba(255,226,139,.42)');
+        g.fillStyle = outer;
+        g.beginPath(); g.moveTo(beamX - bw * .5, topY); g.lineTo(beamX + bw * .5, topY); g.lineTo(beamX + bw, groundY); g.lineTo(beamX - bw, groundY); g.closePath(); g.fill();
+        const core = g.createLinearGradient(0, topY, 0, groundY);
+        core.addColorStop(0, 'rgba(255,255,255,.02)'); core.addColorStop(.56, 'rgba(255,250,226,.5)'); core.addColorStop(1, 'rgba(255,255,245,.94)');
+        g.globalAlpha = .78 * bk; g.fillStyle = core;
+        g.beginPath(); g.moveTo(beamX - bw * .18, topY + beamH * .08); g.lineTo(beamX + bw * .18, topY + beamH * .08); g.lineTo(beamX + bw * .28, groundY); g.lineTo(beamX - bw * .28, groundY); g.closePath(); g.fill();
+        g.globalAlpha = .68 * bk; g.strokeStyle = '#fff9df'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(beamX, topY + 2); g.lineTo(beamX, groundY - 1); g.stroke();
+        for (let k = 0; k < 5; k++) {
+          const rise = (run.time * 1.4 + k * .19 + i * .13) % 1;
+          const px = beamX + Math.sin(run.time * 2 + k * 2.4 + i) * bw * .58;
+          const py = groundY - rise * beamH;
+          g.globalAlpha = (1 - rise) * .5 * bk; g.fillStyle = k % 2 ? '#fff7ce' : '#ffe07b';
+          g.beginPath(); g.arc(px, py, 1 + (1 - rise), 0, Math.PI * 2); g.fill();
+        }
+      } else if (key === 'haruka') {
+        const iceR = 16 + smooth * 18;
+        g.globalAlpha = 0.18 * (1 - phase); g.fillStyle = '#9fe8ff';
+        g.beginPath(); g.ellipse(x, feetY, iceR, (5 + smooth * 6), 0, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 0.72 * (1 - phase); g.strokeStyle = '#d7f8ff'; g.lineWidth = 2;
+        g.beginPath(); g.ellipse(x, feetY, iceR, 5 + smooth * 6, 0, 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = .7 * (1 - phase); g.strokeStyle = '#f2feff'; g.lineWidth = 1.2;
+        for (let k = 0; k < 7; k++) {
+          const a = k * Math.PI * 2 / 7 + .13;
+          const px = x + Math.cos(a) * iceR, py = feetY + Math.sin(a) * iceR * .42;
+          g.beginPath(); g.moveTo(px - Math.cos(a) * 5, py - Math.sin(a) * 2.1);
+          g.lineTo(px + Math.cos(a) * 6, py + Math.sin(a) * 2.5);
+          g.moveTo(px, py); g.lineTo(px + Math.cos(a + .7) * 4, py + Math.sin(a + .7) * 1.7); g.stroke();
+          g.fillStyle = '#eafcff'; g.beginPath(); g.moveTo(px + Math.cos(a) * 4, py + Math.sin(a) * 1.7); g.lineTo(px - Math.sin(a) * 2, py + Math.cos(a) * 1.2); g.lineTo(px + Math.sin(a) * 2, py - Math.cos(a) * 1.2); g.closePath(); g.fill();
+        }
+      } else if (key === 'limo') {
+        g.globalAlpha = 0.18 + 0.2 * Math.sin(run.time * 8); g.strokeStyle = f.color; g.lineWidth = 2;
+        g.beginPath(); g.ellipse(x, feetY, COMP_H * 0.48, COMP_H * 0.18, 0, 0, Math.PI * 2); g.stroke();
+      } else {
+        g.globalAlpha = cast * (phase < 0.2 ? 0.42 : 0.75);
+        g.strokeStyle = f.color || '#ffd166'; g.lineWidth = key === 'shengge' ? 3 : 2;
+        for (let k = 0; k < (key === 'shengge' ? 3 : 2); k++) {
+          const rr2 = 9 + k * 7 + smooth * 6;
+          g.beginPath(); g.ellipse(fx + fdx * k * 6, fy + fdy * k * 4, rr2, rr2 * 0.42, aim, -0.8, 0.8); g.stroke();
+        }
       }
-      g.stroke();
       g.restore();
     }
   }
@@ -6553,77 +7495,107 @@
     g.restore();
   }
   function drawPlayer(g, p, x, y) {
-    g.save();
     const feetY = y + PLAYER_H / 2;
     drawShadow(g, x, feetY, PLAYER_H * 0.26);
-    g.translate(0, Math.sin(run.time * 6) * 1.6); // 走路浮动
-    // 发射动作：豆沙发射弹幕的瞬间，立牌沿出膛反方向后坐（2.5D 下 y 轴压扁）
-    const castK = p.castT > 0 ? p.castT / 0.18 : 0;
-    const castA = p.castAng || 0;
-    if (castK > 0) {
-      g.translate(-Math.cos(castA) * 5 * castK, -Math.sin(castA) * 3 * castK);
+    const slots = p.visualActions || {};
+    const actionOrder = ['hit', 'slash', 'whirl', 'cast', 'shot'];
+    const priority = { hit: 100, slash: 80, whirl: 70, cast: 60, shot: 20 };
+    let act = null, actPriority = -1;
+    for (let i = 0; i < actionOrder.length; i++) {
+      const candidate = slots[actionOrder[i]];
+      if (!candidate || !(candidate.dur > 0)) continue;
+      const age = run.time - candidate.startAt;
+      if (age < 0 || age >= candidate.dur) continue;
+      const score = priority[candidate.kind] || 0;
+      if (score > actPriority) { act = candidate; actPriority = score; }
     }
-    // 豆沙全身立牌贴地站立
-    const ok = drawStandee(g, playerStandee, x, y, PLAYER_H);
+    // 旧存档/外部调试字段兜底；新增分槽状态始终为可选。
+    if (!act && p.visualAction && p.visualAction.dur > 0 && run.time - p.visualAction.startAt < p.visualAction.dur) act = p.visualAction;
+    const age = act ? Math.max(0, run.time - act.startAt) : (p.castT > 0 ? 0.18 - p.castT : 99);
+    const dur = act ? act.dur : 0.18;
+    const t = clamp(age / dur, 0, 1);
+    const attack = act ? Math.max(0, 1 - t) : clamp(p.castT / 0.18, 0, 1);
+    const angle = act ? act.angle : (p.castAng || 0);
+    const shotAct = slots.shot;
+    const shotAge = shotAct ? run.time - shotAct.startAt : (p.castT > 0 ? 0.18 - p.castT : 99);
+    const shotDur = shotAct ? shotAct.dur : 0.18;
+    const shotValid = shotAct && shotAge >= 0 && shotAge < shotDur;
+    const shotT = shotValid ? clamp(shotAge / shotDur, 0, 1) : (p.castT > 0 ? clamp(1 - p.castT / 0.18, 0, 1) : 1);
+    const shotActive = shotT < 1;
+    const shotAngle = shotAct && shotActive ? shotAct.angle : (p.castAng || 0);
+    const burst = easeOutCubic(Math.min(1, t * 1.35));
+    const recoil = attack > 0 ? (-4.2 * (1 - burst) + 1.6 * Math.sin(Math.PI * burst)) : 0;
+    const dash = p.dashT > 0 ? clamp(1 - p.dashT / 0.17, 0, 1) : 0;
+    const dashA = Math.atan2(p.dashVy || p.facingY || 0, p.dashVx || p.facingX || 1);
+    const walk = Math.sin(run.time * 8) * (Math.abs(p.dashVx || 0) + Math.abs(p.dashVy || 0) > 0 ? 1.25 : 0.45);
+    const compression = attack > 0 && t < 0.2 ? 1 - 0.055 * (1 - t / 0.2) : 1;
+    const lean = attack > 0 ? Math.sin(burst * Math.PI) * 0.075 : 0;
+    g.save();
+    g.translate(x, y + walk);
+    // 冲刺残影仅属于画面：锚点、碰撞和影子都留在真实脚底位置。
+    if (dash > 0) {
+      const dx = Math.cos(dashA), dy = Math.sin(dashA);
+      for (let k = 2; k >= 1; k--) {
+        g.save(); g.translate(-dx * (8 + k * 5) * (1 - dash * 0.25), -dy * (5 + k * 3));
+        g.rotate(dashA); g.scale(0.94, 1.08); g.rotate(-dashA);
+        g.globalAlpha = 0.10 + 0.06 * (2 - k);
+        drawStandee(g, playerStandee, 0, 0, PLAYER_H);
+        g.restore();
+      }
+    }
+    g.translate(Math.cos(angle) * recoil, Math.sin(angle) * recoil * 0.55);
+    if (dash > 0) { g.rotate(dashA); g.scale(0.94, 1.08); g.rotate(-dashA); }
+    g.rotate(lean); g.scale(compression, 1 / compression);
+    // 豆沙全身立牌贴地站立；动作只作用于绘制变换。
+    const ok = drawStandee(g, playerStandee, 0, 0, PLAYER_H);
     if (!ok) {
-      g.beginPath(); g.arc(x, y, 21, 0, Math.PI * 2); g.fillStyle = '#ffe8b0'; g.fill();
+      g.beginPath(); g.arc(0, 0, 21, 0, Math.PI * 2); g.fillStyle = '#ffe8b0'; g.fill();
       g.lineWidth = 3; g.strokeStyle = p.invuln > 0 ? '#ffffff' : '#ffb8d2'; g.stroke();
       g.save();
-      g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.clip();
+      g.beginPath(); g.arc(0, 0, 17, 0, Math.PI * 2); g.clip();
       if (faceImg && faceImg.complete && faceImg.naturalWidth > 0) {
-        g.drawImage(faceImg, x - 17, y - 17, 34, 34);
+        g.drawImage(faceImg, -17, -17, 34, 34);
       } else {
-        g.fillStyle = '#7ee081'; g.fillRect(x - 17, y - 17, 34, 34);
+        g.fillStyle = '#7ee081'; g.fillRect(-17, -17, 34, 34);
         g.fillStyle = '#152340'; g.font = 'bold 18px "Microsoft YaHei",sans-serif';
-        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('豆', x, y + 1);
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('豆', 0, 1);
       }
       g.restore();
     }
-    // 出膛闪光：身前星芒 + 扩散环 + 两条速度线，配合后坐形成「发射」动作
-    if (castK > 0) {
-      const mfx = x + Math.cos(castA) * 34;
-      const mfy = y + Math.sin(castA) * 20 - 4;
-      const mr = 7 + (1 - castK) * 11;
+    // 射击爆发帧是最亮点，随后迅速收尖，不做渐淡大圆。
+    if (shotActive) {
+      const side = (p.visualShotSeq || 0) % 2 ? 1 : -1;
+      const shotBurst = easeOutCubic(Math.min(1, shotT * 1.35));
+      const mfx = Math.cos(shotAngle) * (31 + shotBurst * 2);
+      const mfy = Math.sin(shotAngle) * 19 - 3 + side * 2;
+      const flash = Math.max(0, 1 - Math.abs(shotT - 0.24) / 0.34);
+      const mr = 3 + 8 * flash * (1 - shotT * 0.6);
       g.save();
-      g.globalAlpha = castK;
-      const grd = g.createRadialGradient(mfx, mfy, 1, mfx, mfy, mr);
-      grd.addColorStop(0, 'rgba(255,255,255,.98)');
-      grd.addColorStop(0.4, 'rgba(255,238,160,.9)');
-      grd.addColorStop(1, 'rgba(255,214,92,0)');
-      g.fillStyle = grd;
-      g.beginPath(); g.arc(mfx, mfy, mr, 0, Math.PI * 2); g.fill();
-      // 四芒星芒
+      g.globalAlpha = flash;
+      g.translate(mfx, mfy); g.rotate(shotAngle); g.scale(1.45, 0.72);
+      g.fillStyle = '#fff4bd';
+      g.beginPath(); g.moveTo(mr * 1.8, 0); g.lineTo(-mr * 0.55, -mr * 0.45); g.lineTo(-mr * 0.2, 0); g.lineTo(-mr * 0.55, mr * 0.45); g.closePath(); g.fill();
       g.strokeStyle = '#ffffff'; g.lineWidth = 1.8;
-      g.beginPath();
-      for (let s = 0; s < 4; s++) {
-        const a = castA + s * Math.PI / 2;
-        g.moveTo(mfx + Math.cos(a) * mr * 0.35, mfy + Math.sin(a) * mr * 0.35);
-        g.lineTo(mfx + Math.cos(a) * mr * 1.5, mfy + Math.sin(a) * mr * 1.5);
-      }
-      g.stroke();
-      // 出膛扩散环
-      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2 * castK + 0.5;
-      g.beginPath(); g.arc(mfx, mfy, mr * (1.1 + (1 - castK) * 0.8), 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(-mr * 0.55, 0); g.lineTo(mr * 1.35, 0); g.stroke();
       // 身后两条后坐速度线
-      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2;
+      g.globalAlpha = (1 - shotT) * 0.48; g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 1.5;
       g.beginPath();
       for (let s = -1; s <= 1; s += 2) {
-        const px = x - Math.cos(castA) * 26 - Math.sin(castA) * 9 * s;
-        const py = y - Math.sin(castA) * 16 + Math.cos(castA) * 6 * s;
-        g.moveTo(px, py);
-        g.lineTo(px - Math.cos(castA) * 13 * castK, py - Math.sin(castA) * 8 * castK);
+        const px = -Math.cos(shotAngle) * 25 - Math.sin(shotAngle) * 7 * s;
+        const py = -Math.sin(shotAngle) * 15 + Math.cos(shotAngle) * 5 * s;
+        g.moveTo(px, py); g.lineTo(px - Math.cos(shotAngle) * 11 * (1 - shotT), py - Math.sin(shotAngle) * 7 * (1 - shotT));
       }
       g.stroke();
       g.restore();
     }
     if ((p.shield || 0) > 0) {
       g.strokeStyle = '#b39ddb'; g.lineWidth = 3; g.globalAlpha = 0.85;
-      g.beginPath(); g.ellipse(x, y, PLAYER_H * 0.4, PLAYER_H * 0.46, 0, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.ellipse(0, 0, PLAYER_H * 0.4, PLAYER_H * 0.46, 0, 0, Math.PI * 2); g.stroke();
       g.globalAlpha = 1;
     }
     if (p.hurtFlash > 0) {
-      g.fillStyle = 'rgba(255,80,110,' + (0.4 * p.hurtFlash / 0.25).toFixed(3) + ')';
-      g.beginPath(); g.ellipse(x, y, PLAYER_H * 0.44, PLAYER_H * 0.5, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,80,110,' + (0.22 * p.hurtFlash / 0.25).toFixed(3) + ')';
+      g.beginPath(); g.ellipse(0, 0, PLAYER_H * 0.4, PLAYER_H * 0.46, 0, 0, Math.PI * 2); g.fill();
     }
     g.restore();
   }
