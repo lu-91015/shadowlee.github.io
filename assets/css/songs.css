@@ -1,9 +1,10 @@
 /* 歌切栏目：播放器铺满整屏，栏目按钮浮在它上面。颜色和纸条样式来自 shell.css */
-.shell .songs-panel { z-index: 5; inset: 0; visibility: hidden; pointer-events: none; background: var(--deep); }
-.shell[data-tab="songs"] .songs-panel { visibility: visible; pointer-events: auto; }
+.shell .songs-panel { z-index: 5; inset: 0; visibility: hidden; opacity: 0; transition: opacity .32s ease, visibility .32s; }
+.shell .songs-panel.loaded { background: var(--deep); }
+.shell[data-tab="songs"] .songs-panel { visibility: visible; opacity: 1; }
 .songs-panel iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .3s ease; }
 .songs-panel.loaded iframe { opacity: 1; }
-.songs-loading { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
+.songs-loading { position: absolute; left: 50%; top: 50%; padding: 10px 20px; border-radius: 14px; background: var(--paper); color: var(--ink); transform: translate(-50%, -50%); }
 .songs-panel.loaded .songs-loading { display: none; }
 
 /* 小播放条：去别的栏目时歌接着放 */
@@ -19,6 +20,11 @@
     border-radius: 99px;
     background: var(--paper);
     box-shadow: 0 0 0 2.5px var(--ink), 0 6px 0 2.5px #0000003d;
+    transition: opacity .3s, translate .4s cubic-bezier(.2, .8, .2, 1), display .4s allow-discrete;
+}
+.shell .songs-mini[hidden] { opacity: 0; translate: 0 24px; }
+@starting-style {
+    .shell .songs-mini:not([hidden]) { opacity: 0; translate: 0 24px; }
 }
 .shell .songs-mini button { border-radius: 99px; }
 .shell .songs-mini-open { display: flex; align-items: center; gap: 10px; padding-right: 8px; }

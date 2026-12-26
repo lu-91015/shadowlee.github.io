@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const nameEl = document.getElementById('songs-mini-name');
     const toggleBtn = document.getElementById('songs-mini-toggle');
     const root = document.documentElement;
+    const shell = document.getElementById('shell');
     let frame = null;
     let song = { name: '', running: false, tap: false };
 
@@ -41,11 +42,14 @@ document.addEventListener('DOMContentLoaded', () => {
             load();
             frame.focus();
         }
-        send('view', { on: open });
+        send('view', { on: open, dir: +getComputedStyle(shell).getPropertyValue('--dir') || 1 });
         draw();
     }
 
     document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => sync(btn.dataset.tab)));
+
+    // 鼠标移到“歌切”上就先加载，点下去时已经好了
+    tabBtn.addEventListener('pointerenter', load, { once: true });
 
     window.addEventListener('message', e => {
         if (!frame || e.source !== frame.contentWindow || e.origin !== location.origin) return;

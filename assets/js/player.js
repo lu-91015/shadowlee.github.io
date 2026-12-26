@@ -145,16 +145,36 @@ document.addEventListener('DOMContentLoaded', () => {
     const shell = document.getElementById('shell');
     const tabBtns = document.querySelectorAll('.tab-btn');
     const panels = document.querySelectorAll('.tab-panel');
+    const tabOrder = [...tabBtns];
+
+    // 选中的底色块，跟着当前栏目滑动
+    const ink = document.createElement('span');
+    ink.className = 'tab-ink';
+    ink.setAttribute('aria-hidden', 'true');
+    tabBtns[0].parentElement.prepend(ink);
+    const placeInk = () => {
+        const b = tabOrder.find(x => x.classList.contains('active'));
+        ink.style.width = `${b.offsetWidth}px`;
+        ink.style.height = `${b.offsetHeight}px`;
+        ink.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px) rotate(-2deg)`;
+    };
+    placeInk();
+    if (window.ResizeObserver) new ResizeObserver(placeInk).observe(ink.parentElement);
+    requestAnimationFrame(() => requestAnimationFrame(() => ink.classList.add('ready')));
 
     tabBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             const tab = btn.dataset.tab;
+            const from = tabOrder.findIndex(b => b.classList.contains('active'));
+            const to = tabOrder.indexOf(btn);
+            if (from !== to) shell.style.setProperty('--dir', to > from ? 1 : -1);
             shell.dataset.tab = tab;
             tabBtns.forEach(b => {
                 b.classList.toggle('active', b === btn);
                 b.setAttribute('aria-pressed', String(b === btn));
             });
             panels.forEach(p => p.classList.toggle('active', p.id === `${tab}-panel`));
+            placeInk();
         });
     });
 

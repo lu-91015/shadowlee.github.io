@@ -11,6 +11,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
   <div class="art" aria-hidden="true">
     <img class="art-amb" id="art-amb" alt="">
     <img class="art-main" id="art-main" alt="">
+    <img class="art-main art-blur" id="art-blur" alt="">
   </div>
   <button type="button" class="poke" id="poke" aria-label="戳她一下，随机放一句"></button>
   <div class="stickers" id="stickers"></div>

@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const base = (window.SITE_BASE || '/').replace(/\/$/, '');
     const artAmb = $('#art-amb');
     const artMain = $('#art-main');
+    const artBlur = $('#art-blur');
     const say = $('#now-playing');
     const small = matchMedia('(max-width: 760px), (max-width: 1000px) and (orientation: portrait)');
     const store = {
@@ -59,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
         shell.dataset.scene = n;
         artAmb.src = `${base}/songs/assets/b${n}.webp`;
         artMain.src = `${base}/songs/assets/s${n}.webp`;
+        artBlur.src = artMain.src;
         document.querySelectorAll('#scene-pick [data-scene]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.scene === n)));
         const meta = $('meta[name="theme-color"]');
         if (meta) meta.content = getComputedStyle(shell).getPropertyValue('--deep').trim();
