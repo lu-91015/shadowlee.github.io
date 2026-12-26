@@ -257,7 +257,7 @@ input[type=range]:disabled{cursor:default;opacity:.5}.vol{width:84px}
     <div class="a"><button class="tt" id="nName" title="打开舞台页">还没选歌</button><span id="nInfo">点一首歌的封面就开始放</span><i class="eq" id="nEq" hidden><u></u><u></u><u></u><u></u><u></u></i></div>
     <div class="seek"><span id="t0">0:00</span><input id="seek" type="range" min="0" max="100" value="0" disabled aria-label="播放进度"><span id="t1">0:00</span></div>
   </div>
-  <div class="ctl r"><input class="vol" id="vol" type="range" min="0" max="1" step="0.01" aria-label="音量" title="音量"><button class="ico" id="show" aria-pressed="false" aria-label="没有声音？打开原播放器" title="没有声音？打开原播放器" hidden></button><button class="ico" id="pipBtn" aria-pressed="false" aria-label="小窗，挂在后台也能接着换歌" title="小窗，挂在后台也能接着换歌" hidden></button><button class="ico" id="loop"></button><button class="ico" id="napBtn" aria-expanded="false" aria-label="睡眠定时" title="睡眠定时"></button><button class="ico" id="qBtn" aria-expanded="false" aria-label="播放列表" title="播放列表"></button></div>
+  <div class="ctl r"><input class="vol" id="vol" type="range" min="0" max="1" step="0.01" aria-label="音量" title="音量"><button class="ico" id="show" aria-pressed="false" aria-label="没有声音？打开原播放器" title="没有声音？打开原播放器" hidden></button><button class="ico" id="pipBtn" aria-pressed="false" aria-label="桌宠，挂在后台也能接着放" title="桌宠，挂在后台也能接着放" hidden></button><button class="ico" id="loop"></button><button class="ico" id="napBtn" aria-expanded="false" aria-label="睡眠定时" title="睡眠定时"></button><button class="ico" id="qBtn" aria-expanded="false" aria-label="播放列表" title="播放列表"></button></div>
 </div>
 <div class="pet" id="pet"><div class="say" id="say" role="status" hidden></div><button id="petBtn" aria-label="戳一下，抽一首歌" title="戳一下，抽一首歌"><img id="petImg" alt=""></button></div>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -385,9 +385,12 @@ const au=$('au');let dayq=false,queue=[],at=-1,cur=null,running=false,bad=0,loop
 const phone=/AppleWebKit.*Mobile/.test(navigator.userAgent),apple=/iPhone|iPod|iPad/.test(navigator.userAgent);
 // 外链播放器不会把歌名交给系统，所以网页自己循环放一段无声的声音，键盘媒体键、耳机按键和系统的播放面板就归网页管。
 // 手机锁屏后外链播放器会被系统停掉，这一招没用，只在电脑上开。
-let hushed;function hush(on){if(phone)return;if(!hushed){if(!on)return;const n=80000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
-  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
-  hushed=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));hushed.loop=true}
+let hushed,quietUrl;
+// 十秒极轻的低音，耳朵听不见；电脑靠它认出这个网页在放歌，媒体键和切到后台时自动出桌宠都要用
+function quiet(){if(quietUrl)return quietUrl;const n=80000,b=new Uint8Array(44+n*2),v=new DataView(b.buffer),w=(o,s)=>[...s].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(24*Math.sin(i*2*Math.PI*30/8000)),true);return quietUrl=URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function hush(on){if(phone)return;if(!hushed){if(!on)return;hushed=new (host||window).Audio(quiet());hushed.loop=true}
   on?hushed.play().catch(()=>{}):hushed.pause()}
 const len=()=>cur.ok&&isFinite(au.duration)&&au.duration||cur.len;
 const pos=()=>cur.ok?au.currentTime:eb.base+(running&&eb.t0?Math.max(0,Date.now()-eb.t0)/1000:0);
@@ -397,22 +400,42 @@ const sleepy=phone||!!window.chrome;let pip=null,pipOn=false,told=store.get('pip
 function embed(sec){if(document.hidden&&!pipOn&&sleepy){eb={base:sec,t0:0,f:null,wait:true};$('box').textContent='';running=true;return ui()}
   eb={base:sec,t0:0,f:(pipOn?pip.document:document).createElement('iframe')};const f=eb.f;running=true;f.allow='autoplay *; encrypted-media *';f.title='哔哩哔哩播放器';
   f.src=`https://player.bilibili.com/player.html?isOutside=true&bvid=${cur.v[0]}&p=${cur.p||1}&autoplay=true&danmaku=0${sec+cur.st>1?'&t='+Math.floor(sec+cur.st):''}`;
-  f.onload=()=>{if(eb.f==f){eb.t0=Date.now()+2000;place()}};(pipOn?pip.document.getElementById('box'):$('box')).replaceChildren(f);$('screen').hidden=pipOn;hush(true);ui()}
+  f.onload=()=>{if(eb.f==f){eb.t0=Date.now()+2000;place()}};$('box').textContent='';(pipOn?pip.document.getElementById('box'):$('box')).replaceChildren(f);$('screen').hidden=pipOn;hush(true);ui()}
 function drop(){eb={base:0,t0:0,f:null};$('box').textContent='';if(pip)pip.document.getElementById('box').textContent='';$('screen').hidden=true}
-document.addEventListener('visibilitychange',()=>{if(document.hidden||!eb.wait)return;embed(eb.base);if(canPip&&!told){told=true;store.set('pipTold',true);toast('浏览器不让网页在后台换歌。想挂着听，点播放条右边的“小窗”',6000)}});
-// 小窗：网页外面的一个小播放器，一直在前台，所以能接着换歌。只有电脑版的谷歌和 Edge 有；嵌在沙按钮里时要由外面那层来开
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!eb.wait)return;embed(eb.base);if(canPip&&!told){told=true;store.set('pipTold',true);toast('浏览器不让网页在后台换歌。想挂着听，点播放条右边的“桌宠”',6000)}});
+// 桌宠：网页外面的一个小窗，一直在最前面，所以网页在后台时也能接着换歌。只有电脑版的谷歌和 Edge 有；嵌在沙按钮里时要由外面那层来开
 let host=null;try{host=window.top.documentPictureInPicture?window.top:null}catch{}
-const canPip=!phone&&!!host;
-async function openPip(){if(pip)return pip.close();let w;try{w=await host.documentPictureInPicture.requestWindow({width:330,height:170})}catch{return toast('小窗没打开，再点一次试试')}
-  const d=w.document,s=d.createElement('style');s.textContent=PIPCSS;d.head.append(s);d.documentElement.lang='zh-CN';
-  d.body.innerHTML='<img id="pic" alt=""><div id="tx"><b id="nm"></b><span id="by"></span><i><u id="pg"></u></i><div id="bt"><button id="pv" aria-label="上一首"></button><button id="pl" aria-label="播放或暂停"></button><button id="nx" aria-label="下一首"></button></div></div><button id="in">点一下，在小窗里接着放</button><div id="box"></div>';
-  const g=i=>d.getElementById(i);g('pv').innerHTML=I.prev;g('nx').innerHTML=I.next;g('pv').onclick=()=>pos()>5?seekTo(0):step(-1);g('nx').onclick=()=>step(1);g('pl').onclick=toggle;
-  // 浏览器要求在小窗里点过一下才准出声
-  g('in').onclick=()=>{g('in').remove();const p=cur?pos():0;pipOn=true;if(!cur)toggle();else if(!cur.ok){drop();embed(p)}};
-  pip=w;const beat=w.setInterval(tick,500);w.addEventListener('pagehide',()=>{w.clearInterval(beat);const q=cur&&!cur.ok?pos():0,on=running,back=pipOn;pip=null;pipOn=false;if(back&&cur&&!cur.ok){drop();eb.base=q;running=false;hush(false);if(on)toast('小窗关了，点播放接着听',4000)}ui()});ui()}
-const PIPCSS='*{box-sizing:border-box;margin:0}body{height:100vh;display:flex;gap:14px;align-items:center;padding:14px;background:var(--panel);color:var(--ink);font:14px/1.4 "Microsoft YaHei UI","PingFang SC",sans-serif;overflow:hidden}#pic{height:min(100%,120px);aspect-ratio:1;border-radius:18px;object-fit:cover}#tx{flex:1;min-width:0}#nm{display:block;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#by{display:block;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#tx i{display:block;height:5px;border-radius:3px;background:var(--soft);margin:8px 0 4px;overflow:hidden}#pg{display:block;height:100%;width:0;background:var(--acc)}#bt{display:flex;gap:4px;align-items:center}button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}#bt button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}#bt button:hover{background:var(--soft)}#bt svg{width:20px}#bt #pl{background:var(--acc);color:var(--on)}#in{position:fixed;inset:0;background:var(--acc);color:var(--on);font-size:18px;font-weight:700;z-index:3}#box{position:fixed;right:0;bottom:0;width:160px;height:90px;opacity:.01;pointer-events:none;z-index:-1}#box iframe{width:100%;height:100%;border:0}';
-function drawPip(){if(!pip)return;const d=pip.document,g=i=>d.getElementById(i),c=getComputedStyle(document.documentElement);for(const k of['panel','ink','ink2','soft','acc','on'])d.documentElement.style.setProperty('--'+k,c.getPropertyValue('--'+k));
-  g('pic').src=new URL(A['f'+(cur?cur.s.sc:scene)],location.href).href;g('nm').textContent=cur?cur.s.name:'还没选歌';g('by').textContent=cur?`${cur.up.n}，${cur.date}`:'';g('pl').innerHTML=running?I.pause:I.play}
+const canPip=!phone&&!!host;let petFace=0,petAt=0;
+async function openPip(auto){if(pip)return auto===true?0:pip.close();let w;try{w=await host.documentPictureInPicture.requestWindow({width:250,height:290})}catch{return auto===true?0:toast('桌宠没出来，再点一次试试')}
+  const d=w.document,s=d.createElement('style');s.textContent=PETCSS;d.head.append(s);d.documentElement.lang='zh-CN';d.title='李豆沙';
+  d.body.innerHTML='<div id="say"><b id="nm"></b><span id="by"></span><i><u id="pg"></u></i></div><i class="n">♪</i><i class="n">♫</i><i class="n">♬</i><button id="pet" aria-label="戳一下"><img id="pic" alt=""></button><div id="bt"><button id="pv" aria-label="上一首"></button><button id="pl" aria-label="播放或暂停"></button><button id="nx" aria-label="下一首"></button></div><div id="box"></div>';
+  const g=i=>d.getElementById(i);pip=w;g('pv').innerHTML=I.prev;g('nx').innerHTML=I.next;
+  g('pv').onclick=()=>pos()>5?seekTo(0):step(-1);g('nx').onclick=()=>{step(1);petMood('fly',1200)};g('pl').onclick=toggle;
+  g('pet').onclick=()=>{petMood(any(['laugh','love','proud','wow','hi','show']),2200);const m=g('pet');m.classList.remove('poke');void m.offsetWidth;m.classList.add('poke');if(!cur)toggle()};
+  // 浏览器要在桌宠身上点过一下，才准它出声。正在放的这首不动，从下一首开始在桌宠里放
+  const wake=()=>{if(!pipOn){pipOn=true;if(eb.wait)embed(eb.base);drawPip()}};d.addEventListener('pointerdown',wake,true);d.addEventListener('click',wake,true);
+  const a=new w.Audio(quiet());a.play().then(()=>{a.pause();if(pip==w)wake()}).catch(()=>{});
+  const beat=w.setInterval(tick,500);
+  w.addEventListener('pagehide',()=>{w.clearInterval(beat);const mine=eb.f&&eb.f.ownerDocument==d,q=cur&&!cur.ok?pos():0,on=running;pip=null;pipOn=false;
+    if(mine){drop();eb.base=q;running=false;hush(false);/* 单独打开歌切页时，浏览器这会儿不准自动出声，要再点一下 */if(on&&!document.hidden&&host!=window)setTimeout(()=>{if(cur&&!running&&!eb.f)embed(q)},300);else if(on)toast('桌宠收起来了，点播放接着听',5000)}ui()});
+  ui()}
+const PETCSS=`*{box-sizing:border-box;margin:0}html,body{height:100%}body{background:var(--panel);color:var(--ink);font:14px/1.35 "Microsoft YaHei UI","PingFang SC",sans-serif;overflow:hidden;position:relative;user-select:none}
+body:before{content:"";position:absolute;left:50%;bottom:-46vw;width:124vw;aspect-ratio:1;border-radius:50%;background:var(--acc);transform:translateX(-50%);opacity:.92}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0}
+#say{position:absolute;z-index:3;left:12px;right:12px;top:10px;padding:9px 14px 10px;border-radius:18px;background:var(--ink);color:var(--panel);text-align:center}#say:after{content:"";position:absolute;left:50%;top:100%;margin-left:-9px;border:solid #0000;border-width:10px 9px 0;border-top-color:var(--ink)}
+#nm{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#by{display:block;font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#say i{display:block;height:4px;border-radius:2px;background:color-mix(in srgb,var(--panel) 22%,#0000);margin-top:6px;overflow:hidden}#pg{display:block;height:100%;width:0;background:var(--panel)}
+.ask #by{white-space:normal;opacity:1;font-size:13px}.ask #say i{display:none}
+#pet{position:absolute;z-index:2;left:50%;bottom:-2px;width:min(78vw,calc(100vh - 92px));aspect-ratio:1;transform:translateX(-50%);transform-origin:50% 100%}#pic{display:block;width:100%;height:100%;object-fit:contain;transform-origin:50% 100%}
+.n{position:absolute;z-index:1;bottom:42%;font-style:normal;font-size:26px;color:var(--ink);opacity:0}.n:nth-of-type(1){left:9%}.n:nth-of-type(2){right:9%}.n:nth-of-type(3){left:17%}
+#bt{position:absolute;z-index:4;left:50%;bottom:10px;transform:translate(-50%,70px);display:flex;gap:4px;padding:5px;border-radius:28px;background:var(--panel);transition:transform .18s}body:hover #bt,body:focus-within #bt{transform:translate(-50%,0)}#bt button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}#bt button:hover{background:var(--soft)}#bt svg{width:20px}#bt #pl{background:var(--acc);color:var(--on)}
+@media(prefers-reduced-motion:no-preference){.run #pic{animation:bob .62s ease-in-out infinite alternate}@keyframes bob{from{transform:rotate(-3.500deg) scale(1.02,.965)}to{transform:rotate(3.500deg) scale(.985,1.03)}}body:not(.run) #pic{animation:br 2.4s ease-in-out infinite alternate}@keyframes br{to{transform:scale(1.025,.965)}}
+.poke{animation:pk .5s}@keyframes pk{25%{transform:translateX(-50%) scale(1.14,.8)}60%{transform:translate(-50%,-26px) scale(.94,1.08)}}
+.run .n{animation:nt 3.6s linear infinite}.run .n:nth-of-type(2){animation-delay:1.2s}.run .n:nth-of-type(3){animation-delay:2.4s}@keyframes nt{12%{opacity:.9}70%{opacity:.8}to{opacity:0;transform:translateY(-34vh) rotate(24deg)}}}
+#box{position:fixed;right:0;bottom:0;width:160px;height:90px;opacity:.01;pointer-events:none;z-index:-1}#box iframe{width:100%;height:100%;border:0}`;
+function petMood(k,ms){petFace=k;petAt=Date.now()+ms;drawPip()}
+function drawPip(){if(!pip)return;const d=pip.document,g=i=>d.getElementById(i),c=getComputedStyle(document.documentElement);for(const k of['panel','ink','soft','acc','on'])d.documentElement.style.setProperty('--'+k,c.getPropertyValue('--'+k));
+  if(Date.now()>petAt)petFace=0;const ask=!pipOn&&!!cur&&!cur.ok&&running,f=petFace||(!cur?'hi':!running?'sleep':ask?'ask':(Date.now()/9000|0)%4==3?'call':'music'),u=new URL(A['e_'+f],location.href).href;if(g('pic').src!=u)g('pic').src=u;
+  d.body.className=(running?'run':'')+(ask?' ask':'');g('nm').textContent=cur?cur.s.name:'点我，放首歌听';g('by').textContent=ask?'戳我一下，后面的歌我接着放':cur?`${cur.up.n}，${cur.date}`:'';g('pl').innerHTML=running?I.pause:I.play}
 function go(){if(!cur.ok)return embed(eb.base>=cur.len-1?0:eb.base);running=true;au.play().catch(e=>{if(e.name=='NotAllowedError'){running=false;ui()}})}
 function halt(){if(eb.wait)eb.wait=false;if(cur.ok){running=false;au.pause();return ui()}const p=Math.min(pos(),cur.len);drop();eb.base=p;running=false;hush(false);ui();place()}
 function seekTo(t){if(cur.ok)au.currentTime=t;else if(running)embed(t);else{eb.base=t;tick()}}
@@ -447,7 +470,7 @@ function tell(){if(inner)parent.postMessage({lds:'state',name:cur?cur.s.name:'',
 if(phone)document.addEventListener('visibilitychange',()=>{if(!cur||cur.ok||!running)return;if(document.hidden){const p=pos();eb.base=p;eb.t0=0;eb.slept=true}else if(eb.slept)embed(eb.base)});
 // 苹果手机要点一下画面才出声，从点的那一刻开始计时
 if(apple)addEventListener('blur',()=>{if(running&&eb.f&&!eb.hit&&document.activeElement==eb.f){eb.hit=1;eb.t0=Date.now()+500}});
-function tick(){if(napAt>1&&Date.now()>napAt){napAt=0;if(running){halt();mood('sleep','晚安',6000)}else ui()}if(!cur||drag)return;const p=Math.min(pos(),len());$('seek').value=p;$('seek').style.setProperty('--p',p/len()*100+'%');$('t0').textContent=fmt(p);if(pip)pip.document.getElementById('pg').style.width=p/len()*100+'%';if(!cur.ok&&running&&eb.t0&&pos()>cur.len+2.5)step(1,true)}
+function tick(){if(napAt>1&&Date.now()>napAt){napAt=0;if(running){halt();mood('sleep','晚安',6000)}else ui()}if(!cur||drag)return;const p=Math.min(pos(),len());$('seek').value=p;$('seek').style.setProperty('--p',p/len()*100+'%');$('t0').textContent=fmt(p);if(pip){pip.document.getElementById('pg').style.width=p/len()*100+'%';drawPip()}if(!cur.ok&&running&&eb.t0&&pos()>cur.len+2.5)step(1,true)}
 setInterval(tick,500);
 au.ontimeupdate=tick;au.onloadedmetadata=()=>{ui();place()};au.onplay=()=>{running=true;ui()};au.onpause=()=>{if(cur&&cur.ok&&au.src){running=false;ui()}};au.onseeked=place;
 au.onplaying=()=>{bad=0};au.onended=()=>step(1,true);
@@ -456,10 +479,10 @@ $('seek').oninput=e=>{drag=true;e.target.style.setProperty('--p',e.target.value/
 $('seek').onchange=e=>{drag=false;seekTo(+e.target.value)};
 const vp=()=>$('vol').style.setProperty('--p',au.volume*100+'%');$('vol').value=au.volume;vp();$('vol').oninput=e=>{au.volume=+e.target.value;vp();store.set('vol',au.volume)};
 // 锁屏和耳机按键
-const ms=navigator.mediaSession;
-function session(){if(!ms||!window.MediaMetadata)return;const pic=A['f'+cur.s.sc];ms.metadata=new MediaMetadata({title:cur.s.name,artist:'李豆沙',album:`${cur.up.n}，${cur.date}`,artwork:[{src:pic,type:'image/webp'}]})}
+const ms=(host||window).navigator.mediaSession;
+function session(){if(!ms||!window.MediaMetadata)return;const pic=new URL(A['f'+cur.s.sc],location.href).href;ms.metadata=new (host||window).MediaMetadata({title:cur.s.name,artist:'李豆沙',album:`${cur.up.n}，${cur.date}`,artwork:[{src:pic,type:'image/webp'}]})}
 function place(){try{ms.setPositionState({duration:len(),position:Math.min(pos(),len()),playbackRate:1})}catch{}}
-if(ms)Object.entries({play:()=>cur&&!running&&go(),pause:()=>cur&&running&&halt(),previoustrack:()=>step(-1),nexttrack:()=>step(1),seekto:d=>cur&&seekTo(d.seekTime)}).forEach(([k,f])=>{try{ms.setActionHandler(k,f)}catch{}});
+if(ms)Object.entries({play:()=>cur&&!running&&go(),pause:()=>cur&&running&&halt(),previoustrack:()=>step(-1),nexttrack:()=>step(1),seekto:d=>cur&&seekTo(d.seekTime),...(canPip?{enterpictureinpicture:()=>{if(running)return openPip(true)}}:{})}).forEach(([k,f])=>{try{ms.setActionHandler(k,f)}catch{}});
 function drawQueue(){const b=$('queue');b.textContent='';b.append(el('h2','',queue.length?`播放列表，第 ${at+1} 首，共 ${queue.length} 首`:'播放列表是空的'));
   const from0=Math.max(0,at-3);queue.slice(from0,from0+60).forEach((c,k)=>{const i=from0+k,w=el('div','it'+(i==at?' cur':'')),x=el('button','',c.s.name);x.append(el('span','',fmt(c.len)));x.onclick=e=>{from=e;at=i;start()};w.append(x);
     if(i!=at)w.append(ibtn('x',I.x,'移出列表',()=>{queue.splice(i,1);if(i<at)at--;drawQueue()}));b.append(w)})}
@@ -471,7 +494,7 @@ const play=l=>{if(!l.length)return toast('这里还没有能播的歌');dayq=tab
 $('playAll').onclick=e=>{from=e;play(flat())};
 $('shuffle').onclick=e=>{from=e;const l=flat();for(let i=l.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}play(l)};
 $('toggle').onclick=e=>{from=cur?null:e;toggle()};$('next').onclick=e=>{from=e;step(1)};$('prev').onclick=()=>cur&&pos()>5?seekTo(0):step(-1);$('show').innerHTML=I.vol;$('show').onclick=()=>{peek=!peek;ui()};
-$('pipBtn').innerHTML=svg('<rect x="3" y="4" width="18" height="16" rx="3"/><rect x="11" y="11" width="7" height="6" rx="1.500" fill="currentColor"/>');$('pipBtn').hidden=!canPip;$('pipBtn').onclick=openPip;
+$('pipBtn').innerHTML=svg('<circle cx="6" cy="6.500" r="3" fill="currentColor"/><circle cx="18" cy="6.500" r="3" fill="currentColor"/><path d="M12 4.500c5 0 8.500 3.500 8.500 8.200S17 20.500 12 20.500s-8.500-3.100-8.500-7.800S7 4.500 12 4.500z"/><path d="M8.500 12v1M15.500 12v1M10 16.200c1.200 1 2.800 1 4 0"/>');$('pipBtn').hidden=!canPip;$('pipBtn').onclick=()=>openPip();
 $('loop').onclick=()=>{loop={all:'one',one:'stop',stop:'all'}[loop];store.set('loop',loop);ui();toast($('loop').title)};
 const pops={qBtn:['queue',drawQueue],napBtn:['nap',drawNap],mode:['modes',drawModes]};
 const modes=[['all','综合'],['name','歌名'],['artist','歌手']];
