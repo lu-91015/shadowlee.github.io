@@ -1,4 +1,4 @@
-豆沙牌局用到的字体，都按 SIL Open Font License 1.1 授权，可以随网站分发。
+豆沙牌局和豆沙幸存者用到的字体，都按 SIL Open Font License 1.1 授权，可以随网站分发。
 
 round-bold.woff2 / round-heavy.woff2
   资源圆体 Resource Han Rounded CN（Bold、Heavy），只保留游戏里出现的字。
