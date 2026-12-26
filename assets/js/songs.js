@@ -65,7 +65,4 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 歌切栏目开着时，空格是歌的播放和暂停，不触发随机语音（见 player.js）
     window.__songs = { isOpen, toggle: () => send('toggle') };
-
-    // 网址后面加 #songs 可以直接打开这个栏目
-    if (location.hash === '#songs') tabBtn.click();
 });

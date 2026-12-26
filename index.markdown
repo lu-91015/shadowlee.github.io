@@ -1,149 +1,49 @@
 ---
 layout: default
 title: 沙按钮
-description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
+description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与小游戏
 ---
 
-<!-- 全屏背景图层（space 背景图，由脚本随机切换） -->
-<div class="bg-layer" id="bg-layer"></div>
+<!-- 网站外壳：插画铺满整屏，栏目都“贴”在画上。样式在 shell.css，场景、贴纸和气泡在 shell.js -->
+<div class="shell" id="shell" data-scene="1" data-tab="voices">
 
-<!-- 顶部导航栏 -->
-<nav class="navbar">
-  <div class="nav-container">
-    <div class="nav-left">
-      <a href="/" class="site-title">
-        <span class="site-title-text">沙按钮<small class="site-title-sub">李豆沙非官方粉丝站</small></span>
-      </a>
-    </div>
-    <div class="nav-right">
-      <div class="nav-item">
-        <a href="https://space.bilibili.com/1703797642/" target="_blank" rel="noopener" class="bilibili-link" title="B站空间">
-          <svg class="bilibili-icon" viewBox="0 0 24 24" width="18" height="18">
-            <path fill="#FB7299" d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/>
-          </svg>
-        </a>
-      </div>
-      <div class="nav-item volume-hint">请注意音量大小</div>
-      <div class="nav-item">
-        <a href="https://www.bilibili.com/video/BV12c411D7j4" target="_blank" rel="noopener" class="listen-song">点我听歌</a>
-      </div>
-      <div class="nav-item">
-        <a href="https://www.bilibili.com/video/BV1Z2bpznEag" target="_blank" rel="noopener" class="listen-song">支持百合厨女子的恋爱理论</a>
-      </div>
-      <div class="nav-item">
-        <button id="admin-toggle" class="admin-link">管理登录</button>
-      </div>
-    </div>
+  <!-- 背景插画（amb 是压得很小的同一张图，用来铺色） -->
+  <div class="art" aria-hidden="true">
+    <img class="art-amb" id="art-amb" alt="">
+    <img class="art-main" id="art-main" alt="">
   </div>
-</nav>
+  <button type="button" class="poke" id="poke" aria-label="戳她一下，随机放一句"></button>
+  <div class="stickers" id="stickers"></div>
 
-<!-- Tab 切换 -->
-<div class="tab-bar">
-  <button class="tab-btn active" data-tab="emotes"><span class="tab-ico" aria-hidden="true">🐼</span>表情</button>
-  <button class="tab-btn" data-tab="voices"><span class="tab-ico" aria-hidden="true">🔊</span>语音</button>
-  <button class="tab-btn" data-tab="songs"><span class="tab-ico" aria-hidden="true">🎤</span>歌切</button>
-  <button class="tab-btn" data-tab="games"><span class="tab-ico" aria-hidden="true">🎮</span>游戏</button>
-</div>
+  <!-- 栏目 -->
+  <nav class="tab-bar" aria-label="栏目">
+    <button type="button" class="tab-btn active" data-tab="voices" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>语音
+    </button>
+    <button type="button" class="tab-btn" data-tab="emotes" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.2 2 3.5 2 3.5-2 3.5-2M9 9.500v.5M15 9.500v.5"/></svg>表情
+    </button>
+    <button type="button" class="tab-btn" data-tab="songs" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>歌切
+    </button>
+    <button type="button" class="tab-btn" data-tab="games" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7 2.500H9A4 4 0 0 1 2 14v-1a5 5 0 0 1 5-5zM7 11v4M5 13h4M16 12v.1M18.5 14v.1"/></svg>游戏
+    </button>
+  </nav>
 
-<!-- 歌切面板（第一次点开时才加载 songs/ 里的播放器） -->
-<section id="songs-panel" class="tab-panel songs-panel" data-src="{{ '/songs/' | relative_url }}">
-  <p class="songs-loading">歌切加载中…</p>
-</section>
-<div class="songs-mini" id="songs-mini" role="region" aria-label="正在放的歌切" hidden>
-  <button type="button" class="songs-mini-open" id="songs-mini-open" title="回到歌切">
-    <img src="{{ '/songs/assets/f1.webp' | relative_url }}" alt="" loading="lazy">
-    <span class="songs-mini-name" id="songs-mini-name"></span>
-  </button>
-  <button type="button" class="songs-mini-btn" id="songs-mini-toggle" aria-label="播放">
-    <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
-    <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
-  </button>
-  <button type="button" class="songs-mini-btn" id="songs-mini-next" aria-label="下一首">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2.5v14H16zM4 5l11 7-11 7z"/></svg>
-  </button>
-</div>
-
-<!-- 主内容区域 -->
-<div class="main-content">
-
-  <!-- 表情面板 -->
-  <section id="emotes-panel" class="tab-panel active">
-    <!-- 大图预览 -->
-    <div class="emote-preview">
-      <div class="emote-preview-title" id="emote-preview-title">请选择表情</div>
-      <div class="emote-preview-img">
-        <img id="emote-preview-img" alt="表情预览" style="display:none;">
-        <div id="emote-preview-placeholder" class="preview-placeholder">暂无预览</div>
-      </div>
-    </div>
-
-    <!-- 分类筛选（根据 meta 中的实际分类动态生成） -->
-    {% assign meta = site.data.emotes_meta %}
-    {% assign dynamic_categories = "" | split: "" %}
-    {% for item in meta.items %}
-      {% for cat in item.categories %}
-        {% unless dynamic_categories contains cat %}
-          {% assign dynamic_categories = dynamic_categories | push: cat %}
-        {% endunless %}
-      {% endfor %}
-    {% endfor %}
-    <div class="filter-bar">
-      <span class="filter-label">按分类筛选：</span>
-      <div class="filter-tags" id="emote-filters">
-        <button class="filter-tag active" data-filter="all">全部</button>
-        {% for cat in dynamic_categories %}
-          <button class="filter-tag" data-filter="{{ cat }}">{{ cat }}</button>
-        {% endfor %}
-        <button class="filter-tag" data-filter="other">其他</button>
-      </div>
-      <button class="refresh-btn" id="refresh-emotes" title="随机挑选一个表情包到上面">↻</button>
-    </div>
-
-    <!-- 表情网格 -->
-    <div class="emotes-grid" id="emotes-grid">
-      {% if meta and meta.items and meta.items.size > 0 %}
-        {% for item in meta.items %}
-          {% assign ea = site.data.emote_assets[item.file] %}
-          {% if ea %}{% assign em_media = ea.media %}{% assign em_thumb = ea.thumb %}{% else %}{% assign em_media = item.file %}{% assign em_thumb = item.file %}{% endif %}
-          <div class="emote-card" data-categories="{% if item.categories and item.categories.size > 0 %}{{ item.categories | join: ',' }}{% else %}other{% endif %}" data-name="{{ item.name }}" data-src="{{ '/assets/images/emotes/' | append: em_media | relative_url }}">
-            <div class="emote-thumb">
-              <img src="{{ '/assets/images/emotes/' | append: em_thumb | relative_url }}" alt="{{ item.name }}" loading="lazy">
-            </div>
-            <div class="emote-name">{{ item.name }}</div>
-          </div>
-        {% endfor %}
-      {% else %}
-        <div class="empty-hint">
-          还没有表情图片~<br>
-          登录管理面板上传，或在 <code>assets/images/emotes/</code> 放入图片。
-        </div>
-      {% endif %}
-    </div>
-  </section>
-
-  <!-- 语音面板 -->
-  <section id="voices-panel" class="tab-panel">
-    <!-- 待播放条 -->
-    <div class="now-playing-bar">
-      <span class="now-playing-label">待播放：</span>
-      <span class="now-playing-text" id="now-playing">暂无播放</span>
-    </div>
-
-    <!-- 控制区 -->
+  <!-- 语音 -->
+  <section id="voices-panel" class="tab-panel active">
+    <h1 class="site-title">沙按钮<small>李豆沙非官方粉丝站</small></h1>
     <div class="voice-controls">
-      <button id="random-btn" class="control-btn">帮我选一个</button>
-      <button id="stop-btn" class="control-btn">停止</button>
-      <label class="checkbox-label">
-        <input type="checkbox" id="allow-overlap">
-        <span>允许声音重叠</span>
-      </label>
-      <label class="checkbox-label">
-        <input type="checkbox" id="dont-stop">
-        <span>播放不要停下来</span>
-      </label>
+      <button type="button" id="random-btn" class="control-btn primary">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9v.1M15 9v.1M9 15v.1M15 15v.1M12 12v.1"/></svg>随便来一句
+      </button>
+      <button type="button" id="stop-btn" class="control-btn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>停
+      </button>
+      <label class="control-btn toggle"><input type="checkbox" id="allow-overlap">可以叠着放</label>
+      <label class="control-btn toggle"><input type="checkbox" id="dont-stop">一直循环</label>
     </div>
-
-    <!-- 语音分类 -->
     <div class="voices-container">
       {% for cat in site.data.voices.categories %}
         {% capture path_match %}/assets/audio/{{ cat.id }}/{% endcapture %}
@@ -154,7 +54,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
             <div class="buttons-grid">
               {% for file in files %}
                 {% assign name = file.name | split: "." | first %}
-                <button class="voice-btn" data-audio="{{ file.path | relative_url }}">{{ name }}</button>
+                <button type="button" class="voice-btn" data-audio="{{ file.path | relative_url }}">{{ name }}</button>
               {% endfor %}
             </div>
           </section>
@@ -162,133 +62,194 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
       {% endfor %}
     </div>
   </section>
+  <!-- 她嘴边的气泡：正在放哪一句 -->
+  <div class="say idle" id="now-playing" aria-live="polite">戳我也行，注意音量</div>
 
-  <!-- 游戏面板 -->
-  <section id="games-panel" class="tab-panel">
-    <div class="panel-heading">
-      <h2>豆沙游乐场</h2>
-      <p>十二个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
+  <!-- 表情 -->
+  <section id="emotes-panel" class="tab-panel">
+    <div class="notebook">
+      <label class="emote-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>
+        <input type="search" id="emote-search" placeholder="搜表情名字" aria-label="搜表情" autocomplete="off">
+      </label>
+
+      <!-- 分类筛选（根据 meta 中的实际分类动态生成） -->
+      {% assign meta = site.data.emotes_meta %}
+      {% assign dynamic_categories = "" | split: "" %}
+      {% for item in meta.items %}
+        {% for cat in item.categories %}
+          {% unless dynamic_categories contains cat %}
+            {% assign dynamic_categories = dynamic_categories | push: cat %}
+          {% endunless %}
+        {% endfor %}
+      {% endfor %}
+      <div class="filter-tags" id="emote-filters" role="group" aria-label="按分类筛选">
+        <button type="button" class="filter-tag active" data-filter="all">全部</button>
+        {% for cat in dynamic_categories %}
+          <button type="button" class="filter-tag" data-filter="{{ cat }}">{{ cat }}</button>
+        {% endfor %}
+        <button type="button" class="filter-tag" data-filter="other">其他</button>
+      </div>
+
+      <div class="emotes-grid" id="emotes-grid">
+        {% if meta and meta.items and meta.items.size > 0 %}
+          {% for item in meta.items %}
+            {% assign ea = site.data.emote_assets[item.file] %}
+            {% if ea %}{% assign em_media = ea.media %}{% assign em_thumb = ea.thumb %}{% else %}{% assign em_media = item.file %}{% assign em_thumb = item.file %}{% endif %}
+            <button type="button" class="emote-card" title="{{ item.name }}" data-categories="{% if item.categories and item.categories.size > 0 %}{{ item.categories | join: ',' }}{% else %}other{% endif %}" data-name="{{ item.name }}" data-src="{{ '/assets/images/emotes/' | append: em_media | relative_url }}">
+              <img src="{{ '/assets/images/emotes/' | append: em_thumb | relative_url }}" alt="{{ item.name }}" loading="lazy">
+            </button>
+          {% endfor %}
+        {% else %}
+          <p class="empty-hint">还没有表情图片。登录管理面板上传，或在 <code>assets/images/emotes/</code> 放入图片。</p>
+        {% endif %}
+        <p class="empty-hint" id="emotes-none" hidden>没找到这个表情，换个词试试。</p>
+      </div>
     </div>
+
+    <!-- 大图预览 -->
+    <div class="emote-preview">
+      <div class="emote-photo">
+        <img id="emote-preview-img" alt="表情预览" style="display:none;">
+        <div id="emote-preview-placeholder" class="preview-placeholder">暂无预览</div>
+        <h2 id="emote-preview-title">请选择表情</h2>
+      </div>
+      <div class="emote-actions">
+        <button type="button" class="control-btn primary" id="emote-stick">贴到画上</button>
+        <button type="button" class="control-btn" id="emote-copy">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>复制
+        </button>
+        <button type="button" class="control-btn" id="emote-save">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>下载
+        </button>
+        <button type="button" class="control-btn" id="refresh-emotes" title="随机挑选一个表情包">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9v.1M15 9v.1M9 15v.1M15 15v.1M12 12v.1"/></svg>随机
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 歌切（第一次点开时才加载 songs/ 里的播放器） -->
+  <section id="songs-panel" class="tab-panel songs-panel" data-src="{{ '/songs/' | relative_url }}">
+    <p class="songs-loading">歌切加载中…</p>
+  </section>
+  <div class="songs-mini" id="songs-mini" role="region" aria-label="正在放的歌切" hidden>
+    <button type="button" class="songs-mini-open" id="songs-mini-open" title="回到歌切">
+      <img src="{{ '/songs/assets/f1.webp' | relative_url }}" alt="" loading="lazy">
+      <span class="songs-mini-name" id="songs-mini-name"></span>
+    </button>
+    <button type="button" class="songs-mini-btn" id="songs-mini-toggle" aria-label="播放">
+      <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+      <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+    </button>
+    <button type="button" class="songs-mini-btn" id="songs-mini-next" aria-label="下一首">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2.500v14H16zM4 5l11 7-11 7z"/></svg>
+    </button>
+  </div>
+
+  <!-- 游戏 -->
+  <section id="games-panel" class="tab-panel">
     <div class="games-grid">
       <button type="button" class="game-card" data-game="merge" data-merge-mode="classic" aria-label="打开合成天下经典版">
-        <span class="game-card-icon" aria-hidden="true">🐼</span>
-        <span class="game-card-text">
-          <span class="game-card-top">
-            <span class="game-card-name">合成天下 · 经典版</span>
-            <span class="game-card-tag">经典</span>
-          </span>
-          <span class="game-card-desc">把相同的豆沙表情碰在一起合成更大的，按最高阶翻倍得分，支持全屏与排行榜</span>
-        </span>
+        <img src="{{ '/assets/images/covers/merge.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">相同的豆沙碰在一起，合成更大的</span>
         <span class="game-card-best" data-best-for="merge"></span>
       </button>
       <button type="button" class="game-card" data-game="merge" data-merge-mode="rogue" aria-label="打开合成天下肉鸽版">
-        <span class="game-card-icon" aria-hidden="true">🎲</span>
-        <span class="game-card-text">
-          <span class="game-card-top">
-            <span class="game-card-name">合成天下 · 肉鸽版</span>
-            <span class="game-card-tag">肉鸽</span>
-          </span>
-          <span class="game-card-desc">球载主动技能、三选一卡牌与无上限叠加，独立肉鸽榜单，冲击 22,966,160 上限</span>
-        </span>
+        <img src="{{ '/assets/images/covers/merge-rogue.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">三选一卡牌无上限叠加，冲击 22,966,160</span>
         <span class="game-card-best" data-best-for="merge_rogue"></span>
       </button>
       <button type="button" class="game-card" data-game="card_rogue" aria-label="打开豆沙牌局 表情包远征">
-        <span class="game-card-icon" aria-hidden="true">🃏</span>
-        <span class="game-card-text">
-          <span class="game-card-top">
-            <span class="game-card-name">豆沙牌局 · 表情包远征</span>
-            <span class="game-card-tag">肉鸽</span>
-          </span>
-          <span class="game-card-desc">四大职业、三幕地图与 66 张联动卡牌，1–4 人同屏合作打 Boss，肉鸽牌局独立榜单</span>
-        </span>
+        <img src="{{ '/assets/images/covers/card-rogue.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">四大职业、三幕地图，1–4 人同屏合作打首领</span>
         <span class="game-card-best" data-best-for="card_rogue"></span>
       </button>
       <button type="button" class="game-card" data-game="td" aria-label="打开豆沙塔防 守住直播间">
-        <span class="game-card-icon" aria-hidden="true">🏰</span>
-        <span class="game-card-text">
-          <span class="game-card-top">
-            <span class="game-card-name">豆沙塔防 · 守住直播间</span>
-            <span class="game-card-tag">塔防</span>
-          </span>
-          <span class="game-card-desc">请同事来建塔，拦住冲向直播间的粉丝，有新手关、首领关、挑战和无尽</span>
-        </span>
+        <img src="{{ '/assets/images/covers/td.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">请同事来建塔，拦住冲向直播间的粉丝</span>
         <span class="game-card-best" data-best-for="td"></span>
       </button>
       <button type="button" class="game-card" data-game="survivor" aria-label="打开豆沙幸存者 同事合体">
-        <span class="game-card-icon" aria-hidden="true">🎋</span>
-        <span class="game-card-text">
-          <span class="game-card-top">
-            <span class="game-card-name">豆沙幸存者 · 同事合体</span>
-            <span class="game-card-tag">幸存者</span>
-          </span>
-          <span class="game-card-desc">十分钟闯五站，打赢同事就能请对方入队，满级的两位还能双人合体</span>
-        </span>
+        <img src="{{ '/assets/images/covers/survivor.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">十分钟闯五站，打赢同事就能请对方入队</span>
         <span class="game-card-best" data-best-for="survivor"></span>
       </button>
       <button type="button" class="game-card" data-game="idle" aria-label="打开李豆沙的直播间">
-        <span class="game-card-icon" aria-hidden="true">📺</span>
-        <span class="game-card-text">
-          <span class="game-card-name">李豆沙的直播间</span>
-          <span class="game-card-desc">放置挂机攒人气、涨粉丝，开新衣回集齐全部衣服</span>
-        </span>
+        <img src="{{ '/assets/images/covers/idle.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">挂机攒人气、涨粉丝，集齐全部衣服</span>
         <span class="game-card-best" data-best-for="idle"></span>
       </button>
       <button type="button" class="game-card" data-game="slot" aria-label="打开熊猫老虎机">
-        <span class="game-card-icon" aria-hidden="true">🎰</span>
-        <span class="game-card-text">
-          <span class="game-card-name">熊猫老虎机</span>
-          <span class="game-card-desc">从 500 分转到 1000 分，三档难度</span>
-        </span>
+        <img src="{{ '/assets/images/covers/slot.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">从 500 分转到 1000 分，三档难度</span>
         <span class="game-card-best" data-best-for="slot"></span>
       </button>
       <button type="button" class="game-card" data-game="breakout" aria-label="打开熊猫打砖块">
-        <span class="game-card-icon" aria-hidden="true">🧱</span>
-        <span class="game-card-text">
-          <span class="game-card-name">熊猫打砖块</span>
-          <span class="game-card-desc">清空砖块进入下一关，越往后球越快</span>
-        </span>
+        <img src="{{ '/assets/images/covers/breakout.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">清空砖块进入下一关，越往后球越快</span>
         <span class="game-card-best" data-best-for="breakout"></span>
       </button>
       <button type="button" class="game-card" data-game="flappy" aria-label="打开李豆沙 Flappy">
-        <span class="game-card-icon" aria-hidden="true">🧹</span>
-        <span class="game-card-text">
-          <span class="game-card-name">李豆沙 Flappy</span>
-          <span class="game-card-desc">骑着扫帚穿过竹林，别撞上竹子</span>
-        </span>
+        <img src="{{ '/assets/images/covers/flappy.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">骑着扫帚穿过竹林，别撞上竹子</span>
         <span class="game-card-best" data-best-for="flappy"></span>
       </button>
       <button type="button" class="game-card" data-game="jump" aria-label="打开熊猫跳一跳">
-        <span class="game-card-icon" aria-hidden="true">🐾</span>
-        <span class="game-card-text">
-          <span class="game-card-name">熊猫跳一跳</span>
-          <span class="game-card-desc">按住蓄力、松开起跳，落在台子正中心有连击</span>
-        </span>
+        <img src="{{ '/assets/images/covers/jump.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">按住蓄力、松开起跳，落在正中心有连击</span>
         <span class="game-card-best" data-best-for="jump"></span>
       </button>
       <button type="button" class="game-card" data-game="bamboo" aria-label="打开熊猫竹林跳">
-        <span class="game-card-icon" aria-hidden="true">🎋</span>
-        <span class="game-card-text">
-          <span class="game-card-name">熊猫竹林跳</span>
-          <span class="game-card-desc">在三根竹子间跳来跳去，撞飞瓢虫、接住闹钟</span>
-        </span>
+        <img src="{{ '/assets/images/covers/bamboo.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">三根竹子间跳来跳去，撞飞瓢虫、接住闹钟</span>
         <span class="game-card-best" data-best-for="bamboo"></span>
       </button>
       <button type="button" class="game-card" data-game="number" aria-label="打开熊猫大胃王">
-        <span class="game-card-icon" aria-hidden="true">🍽️</span>
-        <span class="game-card-text">
-          <span class="game-card-name">熊猫大胃王</span>
-          <span class="game-card-desc">吃掉数字比你小的熊猫，长到 22966160 就赢</span>
-        </span>
+        <img src="{{ '/assets/images/covers/number.webp' | relative_url }}" alt="" width="960" height="600" loading="lazy">
+        <span class="game-card-desc">吃掉数字比你小的熊猫，长到 22966160 就赢</span>
         <span class="game-card-best" data-best-for="number"></span>
       </button>
     </div>
   </section>
 
+  <!-- 换场景 -->
+  <div class="scene-pick" id="scene-pick" role="group" aria-label="换场景">
+    <button type="button" data-scene="1" title="星海" aria-label="场景：星海"><img src="{{ '/songs/assets/f1.webp' | relative_url }}" alt=""></button>
+    <button type="button" data-scene="2" title="蓝猫" aria-label="场景：蓝猫"><img src="{{ '/songs/assets/f2.webp' | relative_url }}" alt=""></button>
+    <button type="button" data-scene="3" title="气球" aria-label="场景：气球"><img src="{{ '/songs/assets/f3.webp' | relative_url }}" alt=""></button>
+    <button type="button" data-scene="4" title="竹林" aria-label="场景：竹林"><img src="{{ '/songs/assets/f4.webp' | relative_url }}" alt=""></button>
+    <button type="button" data-scene="5" title="涂鸦" aria-label="场景：涂鸦"><img src="{{ '/songs/assets/f5.webp' | relative_url }}" alt=""></button>
+    <button type="button" data-scene="6" title="小屋" aria-label="场景：小屋"><img src="{{ '/songs/assets/f6.webp' | relative_url }}" alt=""></button>
+    <button type="button" class="about-open" id="about-open" title="关于本站" aria-label="关于本站">?</button>
+  </div>
+
+  <!-- 关于：链接、来源、声明、管理入口 -->
+  <div class="sheet-wrap" id="about" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <button type="button" class="sheet-close" data-close-sheet aria-label="关闭">×</button>
+      <h2 id="about-title">沙按钮</h2>
+      <p>李豆沙的非官方粉丝站。音频与表情来源直播和B站投稿。</p>
+      <ul class="about-links">
+        <li><a href="https://space.bilibili.com/1703797642/" target="_blank" rel="noopener">李豆沙的 B站空间</a></li>
+        <li><a href="https://www.bilibili.com/video/BV12c411D7j4" target="_blank" rel="noopener">点我听歌</a></li>
+        <li><a href="https://www.bilibili.com/video/BV1Z2bpznEag" target="_blank" rel="noopener">支持百合厨女子的恋爱理论</a></li>
+        <li><a href="https://github.com/lu-91015/shadowlee.github.io" target="_blank" rel="noopener">本项目</a>，请在GitHub参与翻译、增补音频或提出建议</li>
+      </ul>
+      <p>友情链接：暂无</p>
+      <p class="disclaimer-line">本站为爱好者作品，和PSPLIVE官方没有关联</p>
+      <div class="about-admin">
+        <button type="button" id="admin-toggle" class="control-btn small">管理登录</button>
+        <button type="button" id="admin-open" class="control-btn small" hidden>打开管理面板</button>
+      </div>
+    </div>
+  </div>
 
   <!-- 管理上传面板（默认隐藏，登录后显示） -->
   <section id="admin-panel" class="admin-panel" style="display:none;">
     <div class="admin-header">
       <h3>本地管理</h3>
+      <button id="admin-hide" class="control-btn small">收起</button>
       <button id="admin-logout" class="control-btn small">退出登录</button>
     </div>
     <p class="admin-tip">此功能把文件暂存在当前浏览器中，仅本地可见。如需永久保存，请把文件放进仓库后重新部署。</p>
@@ -339,18 +300,8 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
       </div>
     </div>
   </div>
-
-  <!-- 底部信息区域 -->
-  <footer class="simple-footer">
-    <p>音频与表情来源直播和B站投稿</p>
-    <p class="footer-links-line">友情链接: 暂无</p>
-    <p class="github-line">
-      <a href="https://github.com/lu-91015/shadowlee.github.io" target="_blank" rel="noopener">本项目</a>
-      请在GitHub参与翻译、增补音频或提出建议
-    </p>
-    <p class="disclaimer-line">本站为爱好者作品，和PSPLIVE官方没有关联</p>
-  </footer>
 </div>
+
   <!-- 游戏弹窗（全屏舞台） -->
   <div id="game-modal" class="game-modal" style="display:none;" aria-hidden="true">
     <div class="game-modal-content" role="dialog" aria-modal="true" aria-labelledby="game-modal-title">
@@ -704,9 +655,11 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
-<link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
-<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=13">
-<link rel="stylesheet" href="{{ '/assets/css/songs.css' | relative_url }}?v=1">
+<link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=16">
+<link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=14">
+<link rel="stylesheet" href="{{ '/assets/fonts/shell/kuaile.css' | relative_url }}?v=1">
+<link rel="stylesheet" href="{{ '/assets/css/shell.css' | relative_url }}?v=1">
+<link rel="stylesheet" href="{{ '/assets/css/songs.css' | relative_url }}?v=2">
 <link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=14">
 <link rel="stylesheet" href="{{ '/assets/css/survivor.css' | relative_url }}?v=1">
 <link rel="stylesheet" href="{{ '/assets/css/td.css' | relative_url }}?v=1">
@@ -724,8 +677,9 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
   window.EMOTE_META = {{ site.data.emotes_meta | jsonify }};
 </script>
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
-<script src="{{ '/assets/js/player.js' | relative_url }}?v=15" defer></script>
-<script src="{{ '/assets/js/songs.js' | relative_url }}?v=1" defer></script>
+<script src="{{ '/assets/js/player.js' | relative_url }}?v=16" defer></script>
+<script src="{{ '/assets/js/songs.js' | relative_url }}?v=2" defer></script>
+<script src="{{ '/assets/js/shell.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=26" defer></script>
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=13" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>

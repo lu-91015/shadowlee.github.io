@@ -72,70 +72,68 @@ async function sha256(text) {
         .join('');
 }
 
-// 音频播放管理器
+// 音频播放管理器。正在放的按钮带 .active，--p 是放到哪了（0 到 1）；
+// 换句或停下时发 voice-change 事件，detail 是那句的名字，没有在放就是空字符串（气泡在 shell.js）
 class AudioPlayer {
     constructor() {
-        this.currentAudios = [];
+        this.current = new Map(); // audio -> 按钮
         this.allowOverlap = false;
         this.loop = false;
-        this.nowPlayingElement = document.getElementById('now-playing');
+        this.frame = 0;
     }
 
     stopAll() {
-        this.currentAudios.forEach(a => {
-            a.pause();
-            a.currentTime = 0;
-        });
-        this.currentAudios = [];
-        this.updateNowPlaying('暂无播放');
+        this.current.forEach((button, audio) => audio.pause());
+        this.current.clear();
+        this.announce('');
+        this.paint();
     }
 
-    playAudio(audioUrl, buttonText) {
-        if (!this.allowOverlap) {
-            this.stopAll();
-        }
-
-        const audio = new Audio(audioUrl);
+    play(button) {
+        if (!this.allowOverlap && this.current.size) this.stopAll();
+        const audio = new Audio(button.dataset.audio);
         audio.loop = this.loop;
-
-        audio.addEventListener('loadedmetadata', () => {
-            const minutes = Math.floor(audio.duration / 60);
-            const seconds = Math.floor(audio.duration % 60).toString().padStart(2, '0');
-            this.updateNowPlaying(`${buttonText} (${minutes}:${seconds})`);
-        });
-
-        audio.addEventListener('ended', () => {
-            this.currentAudios = this.currentAudios.filter(a => a !== audio);
-            if (this.currentAudios.length === 0) {
-                this.updateNowPlaying('暂无播放');
-            }
-        });
-
-        audio.addEventListener('error', () => {
-            this.updateNowPlaying('播放失败');
-        });
-
-        audio.play().catch(() => {
-            this.updateNowPlaying('播放失败');
-        });
-
-        this.currentAudios.push(audio);
+        this.current.set(audio, button);
+        const done = (text) => {
+            if (!this.current.delete(audio)) return;
+            if (this.current.size === 0) this.announce(text);
+        };
+        audio.addEventListener('ended', () => done(''));
+        audio.addEventListener('error', () => done('播放失败'));
+        audio.play().catch(() => done('播放失败'));
+        this.announce(button.textContent.trim());
+        this.paint();
     }
 
-    updateNowPlaying(text) {
-        if (this.nowPlayingElement) {
-            this.nowPlayingElement.textContent = text;
-        }
+    setLoop(on) {
+        this.loop = on;
+        this.current.forEach((button, audio) => { audio.loop = on; });
     }
 
-    randomPlay(buttons) {
-        const activeButtons = Array.from(buttons).filter(btn => btn.dataset.audio);
-        if (activeButtons.length === 0) {
+    announce(text) {
+        document.dispatchEvent(new CustomEvent('voice-change', { detail: text }));
+    }
+
+    paint() {
+        cancelAnimationFrame(this.frame);
+        const playing = new Set(this.current.values());
+        document.querySelectorAll('.voice-btn.active').forEach(b => {
+            if (!playing.has(b)) b.classList.remove('active');
+        });
+        this.current.forEach((button, audio) => {
+            button.classList.add('active');
+            button.style.setProperty('--p', audio.duration ? audio.currentTime / audio.duration : 0);
+        });
+        if (this.current.size) this.frame = requestAnimationFrame(() => this.paint());
+    }
+
+    random() {
+        const buttons = document.querySelectorAll('.voice-btn[data-audio]');
+        if (buttons.length === 0) {
             alert('没有可播放的语音');
             return;
         }
-        const randomBtn = activeButtons[Math.floor(Math.random() * activeButtons.length)];
-        this.playAudio(randomBtn.dataset.audio, randomBtn.textContent.trim());
+        this.play(buttons[Math.floor(Math.random() * buttons.length)]);
     }
 }
 
@@ -144,16 +142,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const player = new AudioPlayer();
 
     // Tab 切换
+    const shell = document.getElementById('shell');
     const tabBtns = document.querySelectorAll('.tab-btn');
     const panels = document.querySelectorAll('.tab-panel');
 
     tabBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             const tab = btn.dataset.tab;
-            tabBtns.forEach(b => b.classList.remove('active'));
-            panels.forEach(p => p.classList.remove('active'));
-            btn.classList.add('active');
-            document.getElementById(`${tab}-panel`).classList.add('active');
+            shell.dataset.tab = tab;
+            tabBtns.forEach(b => {
+                b.classList.toggle('active', b === btn);
+                b.setAttribute('aria-pressed', String(b === btn));
+            });
+            panels.forEach(p => p.classList.toggle('active', p.id === `${tab}-panel`));
         });
     });
 
@@ -177,76 +178,79 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function filterEmotes(category) {
-        emoteCards.forEach(card => {
-            const cats = (card.dataset.categories || card.dataset.category || '').split(',');
-            if (category === 'all' || cats.includes(category)) {
-                card.style.display = 'block';
-            } else {
-                card.style.display = 'none';
-            }
+    // 分类和搜索一起生效；本地上传的表情也算在内
+    const searchInput = document.getElementById('emote-search');
+    const emotesNone = document.getElementById('emotes-none');
+    let category = 'all';
+
+    const inCategory = (card, cat) => cat === 'all' || (card.dataset.categories || '').split(',').includes(cat);
+
+    function filterEmotes() {
+        const word = searchInput.value.trim().toLowerCase();
+        let shown = 0;
+        document.querySelectorAll('.emote-card').forEach(card => {
+            const on = inCategory(card, category) && (card.dataset.name || '').toLowerCase().includes(word);
+            card.style.display = on ? '' : 'none';
+            if (on) shown++;
         });
+        if (emotesNone) emotesNone.hidden = shown > 0;
     }
 
+    searchInput.addEventListener('input', filterEmotes);
+
     filterTags.forEach(tag => {
+        const n = Array.from(emoteCards).filter(card => inCategory(card, tag.dataset.filter)).length;
+        if (n === 0) {
+            tag.hidden = true;
+            return;
+        }
+        const count = document.createElement('small');
+        count.textContent = n;
+        tag.append(count);
         tag.addEventListener('click', () => {
             filterTags.forEach(t => t.classList.remove('active'));
             tag.classList.add('active');
-            filterEmotes(tag.dataset.filter);
+            category = tag.dataset.filter;
+            filterEmotes();
+            document.getElementById('emotes-grid').scrollTop = 0;
         });
     });
 
     emoteCards.forEach(card => {
         card.addEventListener('click', () => {
-            emoteCards.forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.emote-card.active').forEach(c => c.classList.remove('active'));
             card.classList.add('active');
             setPreview(card.dataset.name, card.dataset.src);
         });
     });
 
-    // 默认选中第一个可见表情
+    // 默认先摆一张
     if (emoteCards.length > 0) {
-        emoteCards[0].classList.add('active');
-        setPreview(emoteCards[0].dataset.name, emoteCards[0].dataset.src);
+        (document.querySelector('.emote-card[data-name="脸红"]') || emoteCards[0]).click();
     }
 
     // 语音按钮
-    const voiceButtons = document.querySelectorAll('.voice-btn');
-    voiceButtons.forEach(button => {
-        button.addEventListener('click', () => {
-            const audioUrl = button.dataset.audio;
-            if (audioUrl) {
-                player.playAudio(audioUrl, button.textContent.trim());
-                voiceButtons.forEach(b => b.classList.remove('active'));
-                button.classList.add('active');
-            }
-        });
+    document.querySelectorAll('.voice-btn').forEach(button => {
+        button.addEventListener('click', () => player.play(button));
     });
 
     // 控制按钮
-    document.getElementById('stop-btn')?.addEventListener('click', () => {
-        player.stopAll();
-        voiceButtons.forEach(b => b.classList.remove('active'));
-    });
+    document.getElementById('stop-btn')?.addEventListener('click', () => player.stopAll());
 
-    document.getElementById('random-btn')?.addEventListener('click', () => {
-        player.randomPlay(voiceButtons);
-    });
+    document.getElementById('random-btn')?.addEventListener('click', () => player.random());
 
     document.getElementById('allow-overlap')?.addEventListener('change', (e) => {
         player.allowOverlap = e.target.checked;
     });
 
     document.getElementById('dont-stop')?.addEventListener('change', (e) => {
-        player.loop = e.target.checked;
-        player.currentAudios.forEach(a => a.loop = e.target.checked);
+        player.setLoop(e.target.checked);
     });
 
     // 全局快捷键
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             player.stopAll();
-            voiceButtons.forEach(b => b.classList.remove('active'));
         } else if (e.key === ' ') {
             // 输入框里打字、或正在玩游戏时，空格不触发随机语音
             const t = e.target;
@@ -255,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             // 歌切栏目开着时，空格是歌的播放和暂停
             if (window.__songs && window.__songs.isOpen()) return window.__songs.toggle();
-            player.randomPlay(voiceButtons);
+            player.random();
         }
     });
 
@@ -269,24 +273,22 @@ document.addEventListener('DOMContentLoaded', () => {
         // 渲染本地表情
         document.querySelectorAll('.local-emote-card').forEach(el => el.remove());
         const emotesGrid = document.getElementById('emotes-grid');
-        const emptyHint = emotesGrid?.querySelector('.empty-hint');
+        const emptyHint = emotesGrid?.querySelector('.empty-hint:not(#emotes-none)');
         if (emptyHint) emptyHint.style.display = 'none';
 
         const localEmotes = files.filter(f => f.type === 'emote');
         localEmotes.forEach(file => {
-            const card = document.createElement('div');
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.title = file.name;
             card.className = 'emote-card local-emote-card';
             const cats = (file.categories && file.categories.length) ? file.categories : [file.category || 'other'];
             card.dataset.categories = cats.join(',');
             card.dataset.name = file.name;
             card.dataset.src = file.dataUrl;
-            card.innerHTML = `
-                <div class="emote-thumb"><img src="${file.dataUrl}" alt="${file.name}"></div>
-                <div class="emote-name">${file.name}</div>
-            `;
+            card.innerHTML = `<img src="${file.dataUrl}" alt="${file.name}">`;
             card.addEventListener('click', () => {
-                emoteCards.forEach(c => c.classList.remove('active'));
-                document.querySelectorAll('.local-emote-card').forEach(c => c.classList.remove('active'));
+                document.querySelectorAll('.emote-card.active').forEach(c => c.classList.remove('active'));
                 card.classList.add('active');
                 setPreview(file.name, file.dataUrl);
             });
@@ -307,11 +309,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.className = 'voice-btn';
                 btn.dataset.audio = file.dataUrl;
                 btn.textContent = file.name;
-                btn.addEventListener('click', () => {
-                    player.playAudio(file.dataUrl, file.name);
-                    document.querySelectorAll('.voice-btn').forEach(b => b.classList.remove('active'));
-                    btn.classList.add('active');
-                });
+                btn.addEventListener('click', () => player.play(btn));
                 grid.appendChild(btn);
             });
             voicesContainer.appendChild(section);
@@ -449,6 +447,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 管理员登录
     const adminToggle = document.getElementById('admin-toggle');
     const adminPanel = document.getElementById('admin-panel');
+    const adminOpen = document.getElementById('admin-open');
     const loginModal = document.getElementById('login-modal');
     let isAdmin = false;
 
@@ -475,6 +474,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (hash === 'a0e38159cc99457da4a7e8252bb8bf9ac26d96cbb1b953d76682502438003256') {
             isAdmin = true;
             adminPanel.style.display = 'block';
+            adminOpen.hidden = false;
             adminToggle.textContent = '退出管理';
             toggleModal(false);
             sessionStorage.setItem('shadowleeAdminPwd', password);
@@ -488,10 +488,13 @@ document.addEventListener('DOMContentLoaded', () => {
     function logoutAdmin() {
         isAdmin = false;
         adminPanel.style.display = 'none';
+        adminOpen.hidden = true;
         adminToggle.textContent = '管理登录';
         sessionStorage.removeItem('shadowleeAdminPwd');
     }
 
+    adminOpen.addEventListener('click', () => { adminPanel.style.display = 'block'; });
+    document.getElementById('admin-hide').addEventListener('click', () => { adminPanel.style.display = 'none'; });
     document.getElementById('admin-logout')?.addEventListener('click', logoutAdmin);
 
     // 上传 Tab
@@ -665,17 +668,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const visible = Array.from(document.querySelectorAll('.emote-card')).filter(c => c.style.display !== 'none');
         if (visible.length === 0) return;
         const randomCard = visible[Math.floor(Math.random() * visible.length)];
-        emoteCards.forEach(c => c.classList.remove('active'));
+        document.querySelectorAll('.emote-card.active').forEach(c => c.classList.remove('active'));
         randomCard.classList.add('active');
         setPreview(randomCard.dataset.name, randomCard.dataset.src);
     });
-
-    // 随机切换 space 背景图
-    const bgLayer = document.getElementById('bg-layer');
-    if (bgLayer) {
-        const base = (window.SITE_BASE || '/').replace(/\/$/, '');
-        const bgCount = 6;
-        const n = Math.floor(Math.random() * bgCount) + 1;
-        bgLayer.style.backgroundImage = `url("${base}/assets/images/space/space-bg-${n}.jpg")`;
-    }
 });

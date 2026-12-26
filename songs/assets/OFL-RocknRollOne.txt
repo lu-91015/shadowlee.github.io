@@ -1,7 +1,4 @@
-Copyright (c) 2022-2024, atelierAnchor <https://atelier-anchor.com>,
-with Reserved Font Name <Smiley> and <得意黑>
-
-title.woff2 是得意黑 Smiley Sans 2.0.1，只保留歌名和标题里出现的字。
+Copyright 2020 The RocknRoll Project Authors (https://github.com/fontworks-fonts/RocknRoll)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
