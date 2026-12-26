@@ -148,7 +148,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
   <section id="games-panel" class="tab-panel">
     <div class="panel-heading">
       <h2>豆沙游乐场</h2>
-      <p>十一个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
+      <p>十二个小游戏，打开即玩。全部支持全屏，部分游戏支持成绩排行榜。</p>
     </div>
     <div class="games-grid">
       <button type="button" class="game-card" data-game="merge" data-merge-mode="classic" aria-label="打开合成天下经典版">
@@ -183,6 +183,17 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
           <span class="game-card-desc">四大职业、三幕地图与 66 张联动卡牌，1–4 人同屏合作打 Boss，肉鸽牌局独立榜单</span>
         </span>
         <span class="game-card-best" data-best-for="card_rogue"></span>
+      </button>
+      <button type="button" class="game-card" data-game="td" aria-label="打开豆沙塔防 守住直播间">
+        <span class="game-card-icon" aria-hidden="true">🏰</span>
+        <span class="game-card-text">
+          <span class="game-card-top">
+            <span class="game-card-name">豆沙塔防 · 守住直播间</span>
+            <span class="game-card-tag">塔防</span>
+          </span>
+          <span class="game-card-desc">请同事来建塔，拦住冲向直播间的粉丝，有新手关、首领关、挑战和无尽</span>
+        </span>
+        <span class="game-card-best" data-best-for="td"></span>
       </button>
       <button type="button" class="game-card" data-game="survivor" aria-label="打开豆沙幸存者 同事合体">
         <span class="game-card-icon" aria-hidden="true">🎋</span>
@@ -662,6 +673,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
           <div id="cr-app"></div>
         </div>
 
+        <div class="game-instance" id="game-td" data-game="td" data-title="豆沙塔防 · 守住直播间" style="display:none;"></div>
         <div class="game-instance" id="game-survivor" data-game="survivor" data-title="豆沙幸存者 · 同事合体" style="display:none;">
           <div id="sv-app"></div>
         </div>
@@ -677,6 +689,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=13">
 <link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=14">
 <link rel="stylesheet" href="{{ '/assets/css/survivor.css' | relative_url }}?v=1">
+<link rel="stylesheet" href="{{ '/assets/css/td.css' | relative_url }}?v=1">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
@@ -692,8 +705,8 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 </script>
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
-<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=25" defer></script>
-<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=12" defer></script>
+<script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=26" defer></script>
+<script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=13" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/game-breakout.js' | relative_url }}?v=17" defer></script>
 <script src="{{ '/assets/js/game-merge.js' | relative_url }}?v=44" defer></script>
@@ -704,3 +717,4 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <script src="{{ '/assets/js/game-idle.js' | relative_url }}?v=4" defer></script>
 <script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=20" defer></script>
 <script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=15" defer></script>
+<script src="{{ '/assets/js/game-td.js' | relative_url }}?v=1" defer></script>
