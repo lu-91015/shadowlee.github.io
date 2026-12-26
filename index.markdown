@@ -41,7 +41,26 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="emotes"><span class="tab-ico" aria-hidden="true">🐼</span>表情</button>
   <button class="tab-btn" data-tab="voices"><span class="tab-ico" aria-hidden="true">🔊</span>语音</button>
+  <button class="tab-btn" data-tab="songs"><span class="tab-ico" aria-hidden="true">🎤</span>歌切</button>
   <button class="tab-btn" data-tab="games"><span class="tab-ico" aria-hidden="true">🎮</span>游戏</button>
+</div>
+
+<!-- 歌切面板（第一次点开时才加载 songs/ 里的播放器） -->
+<section id="songs-panel" class="tab-panel songs-panel" data-src="{{ '/songs/' | relative_url }}">
+  <p class="songs-loading">歌切加载中…</p>
+</section>
+<div class="songs-mini" id="songs-mini" role="region" aria-label="正在放的歌切" hidden>
+  <button type="button" class="songs-mini-open" id="songs-mini-open" title="回到歌切">
+    <img src="{{ '/songs/assets/f1.webp' | relative_url }}" alt="" loading="lazy">
+    <span class="songs-mini-name" id="songs-mini-name"></span>
+  </button>
+  <button type="button" class="songs-mini-btn" id="songs-mini-toggle" aria-label="播放">
+    <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+    <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+  </button>
+  <button type="button" class="songs-mini-btn" id="songs-mini-next" aria-label="下一首">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2.5v14H16zM4 5l11 7-11 7z"/></svg>
+  </button>
 </div>
 
 <!-- 主内容区域 -->
@@ -687,6 +706,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=15">
 <link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=13">
+<link rel="stylesheet" href="{{ '/assets/css/songs.css' | relative_url }}?v=1">
 <link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=14">
 <link rel="stylesheet" href="{{ '/assets/css/survivor.css' | relative_url }}?v=1">
 <link rel="stylesheet" href="{{ '/assets/css/td.css' | relative_url }}?v=1">
@@ -704,7 +724,8 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包与小游戏
   window.EMOTE_META = {{ site.data.emotes_meta | jsonify }};
 </script>
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
-<script src="{{ '/assets/js/player.js' | relative_url }}?v=14" defer></script>
+<script src="{{ '/assets/js/player.js' | relative_url }}?v=15" defer></script>
+<script src="{{ '/assets/js/songs.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=26" defer></script>
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=13" defer></script>
 <script src="{{ '/assets/js/game-slot.js' | relative_url }}?v=16" defer></script>

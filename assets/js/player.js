@@ -253,6 +253,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return;
             if (window.__gameModal && window.__gameModal.current()) return;
             e.preventDefault();
+            // 歌切栏目开着时，空格是歌的播放和暂停
+            if (window.__songs && window.__songs.isOpen()) return window.__songs.toggle();
             player.randomPlay(voiceButtons);
         }
     });
