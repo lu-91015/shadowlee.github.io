@@ -61,9 +61,10 @@
     jump: { title: '跳一跳榜', heading: '熊猫跳一跳', short: '跳一跳', icon: '🐾' },
     number: { title: '大胃王榜', heading: '熊猫大胃王', short: '大胃王', icon: '🍙' },
     card_rogue: { title: '表情包远征榜', heading: '豆沙牌局 · 表情包远征', short: '表情包远征', icon: '🃏' },
+    td: { title: '塔防进度榜', heading: '豆沙塔防 · 守住直播间', short: '豆沙塔防', icon: '🏰' },
     survivor: { title: '幸存者榜', heading: '豆沙幸存者 · 同事合体', short: '豆沙幸存者', icon: '🎋' },
   };
-  const GAME_ORDER = ['merge', 'merge_rogue', 'card_rogue', 'survivor', 'slot', 'breakout', 'flappy', 'jump', 'number'];
+  const GAME_ORDER = ['merge', 'merge_rogue', 'card_rogue', 'survivor', 'td', 'slot', 'breakout', 'flappy', 'jump', 'number'];
 
   function gameMeta(game) {
     return GAME_META[game] || { title: '小游戏榜', heading: '小游戏', icon: '🐼' };
