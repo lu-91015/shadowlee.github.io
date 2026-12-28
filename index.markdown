@@ -223,6 +223,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
     <button type="button" data-scene="5" title="涂鸦" aria-label="场景：涂鸦"><img src="{{ '/songs/assets/f5.webp' | relative_url }}" alt=""></button>
     <button type="button" data-scene="6" title="小屋" aria-label="场景：小屋"><img src="{{ '/songs/assets/f6.webp' | relative_url }}" alt=""></button>
     <button type="button" class="about-open" id="about-open" title="关于本站" aria-label="关于本站">?</button>
+    <button type="button" class="pet-toggle" id="pet-toggle" aria-label="魔法熊猫桌宠" aria-pressed="false" hidden><img src="{{ '/assets/images/pet/face.webp' | relative_url }}" alt=""></button>
   </div>
 
   <!-- 关于：链接、来源、声明、管理入口 -->
@@ -664,6 +665,7 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
 <link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=14">
 <link rel="stylesheet" href="{{ '/assets/css/survivor.css' | relative_url }}?v=1">
 <link rel="stylesheet" href="{{ '/assets/css/td.css' | relative_url }}?v=1">
+<link rel="stylesheet" href="{{ '/assets/css/pet.css' | relative_url }}?v=1">
 <script>
   window.SITE_BASE = "{{ '/' | relative_url }}";
   // Cloudflare Worker 上传服务地址（同时用于排行榜接口，见 worker/README.md）
@@ -694,3 +696,5 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
 <script src="{{ '/assets/js/game-card-rogue.js' | relative_url }}?v=20" defer></script>
 <script src="{{ '/assets/js/game-survivor.js' | relative_url }}?v=15" defer></script>
 <script src="{{ '/assets/js/game-td.js' | relative_url }}?v=1" defer></script>
+<script src="{{ '/assets/js/pet-panda.js' | relative_url }}?v=1" defer></script>
+<script src="{{ '/assets/js/pet.js' | relative_url }}?v=1" defer></script>
