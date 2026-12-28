@@ -59,11 +59,11 @@
 .shell .art-blur { filter: blur(16px); transform: scale(1.06); opacity: 0; will-change: opacity; transition: opacity .4s; }
 .shell .art-main:not(.art-blur) { transition: opacity .01s, transform .45s cubic-bezier(.2, .8, .2, 1), transform-origin .45s; }
 .shell .art::after { content: ''; position: absolute; inset: 0; background: var(--deep); opacity: 0; transition: opacity .4s; }
-.shell:is([data-tab="emotes"], [data-tab="games"]) .art-blur { opacity: 1; }
-.shell:is([data-tab="emotes"], [data-tab="games"]) .art-main:not(.art-blur) { opacity: 0; transition-delay: .4s; }
+.shell:is([data-tab="emotes"], [data-tab="games"], [data-tab="replays"].art-far) .art-blur { opacity: 1; }
+.shell:is([data-tab="emotes"], [data-tab="games"], [data-tab="replays"].art-far) .art-main:not(.art-blur) { opacity: 0; transition-delay: .4s; }
 /* 和歌切页里那张画对齐，淡过去时不重影 */
 .shell[data-tab="songs"] .art-main:not(.art-blur) { transform: scale(1.04); transform-origin: 50% 50%; }
-.shell:is([data-tab="emotes"], [data-tab="games"]) .art::after { opacity: .28; }
+.shell:is([data-tab="emotes"], [data-tab="games"], [data-tab="replays"].art-far) .art::after { opacity: .28; }
 
 .shell .poke { position: absolute; z-index: 1; right: 0; top: 0; bottom: 0; width: 44vw; }
 .shell .poke:focus-visible { outline-offset: -8px; }
@@ -425,7 +425,7 @@
     .shell .site-title { font-size: 40px; -webkit-text-stroke-width: 10px; }
     .shell .site-title small { font-size: 14px; padding: 2px 10px; }
     .shell .control-btn { height: 40px; padding: 0 14px; font-size: 17px; }
-    .shell :is(#emotes-panel, #games-panel) { right: 112px; }
+    .shell :is(#emotes-panel, #replays-panel, #games-panel) { right: 112px; }
     .shell .emote-photo { width: 200px; padding: 8px; }
     .shell .emote-photo img, .shell .preview-placeholder { height: 34vh; }
     .shell .emote-photo h2 { font-size: 20px; margin-top: 4px; }
@@ -439,8 +439,8 @@
 /* 手机竖屏：插画在上半屏，按钮在下面，往上划 */
 @media (max-width: 760px), (max-width: 1000px) and (orientation: portrait) {
     .shell .tab-bar { top: calc(8px + env(safe-area-inset-top)); gap: 0; padding: 6px 8px; }
-    .shell .tab-btn { gap: 5px; padding: 0 12px; font-size: 19px; }
-    .shell .tab-btn svg { width: 17px; }
+    .shell .tab-btn { padding: 0 13px; font-size: 19px; }
+    .shell .tab-btn svg { display: none; }
     .shell .art-main { width: 100%; height: 62vh; object-position: 50% 20%; -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); }
     .shell .poke { display: none; }
     .shell .tab-panel { inset: calc(78px + env(safe-area-inset-top)) 12px 0; }
