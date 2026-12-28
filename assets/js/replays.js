@@ -368,6 +368,16 @@ document.addEventListener('DOMContentLoaded', () => {
     backdrop();
 
     // ---- 右边：从那一刻开始放，下面是前后说的话 ----
+    // 哔哩哔哩的播放器宽到 730 以上，暂停时会盖上一排推荐视频。所以最多给它 720 宽，再整个放大到相框那么大
+    const WIDE = 720;
+    function fit() {
+        const f = screen.querySelector('iframe');
+        if (!f) return;
+        const k = screen.clientWidth / WIDE;
+        f.style.cssText = k > 1 ? `width:${WIDE}px;height:${screen.clientHeight / k}px;transform:scale(${k})` : '';
+    }
+    new ResizeObserver(fit).observe(screen);
+
     let now = null;
     function play(sec) {
         const { video, part } = now;
@@ -380,6 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
         f.allowFullscreen = true;
         f.src = `https://player.bilibili.com/player.html?bvid=${video.bv}&p=${part.page}&t=${sec}&autoplay=1&danmaku=0&high_quality=1`;
         screen.replaceChildren(f);
+        fit();
         $('rp-when').replaceChildren(`${day(video)} `, link(sec));
     }
     function link(sec) {
