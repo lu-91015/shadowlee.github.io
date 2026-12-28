@@ -27,6 +27,9 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
     <button type="button" class="tab-btn" data-tab="songs" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>歌切
     </button>
+    <button type="button" class="tab-btn" data-tab="replays" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m20.500 20.500-5-5M9 7.800v5.400l4.300-2.700z"/></svg>录播
+    </button>
     <button type="button" class="tab-btn" data-tab="games" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10a5 5 0 0 1 5 5v1a4 4 0 0 1-7 2.500H9A4 4 0 0 1 2 14v-1a5 5 0 0 1 5-5zM7 11v4M5 13h4M16 12v.1M18.5 14v.1"/></svg>游戏
     </button>
@@ -147,6 +150,37 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2.500v14H16zM4 5l11 7-11 7z"/></svg>
     </button>
   </div>
+
+  <!-- 录播：搜她在直播里说过的话。数据在 replays/，第一次点开时才加载；逻辑在 replays.js -->
+  <section id="replays-panel" class="tab-panel" data-base="{{ '/replays/' | relative_url }}">
+    <div class="notebook rp-book">
+      <form class="rp-form" id="rp-form" role="search">
+        <label class="emote-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>
+          <input type="search" id="rp-q" placeholder="搜她在直播里说过的话" aria-label="搜她在直播里说过的话" autocomplete="off" enterkeyhint="search" maxlength="40">
+        </label>
+        <button type="submit" class="control-btn primary">搜</button>
+      </form>
+      <div class="rp-bar">
+        <div class="rp-mode" id="rp-mode" role="group" aria-label="怎么找">
+          <button type="button" class="rp-tag active" data-mode="word" aria-pressed="true">精确搜索</button>
+          <button type="button" class="rp-tag" data-mode="sense" aria-pressed="false">模糊搜索</button>
+        </div>
+        <div class="rp-years" id="rp-years" role="group" aria-label="按年份看"></div>
+        <button type="button" class="rp-tag" id="rp-order">新的在前</button>
+      </div>
+      <div class="rp-list" id="rp-list" aria-live="polite"></div>
+    </div>
+    <div class="rp-side" id="rp-side">
+      <div class="emote-photo rp-photo">
+        <div class="rp-screen" id="rp-screen"></div>
+        <button type="button" class="rp-close" id="rp-close" aria-label="关掉录播">×</button>
+        <h2 id="rp-title"></h2>
+        <p class="rp-when" id="rp-when"></p>
+      </div>
+      <div class="rp-talk" id="rp-talk" aria-label="前后说的话"></div>
+    </div>
+  </section>
 
   <!-- 游戏 -->
   <section id="games-panel" class="tab-panel">
@@ -659,8 +693,10 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
 <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}?v=16">
 <link rel="stylesheet" href="{{ '/assets/css/theme.css' | relative_url }}?v=14">
 <link rel="stylesheet" href="{{ '/assets/fonts/shell/kuaile.css' | relative_url }}?v=1">
-<link rel="stylesheet" href="{{ '/assets/css/shell.css' | relative_url }}?v=1">
+<link rel="stylesheet" href="{{ '/assets/fonts/marker/marker.css' | relative_url }}?v=1">
+<link rel="stylesheet" href="{{ '/assets/css/shell.css' | relative_url }}?v=2">
 <link rel="stylesheet" href="{{ '/assets/css/songs.css' | relative_url }}?v=2">
+<link rel="stylesheet" href="{{ '/assets/css/replays.css' | relative_url }}?v=1">
 <link rel="stylesheet" href="{{ '/assets/css/card-rogue.css' | relative_url }}?v=14">
 <link rel="stylesheet" href="{{ '/assets/css/survivor.css' | relative_url }}?v=1">
 <link rel="stylesheet" href="{{ '/assets/css/td.css' | relative_url }}?v=1">
@@ -680,6 +716,8 @@ description: 李豆沙非官方粉丝站：语音按钮、表情包、歌切与�
 <script src="{{ '/assets/js/emote-merge-meta.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/player.js' | relative_url }}?v=16" defer></script>
 <script src="{{ '/assets/js/songs.js' | relative_url }}?v=2" defer></script>
+<script src="{{ '/assets/js/replays-sense.js' | relative_url }}?v=1" defer></script>
+<script src="{{ '/assets/js/replays.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/shell.js' | relative_url }}?v=1" defer></script>
 <script src="{{ '/assets/js/game-modal.js' | relative_url }}?v=26" defer></script>
 <script src="{{ '/assets/js/leaderboard.js' | relative_url }}?v=13" defer></script>
