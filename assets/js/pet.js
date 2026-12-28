@@ -969,7 +969,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     img.onload = () => {
         toggle.hidden = false;
-        if (store.get('shell.pet') !== 'off') show(true);
+        toggle.title = '叫出魔法熊猫';
+        // 手机屏幕小，停在哪都会压住按钮：等人点了熊猫头再出来，叫过一次就记住
+        const phone = matchMedia('(hover: none) and (max-width: 760px), (hover: none) and (max-height: 500px)').matches;
+        if ((store.get('shell.pet') || (phone ? 'off' : 'on')) === 'on') show(true);
     };
     img.src = `${base}/assets/images/pet/panda.webp`;
 });
