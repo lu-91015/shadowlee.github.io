@@ -28,6 +28,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function draw() {
+        // 桌宠跟着歌摇（pet.js）
+        document.dispatchEvent(new CustomEvent('song-change', { detail: { name: song.name, running: song.running } }));
         mini.hidden = isOpen() || !song.name;
         root.classList.toggle('songs-mini-on', !mini.hidden);
         mini.classList.toggle('running', song.running);
@@ -68,5 +70,5 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('songs-mini-open').addEventListener('click', () => tabBtn.click());
 
     // 歌切栏目开着时，空格是歌的播放和暂停，不触发随机语音（见 player.js）
-    window.__songs = { isOpen, toggle: () => send('toggle') };
+    window.__songs = { isOpen, toggle: () => send('toggle'), next: () => play('next') };
 });
